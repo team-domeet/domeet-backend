@@ -1,5 +1,6 @@
 package com.domeet.backend.member.domain;
 
+import com.domeet.backend.global.entity.BaseTimeEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -7,14 +8,12 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
 @Entity
 @Table(name = "users")
-public class User {
+public class User extends BaseTimeEntity {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -33,12 +32,6 @@ public class User {
 	@Column(name = "verified_at")
 	private Instant verifiedAt;
 
-	@Column(name = "created_at", nullable = false, updatable = false)
-	private Instant createdAt;
-
-	@Column(name = "updated_at", nullable = false)
-	private Instant updatedAt;
-
 	protected User() {
 	}
 
@@ -46,18 +39,6 @@ public class User {
 		User user = new User();
 		user.status = UserStatus.PENDING;
 		return user;
-	}
-
-	@PrePersist
-	private void initializeTimestamps() {
-		Instant now = Instant.now();
-		createdAt = now;
-		updatedAt = now;
-	}
-
-	@PreUpdate
-	private void updateTimestamp() {
-		updatedAt = Instant.now();
 	}
 
 	public Long getId() {
@@ -78,13 +59,5 @@ public class User {
 
 	public Instant getVerifiedAt() {
 		return verifiedAt;
-	}
-
-	public Instant getCreatedAt() {
-		return createdAt;
-	}
-
-	public Instant getUpdatedAt() {
-		return updatedAt;
 	}
 }
