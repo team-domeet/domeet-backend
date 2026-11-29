@@ -1,5 +1,7 @@
 package com.domeet.backend.auth.service;
 
+import com.domeet.backend.global.exception.CustomException;
+import com.domeet.backend.global.exception.ErrorCode;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Optional;
@@ -60,7 +62,7 @@ public class PortOneIdentityVerificationClient {
 					.retrieve()
 					.body(JsonNode.class);
 			if (result == null || !id.toString().equals(result.path("id").asString(null))) {
-				throw new LookupUnavailable();
+				throw new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE);
 			}
 			JsonNode channel = result.path("channel");
 			if (!"TEST".equals(channel.path("type").asString(null))
@@ -74,9 +76,9 @@ public class PortOneIdentityVerificationClient {
 			if (exception.getStatusCode().value() == 404) {
 				return Optional.empty();
 			}
-			throw new LookupUnavailable();
+			throw new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE);
 		} catch (RestClientException exception) {
-			throw new LookupUnavailable();
+			throw new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE);
 		}
 	}
 
@@ -88,8 +90,5 @@ public class PortOneIdentityVerificationClient {
 	}
 
 	public record VerifiedFields(boolean birthDateAvailable, boolean ciAvailable) {
-	}
-
-	public static class LookupUnavailable extends RuntimeException {
 	}
 }

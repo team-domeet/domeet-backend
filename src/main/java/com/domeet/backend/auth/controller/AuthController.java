@@ -6,9 +6,10 @@ import com.domeet.backend.auth.dto.SocialLoginRequest;
 import com.domeet.backend.auth.service.GoogleIdTokenVerifier;
 import com.domeet.backend.auth.service.SignupTokenIssuer;
 import com.domeet.backend.auth.service.SocialLoginMemberLookup;
+import com.domeet.backend.global.exception.CustomException;
+import com.domeet.backend.global.exception.ErrorCode;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.CacheControl;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwtEncodingException;
@@ -32,18 +33,18 @@ public class AuthController implements AuthApi {
 	@Override
 	public ResponseEntity<SignupRequiredResponse> login(SocialLoginRequest request) {
 		if (request.provider() != SocialLoginRequest.Provider.GOOGLE) {
-			return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+			throw new CustomException(ErrorCode.SOCIAL_LOGIN_NOT_IMPLEMENTED);
 		}
 		if (!googleIdTokenVerifier.isConfigured()) {
-			return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
 		}
 		String subject;
 		try {
 			subject = googleIdTokenVerifier.verify(request.idToken());
 		} catch (BadJwtException exception) {
-			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+			throw new CustomException(ErrorCode.INVALID_SOCIAL_TOKEN, exception);
 		} catch (JwtException exception) {
-			return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE, exception);
 		}
 		try {
 			if (memberLookup.findGoogleMember(subject).state() == SocialLoginMemberLookup.State.NO_LINKED_MEMBER) {
@@ -52,8 +53,8 @@ public class AuthController implements AuthApi {
 						.body(new SignupRequiredResponse(signupTokenIssuer.issueForGoogle(subject)));
 			}
 		} catch (DataAccessException | JwtEncodingException exception) {
-			return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE, exception);
 		}
-		return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+		throw new CustomException(ErrorCode.SOCIAL_LOGIN_NOT_IMPLEMENTED);
 	}
 }

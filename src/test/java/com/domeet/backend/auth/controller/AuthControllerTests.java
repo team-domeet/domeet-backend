@@ -2,9 +2,10 @@ package com.domeet.backend.auth.controller;
 
 import com.domeet.backend.auth.service.GoogleIdTokenVerifier;
 import com.domeet.backend.auth.service.SignupTokenIssuer;
-import com.domeet.backend.auth.service.SocialLoginMemberLookup;
 import com.domeet.backend.auth.service.SocialLoginMemberLookup.Result;
 import com.domeet.backend.auth.service.SocialLoginMemberLookup.State;
+import com.domeet.backend.auth.service.SocialLoginMemberLookup;
+import com.domeet.backend.global.exception.GlobalExceptionHandler;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.crypto.MACVerifier;
 import com.nimbusds.jwt.SignedJWT;
@@ -82,7 +83,9 @@ class AuthControllerTests {
 	void returnsServiceUnavailableWithoutSignupSigningKey() throws Exception {
 		stubVerifiedGoogleMember(new Result(State.NO_LINKED_MEMBER, null));
 
-		performGoogleLogin(buildMvc("")).andExpect(status().isServiceUnavailable());
+		performGoogleLogin(buildMvc("")).andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.code").value("SOCIAL_LOGIN_UNAVAILABLE"))
+				.andExpect(jsonPath("$.message").isNotEmpty());
 	}
 
 	@ParameterizedTest
@@ -91,6 +94,8 @@ class AuthControllerTests {
 		stubVerifiedGoogleMember(new Result(state, 42L));
 
 		performGoogleLogin().andExpect(status().isNotImplemented())
+				.andExpect(jsonPath("$.code").value("SOCIAL_LOGIN_NOT_IMPLEMENTED"))
+				.andExpect(jsonPath("$.message").isNotEmpty())
 				.andExpect(jsonPath("$.signupToken").doesNotExist());
 		verify(memberLookup).findGoogleMember("google-subject");
 	}
@@ -105,20 +110,27 @@ class AuthControllerTests {
 	void rejectsInvalidGoogleToken() throws Exception {
 		when(verifier.isConfigured()).thenReturn(true);
 		when(verifier.verify("example")).thenThrow(new BadJwtException("Invalid token"));
-		performGoogleLogin().andExpect(status().isUnauthorized());
+		performGoogleLogin().andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("INVALID_SOCIAL_TOKEN"))
+				.andExpect(jsonPath("$.message").isNotEmpty())
+				.andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE));
 		verifyNoInteractions(memberLookup);
 	}
 
 	@Test
 	void returnsServiceUnavailableWithoutClientId() throws Exception {
-		performGoogleLogin().andExpect(status().isServiceUnavailable());
+		performGoogleLogin().andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.code").value("SOCIAL_LOGIN_UNAVAILABLE"))
+				.andExpect(jsonPath("$.message").isNotEmpty());
 	}
 
 	@Test
 	void returnsServiceUnavailableWhenVerificationCannotRun() throws Exception {
 		when(verifier.isConfigured()).thenReturn(true);
 		when(verifier.verify("example")).thenThrow(new JwtException("Verification unavailable"));
-		performGoogleLogin().andExpect(status().isServiceUnavailable());
+		performGoogleLogin().andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.code").value("SOCIAL_LOGIN_UNAVAILABLE"))
+				.andExpect(jsonPath("$.message").isNotEmpty());
 	}
 
 	@Test
@@ -127,7 +139,9 @@ class AuthControllerTests {
 		when(verifier.verify("example")).thenReturn("google-subject");
 		when(memberLookup.findGoogleMember("google-subject"))
 				.thenThrow(new DataAccessResourceFailureException("Database unavailable"));
-		performGoogleLogin().andExpect(status().isServiceUnavailable());
+		performGoogleLogin().andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.code").value("SOCIAL_LOGIN_UNAVAILABLE"))
+				.andExpect(jsonPath("$.message").isNotEmpty());
 	}
 
 	private ResultActions performGoogleLogin() throws Exception {
@@ -136,7 +150,8 @@ class AuthControllerTests {
 
 	private MockMvc buildMvc(String signingKey) {
 		return MockMvcBuilders.standaloneSetup(
-				new AuthController(verifier, memberLookup, new SignupTokenIssuer(signingKey))).build();
+				new AuthController(verifier, memberLookup, new SignupTokenIssuer(signingKey)))
+				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 
 	private ResultActions performGoogleLogin(MockMvc client) throws Exception {
