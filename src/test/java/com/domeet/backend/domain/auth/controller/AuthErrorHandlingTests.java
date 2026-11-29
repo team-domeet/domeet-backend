@@ -1,6 +1,6 @@
 package com.domeet.backend.domain.auth.controller;
 
-import com.domeet.backend.domain.auth.oauth.google.GoogleIdTokenVerifier;
+import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
 import com.domeet.backend.domain.auth.service.AuthService;
 import com.domeet.backend.domain.auth.service.SignupIdentityVerificationService;
 import com.domeet.backend.domain.auth.service.SignupService.Outcome;
@@ -51,7 +51,6 @@ class AuthErrorHandlingTests {
 	private static final String VALID_CONSENTS = """
 			{"consents":[{"id":"service","version":"draft-1"},{"id":"privacy","version":"draft-1"}]}
 			""";
-	private final GoogleIdTokenVerifier google = mock(GoogleIdTokenVerifier.class);
 	private final SocialLoginUserLookup users = mock(SocialLoginUserLookup.class);
 	private final SignupTokenIssuer tokens = mock(SignupTokenIssuer.class);
 	private final SignupService terms = mock(SignupService.class);
@@ -63,7 +62,7 @@ class AuthErrorHandlingTests {
 		when(tokens.verifyGoogleSubject("signup-token")).thenReturn("subject");
 		when(tokens.verifyGoogleToken("signup-token"))
 				.thenReturn(new VerifiedGoogleToken("subject", Instant.now().plusSeconds(900)));
-		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(google, users, tokens, terms, identity, true)))
+		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class), users, tokens, terms, identity, true)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 
@@ -125,6 +124,7 @@ class AuthErrorHandlingTests {
 				Arguments.of(new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE), 503, "IDENTITY_VERIFICATION_UNAVAILABLE"),
 				Arguments.of(new DataAccessResourceFailureException("private SQL and credentials"), 503, "IDENTITY_VERIFICATION_UNAVAILABLE"),
 				Arguments.of(new JwtEncodingException("private signing configuration"), 503, "IDENTITY_VERIFICATION_UNAVAILABLE"),
+				Arguments.of(new CannotCreateTransactionException("private connection details"), 503, "IDENTITY_VERIFICATION_UNAVAILABLE"),
 				Arguments.of(new IllegalStateException("private upstream response"), 500, "INTERNAL_SERVER_ERROR"));
 	}
 
@@ -145,7 +145,7 @@ class AuthErrorHandlingTests {
 
 	@Test
 	void disabledTermsStillFailBeforeTokenVerification() throws Exception {
-		MockMvc disabled = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(google, users, tokens, terms, identity, false)))
+		MockMvc disabled = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class), users, tokens, terms, identity, false)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 		disabled.perform(signupRequest(TERMS)).andExpect(status().isServiceUnavailable())
 				.andExpect(content().string("{\"code\":\"SIGNUP_TERMS_UNAVAILABLE\",\"message\":\"약관 동의를 처리할 수 없습니다.\"}"));

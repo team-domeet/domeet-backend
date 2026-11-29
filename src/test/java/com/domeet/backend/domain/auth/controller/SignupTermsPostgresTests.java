@@ -1,6 +1,7 @@
 package com.domeet.backend.domain.auth.controller;
 
-import com.domeet.backend.domain.auth.oauth.google.GoogleIdTokenVerifier;
+import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
+import com.domeet.backend.domain.auth.client.oauth.GoogleOAuthClient;
 import com.domeet.backend.domain.auth.service.AuthService;
 import com.domeet.backend.domain.auth.service.SignupIdentityVerificationService;
 import com.domeet.backend.domain.auth.service.SignupService.Outcome;
@@ -62,7 +63,7 @@ class SignupTermsPostgresTests {
 
 	@BeforeEach
 	void setUp() {
-		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(GoogleIdTokenVerifier.class),
+		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class),
 				mock(SocialLoginUserLookup.class), issuer, service, mock(SignupIdentityVerificationService.class), true)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}

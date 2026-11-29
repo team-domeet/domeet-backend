@@ -20,12 +20,12 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-class PortOneIdentityVerificationClientTests {
+class PortOneClientTests {
 
 	private final RestClient.Builder builder = RestClient.builder();
 	private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-	private final PortOneIdentityVerificationClient client =
-			new PortOneIdentityVerificationClient("test-store", "test-channel", "fixture-secret", builder);
+	private final PortOneClient client =
+			new PortOneClient("test-store", "test-channel", "fixture-secret", builder);
 	private final UUID id = UUID.randomUUID();
 
 	@Test

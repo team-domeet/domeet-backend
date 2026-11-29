@@ -1,6 +1,6 @@
 package com.domeet.backend.domain.auth.service;
 
-import com.domeet.backend.domain.auth.client.portone.PortOneIdentityVerificationClient;
+import com.domeet.backend.domain.auth.client.portone.PortOneClient;
 import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerifiedFields;
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationConfirm;
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationStart;
@@ -28,9 +28,9 @@ public class SignupIdentityVerificationService {
 			""";
 
 	private final JdbcClient jdbc;
-	private final PortOneIdentityVerificationClient portOne;
+	private final PortOneClient portOne;
 
-	public SignupIdentityVerificationService(JdbcClient jdbc, PortOneIdentityVerificationClient portOne) {
+	public SignupIdentityVerificationService(JdbcClient jdbc, PortOneClient portOne) {
 		this.jdbc = jdbc;
 		this.portOne = portOne;
 	}

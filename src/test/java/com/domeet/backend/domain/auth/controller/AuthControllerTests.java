@@ -1,6 +1,9 @@
 package com.domeet.backend.domain.auth.controller;
 
-import com.domeet.backend.domain.auth.oauth.google.GoogleIdTokenVerifier;
+import com.domeet.backend.domain.auth.client.oauth.GoogleOAuthClient;
+import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
+import com.domeet.backend.domain.auth.client.oauth.OAuthUserInfo;
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.service.AuthService;
 import com.domeet.backend.domain.auth.service.SignupIdentityVerificationService;
 import com.domeet.backend.domain.auth.service.SignupService;
@@ -8,6 +11,8 @@ import com.domeet.backend.domain.auth.service.SignupTokenIssuer;
 import com.domeet.backend.domain.auth.service.SocialLoginUserLookup.Result;
 import com.domeet.backend.domain.auth.service.SocialLoginUserLookup.State;
 import com.domeet.backend.domain.auth.service.SocialLoginUserLookup;
+import com.domeet.backend.global.exception.CustomException;
+import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.exception.GlobalExceptionHandler;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.crypto.MACVerifier;
@@ -21,8 +26,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.security.oauth2.jwt.BadJwtException;
-import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -43,7 +46,8 @@ class AuthControllerTests {
 
 	private static final byte[] TEST_SIGNING_KEY = new byte[32];
 
-	private final GoogleIdTokenVerifier verifier = mock(GoogleIdTokenVerifier.class);
+	private final OAuthClientFactory factory = mock(OAuthClientFactory.class);
+	private final GoogleOAuthClient verifier = mock(GoogleOAuthClient.class);
 	private final SocialLoginUserLookup userLookup = mock(SocialLoginUserLookup.class);
 	private final MockMvc mvc = buildMvc(Base64.getEncoder().encodeToString(TEST_SIGNING_KEY));
 
@@ -105,14 +109,14 @@ class AuthControllerTests {
 
 	private void stubVerifiedGoogleUser(Result result) {
 		when(verifier.isConfigured()).thenReturn(true);
-		when(verifier.verify("example")).thenReturn("google-subject");
+		when(verifier.authenticate("example")).thenReturn(new OAuthUserInfo(SocialProvider.GOOGLE, "google-subject"));
 		when(userLookup.findGoogleUser("google-subject")).thenReturn(result);
 	}
 
 	@Test
 	void rejectsInvalidGoogleToken() throws Exception {
 		when(verifier.isConfigured()).thenReturn(true);
-		when(verifier.verify("example")).thenThrow(new BadJwtException("Invalid token"));
+		when(verifier.authenticate("example")).thenThrow(new CustomException(ErrorCode.INVALID_SOCIAL_TOKEN));
 		performGoogleLogin().andExpect(status().isUnauthorized())
 				.andExpect(jsonPath("$.code").value("INVALID_SOCIAL_TOKEN"))
 				.andExpect(jsonPath("$.message").isNotEmpty())
@@ -130,7 +134,7 @@ class AuthControllerTests {
 	@Test
 	void returnsServiceUnavailableWhenVerificationCannotRun() throws Exception {
 		when(verifier.isConfigured()).thenReturn(true);
-		when(verifier.verify("example")).thenThrow(new JwtException("Verification unavailable"));
+		when(verifier.authenticate("example")).thenThrow(new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE));
 		performGoogleLogin().andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.code").value("SOCIAL_LOGIN_UNAVAILABLE"))
 				.andExpect(jsonPath("$.message").isNotEmpty());
@@ -139,7 +143,7 @@ class AuthControllerTests {
 	@Test
 	void returnsServiceUnavailableWhenUserLookupFails() throws Exception {
 		when(verifier.isConfigured()).thenReturn(true);
-		when(verifier.verify("example")).thenReturn("google-subject");
+		when(verifier.authenticate("example")).thenReturn(new OAuthUserInfo(SocialProvider.GOOGLE, "google-subject"));
 		when(userLookup.findGoogleUser("google-subject"))
 				.thenThrow(new DataAccessResourceFailureException("Database unavailable"));
 		performGoogleLogin().andExpect(status().isServiceUnavailable())
@@ -152,8 +156,9 @@ class AuthControllerTests {
 	}
 
 	private MockMvc buildMvc(String signingKey) {
+		when(factory.getClient(SocialProvider.GOOGLE)).thenReturn(verifier);
 		return MockMvcBuilders.standaloneSetup(
-				new AuthController(new AuthService(verifier, userLookup, new SignupTokenIssuer(signingKey),
+				new AuthController(new AuthService(factory, userLookup, new SignupTokenIssuer(signingKey),
 						mock(SignupService.class), mock(SignupIdentityVerificationService.class), false)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}

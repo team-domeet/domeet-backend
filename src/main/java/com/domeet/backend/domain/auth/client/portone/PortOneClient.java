@@ -20,7 +20,7 @@ import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
 
 @Component
-public class PortOneIdentityVerificationClient {
+public class PortOneClient {
 
 	private final String storeId;
 	private final String channelKey;
@@ -28,14 +28,14 @@ public class PortOneIdentityVerificationClient {
 	private final RestClient client;
 
 	@Autowired
-	public PortOneIdentityVerificationClient(
+	public PortOneClient(
 			@Value("${PORTONE_STORE_ID:}") String storeId,
 			@Value("${PORTONE_IDENTITY_VERIFICATION_CHANNEL_KEY:}") String channelKey,
 			@Value("${PORTONE_API_SECRET:}") String apiSecret) {
 		this(storeId, channelKey, apiSecret, defaultClientBuilder());
 	}
 
-	PortOneIdentityVerificationClient(String storeId, String channelKey, String apiSecret, RestClient.Builder builder) {
+	PortOneClient(String storeId, String channelKey, String apiSecret, RestClient.Builder builder) {
 		this.storeId = storeId.trim();
 		this.channelKey = channelKey.trim();
 		this.apiSecret = apiSecret.trim();

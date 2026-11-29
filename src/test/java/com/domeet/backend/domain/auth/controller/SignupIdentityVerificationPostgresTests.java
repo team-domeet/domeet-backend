@@ -1,9 +1,10 @@
 package com.domeet.backend.domain.auth.controller;
 
-import com.domeet.backend.domain.auth.client.portone.PortOneIdentityVerificationClient;
+import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
+import com.domeet.backend.domain.auth.client.portone.PortOneClient;
 import com.domeet.backend.domain.auth.client.portone.PortOneResponse.TestChannel;
 import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerifiedFields;
-import com.domeet.backend.domain.auth.oauth.google.GoogleIdTokenVerifier;
+import com.domeet.backend.domain.auth.client.oauth.GoogleOAuthClient;
 import com.domeet.backend.domain.auth.service.AuthService;
 import com.domeet.backend.domain.auth.service.SignupIdentityVerificationService;
 import com.domeet.backend.domain.auth.service.SignupService;
@@ -43,7 +44,7 @@ class SignupIdentityVerificationPostgresTests {
 
 	private static final String PATH = "/api/v1/auth/signup/identity-verifications";
 	private final SignupTokenIssuer tokens = new SignupTokenIssuer(Base64.getEncoder().encodeToString(new byte[32]));
-	private final PortOneIdentityVerificationClient portOne = mock(PortOneIdentityVerificationClient.class);
+	private final PortOneClient portOne = mock(PortOneClient.class);
 
 	@Autowired
 	private JdbcClient jdbc;
@@ -54,7 +55,7 @@ class SignupIdentityVerificationPostgresTests {
 	void setUp() {
 		when(portOne.testChannel()).thenReturn(Optional.of(new TestChannel("test-store", "test-channel")));
 		var service = new SignupIdentityVerificationService(jdbc, portOne);
-		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(GoogleIdTokenVerifier.class),
+		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class),
 				mock(SocialLoginUserLookup.class), tokens, mock(SignupService.class), service, false)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}

@@ -6,7 +6,7 @@ import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationStart
 import com.domeet.backend.domain.auth.dto.AuthResponse.SignupProgress;
 import com.domeet.backend.domain.auth.dto.AuthResponse.SignupRequired;
 import com.domeet.backend.domain.auth.enums.SocialProvider;
-import com.domeet.backend.domain.auth.oauth.google.GoogleIdTokenVerifier;
+import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedGoogleToken;
 import com.domeet.backend.domain.terms.dto.TermsRequest.Consent;
 import com.domeet.backend.global.exception.CustomException;
@@ -23,17 +23,17 @@ import org.springframework.transaction.TransactionException;
 @Service
 public class AuthService {
 
-	private final GoogleIdTokenVerifier google;
+	private final OAuthClientFactory oauthClients;
 	private final SocialLoginUserLookup users;
 	private final SignupTokenIssuer tokens;
 	private final SignupService signup;
 	private final SignupIdentityVerificationService identity;
 	private final boolean draftTermsEnabled;
 
-	public AuthService(GoogleIdTokenVerifier google, SocialLoginUserLookup users, SignupTokenIssuer tokens,
+	public AuthService(OAuthClientFactory oauthClients, SocialLoginUserLookup users, SignupTokenIssuer tokens,
 			SignupService signup, SignupIdentityVerificationService identity,
 			@Value("${DOMEET_DRAFT_TERMS_ENABLED:false}") boolean draftTermsEnabled) {
-		this.google = google;
+		this.oauthClients = oauthClients;
 		this.users = users;
 		this.tokens = tokens;
 		this.signup = signup;
@@ -42,25 +42,16 @@ public class AuthService {
 	}
 
 	public SignupRequired login(SocialLogin request) {
-		if (request.provider() != SocialProvider.GOOGLE) {
-			throw new CustomException(ErrorCode.SOCIAL_LOGIN_NOT_IMPLEMENTED);
-		}
-		if (!google.isConfigured()) {
+		var client = oauthClients.getClient(request.provider());
+		if (!client.isConfigured()) {
 			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
 		}
-		String subject;
-		try {
-			subject = google.verify(request.idToken());
-		} catch (BadJwtException exception) {
-			throw new CustomException(ErrorCode.INVALID_SOCIAL_TOKEN, exception);
-		} catch (JwtException exception) {
-			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE, exception);
-		}
+		String subject = client.authenticate(request.idToken()).providerUserId();
 		try {
 			if (users.findGoogleUser(subject).state() == SocialLoginUserLookup.State.NO_LINKED_USER) {
 				return new SignupRequired(tokens.issueForGoogle(subject));
 			}
-		} catch (DataAccessException | JwtEncodingException exception) {
+		} catch (DataAccessException | JwtEncodingException | TransactionException exception) {
 			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE, exception);
 		}
 		throw new CustomException(ErrorCode.SOCIAL_LOGIN_NOT_IMPLEMENTED);
@@ -85,7 +76,7 @@ public class AuthService {
 	public IdentityVerificationStart startIdentityVerification(String authorization) {
 		try {
 			return identity.start(verifySignupToken(authorization));
-		} catch (DataAccessException | JwtEncodingException exception) {
+		} catch (DataAccessException | JwtEncodingException | TransactionException exception) {
 			throw new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE, exception);
 		}
 	}
@@ -93,7 +84,7 @@ public class AuthService {
 	public IdentityVerificationConfirm confirmIdentityVerification(UUID id, String authorization) {
 		try {
 			return identity.confirm(verifySignupToken(authorization), id);
-		} catch (DataAccessException | JwtEncodingException exception) {
+		} catch (DataAccessException | JwtEncodingException | TransactionException exception) {
 			throw new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE, exception);
 		}
 	}
