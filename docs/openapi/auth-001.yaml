@@ -50,13 +50,15 @@ paths:
                 properties:
                   nextStep: {type: string, enum: [IDENTITY_VERIFICATION]}
         '400':
-          description: 요청 형식이 잘못됐거나 현재 필수 약관의 목록·버전과 일치하지 않는다.
+          $ref: '#/components/responses/InvalidTermsConsents'
         '401':
-          description: 가입 토큰이 없거나 유효하지 않다. 오류 코드는 INVALID_SIGNUP_TOKEN이다.
+          $ref: '#/components/responses/InvalidSignupToken'
         '409':
-          description: 연결된 회원의 상태나 가입 단계가 이 요청을 허용하지 않는다. 오류 코드는 SIGNUP_STATE_CONFLICT이다.
+          $ref: '#/components/responses/SignupStateConflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
         '503':
-          description: 초안 동의 처리가 비활성 상태이거나 저장소·토큰 검증을 사용할 수 없다. 오류 코드는 SIGNUP_TERMS_UNAVAILABLE이다.
+          $ref: '#/components/responses/SignupTermsUnavailable'
   /api/v1/auth/signup/identity-verifications:
     post:
       operationId: startSignupIdentityVerification
@@ -83,7 +85,9 @@ paths:
         '401':
           $ref: '#/components/responses/InvalidSignupToken'
         '409':
-          description: 회원의 상태나 가입 단계가 적합하지 않다. 오류 코드는 SIGNUP_STATE_CONFLICT다.
+          $ref: '#/components/responses/SignupStateConflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
         '503':
           $ref: '#/components/responses/IdentityVerificationUnavailable'
   /api/v1/auth/signup/identity-verifications/{id}/confirm:
@@ -114,30 +118,93 @@ paths:
                   birthDateAvailable: {type: boolean}
                   ciAvailable: {type: boolean}
         '400':
-          description: 인증 시도 ID가 UUID 형식이 아니다.
+          $ref: '#/components/responses/MvcBadRequest'
         '401':
           $ref: '#/components/responses/InvalidSignupToken'
         '404':
-          description: 이 회원이 확인할 수 있는 시도가 없다. 오류 코드는 IDENTITY_VERIFICATION_ATTEMPT_NOT_FOUND다.
+          $ref: '#/components/responses/IdentityVerificationAttemptNotFound'
         '409':
-          description: 시도가 만료됐거나 인증이 완료되지 않았거나 가입 상태가 변경됐다.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [code]
-                properties:
-                  code:
-                    type: string
-                    enum: [IDENTITY_VERIFICATION_ATTEMPT_EXPIRED, IDENTITY_VERIFICATION_NOT_COMPLETED, SIGNUP_STATE_CONFLICT]
+          $ref: '#/components/responses/IdentityVerificationConflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
         '503':
           $ref: '#/components/responses/IdentityVerificationUnavailable'
 components:
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string, description: enum 이름 또는 HTTP 상태 기반 오류 코드}
+        message: {type: string, description: 내부 정보를 포함하지 않는 고정 안내}
   responses:
+    MvcBadRequest:
+      description: JSON·입력 검증·타입 변환 오류
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example: {"code": "HTTP_400", "message": "요청을 처리할 수 없습니다."}
+    InternalServerError:
+      description: 예상하지 못한 서버 오류. 내부 원인은 포함하지 않는다.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example: {"code": "INTERNAL_SERVER_ERROR", "message": "서버 내부 오류입니다."}
     InvalidSignupToken:
-      description: 가입 토큰이 없거나 유효하지 않다. 오류 코드는 INVALID_SIGNUP_TOKEN이다.
+      description: 가입 토큰 누락 또는 검증 실패
+      headers:
+        WWW-Authenticate:
+          schema: {type: string, example: Bearer}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example: {"code": "INVALID_SIGNUP_TOKEN", "message": "가입 토큰이 유효하지 않습니다."}
+    SignupStateConflict:
+      description: 회원 상태 또는 가입 단계 충돌
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example: {"code": "SIGNUP_STATE_CONFLICT", "message": "현재 가입 단계에서 처리할 수 없습니다."}
+    SignupTermsUnavailable:
+      description: 초안 동의 비활성화 또는 저장소·토큰 검증 사용 불가
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example: {"code": "SIGNUP_TERMS_UNAVAILABLE", "message": "약관 동의를 처리할 수 없습니다."}
     IdentityVerificationUnavailable:
-      description: 연동 설정, 포트원 조회 또는 저장소를 사용할 수 없다. 오류 코드는 IDENTITY_VERIFICATION_UNAVAILABLE이다.
+      description: 포트원 설정·조회 또는 저장소 사용 불가
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example: {"code": "IDENTITY_VERIFICATION_UNAVAILABLE", "message": "본인인증을 처리할 수 없습니다."}
+    IdentityVerificationAttemptNotFound:
+      description: 현재 회원에게 유효한 본인인증 시도가 없음
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example: {"code": "IDENTITY_VERIFICATION_ATTEMPT_NOT_FOUND", "message": "본인인증 시도를 찾을 수 없습니다."}
+    InvalidTermsConsents:
+      description: 입력 형식 오류 또는 필수 약관 목록·버전 불일치
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          examples:
+            HTTP_400:
+              value: {"code": "HTTP_400", "message": "요청을 처리할 수 없습니다."}
+            INVALID_TERMS_CONSENTS:
+              value: {"code": "INVALID_TERMS_CONSENTS", "message": "필수 약관 목록 또는 버전이 일치하지 않습니다."}
+    IdentityVerificationConflict:
+      description: 시도 만료·가입 상태 충돌·포트원 인증 미완료
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          examples:
+            IDENTITY_VERIFICATION_ATTEMPT_EXPIRED:
+              value: {"code": "IDENTITY_VERIFICATION_ATTEMPT_EXPIRED", "message": "본인인증 시도가 만료되었습니다."}
+            SIGNUP_STATE_CONFLICT:
+              value: {"code": "SIGNUP_STATE_CONFLICT", "message": "현재 가입 단계에서 처리할 수 없습니다."}
+            IDENTITY_VERIFICATION_NOT_COMPLETED:
+              value: {"code": "IDENTITY_VERIFICATION_NOT_COMPLETED", "message": "본인인증이 완료되지 않았습니다."}
   securitySchemes:
     SignupToken:
       type: http
