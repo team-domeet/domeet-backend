@@ -20,7 +20,10 @@ public enum ErrorCode {
 	IDENTITY_VERIFICATION_ATTEMPT_NOT_FOUND(HttpStatus.NOT_FOUND, "본인인증 시도를 찾을 수 없습니다."),
 	IDENTITY_VERIFICATION_ATTEMPT_EXPIRED(HttpStatus.CONFLICT, "본인인증 시도가 만료되었습니다."),
 	IDENTITY_VERIFICATION_NOT_COMPLETED(HttpStatus.CONFLICT, "본인인증이 완료되지 않았습니다."),
-	IDENTITY_VERIFICATION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "본인인증을 처리할 수 없습니다.");
+	IDENTITY_VERIFICATION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "본인인증을 처리할 수 없습니다."),
+
+	// Terms
+	TERMS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "약관 정보를 사용할 수 없습니다.");
 
 	private final HttpStatus status;
 	private final String message;

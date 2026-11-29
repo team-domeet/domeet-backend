@@ -1,5 +1,7 @@
 package com.domeet.backend.domain.terms.service;
 
+import com.domeet.backend.global.exception.CustomException;
+import com.domeet.backend.global.exception.ErrorCode;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +29,12 @@ public class TermsService {
 		return draftTermsEnabled;
 	}
 
+	public List<Term> getRequiredTerms() {
+		if (!isAvailable()) {
+			throw new CustomException(ErrorCode.TERMS_UNAVAILABLE);
+		}
+		return REQUIRED_TERMS;
+	}
 
 	public Optional<Map<String, String>> validateConsents(List<Term> consents) {
 		if (consents == null || consents.size() != REQUIRED_CONSENTS.size()

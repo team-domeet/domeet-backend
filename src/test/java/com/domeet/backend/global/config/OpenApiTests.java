@@ -36,7 +36,7 @@ class OpenApiTests {
 	@Test
 	void documentsOnlyImplementedOperationsWithTheirActualResponses() throws Exception {
 		JsonNode document = document();
-		assertEquals(Set.of(LOGIN, TERMS, IDENTITY, IDENTITY + "/{id}/confirm"),
+		assertEquals(Set.of(LOGIN, TERMS, IDENTITY, IDENTITY + "/{id}/confirm", "/api/v1/terms"),
 				document.path("paths").propertyNames());
 		assertEquals(Set.of("200", "400", "401", "500", "501", "503"),
 				document.at("/paths/" + pointer(LOGIN) + "/post/responses").propertyNames());
@@ -95,6 +95,23 @@ class OpenApiTests {
 				"IdentityVerificationStartResponse", "IdentityVerificationConfirmResponse", "ErrorResponse")));
 		assertEquals("#/components/schemas/SignupTermsResponse", document.at("/paths/" + pointer(TERMS)
 				+ "/post/responses/200/content/application~1json/schema/$ref").asString());
+	}
+
+	@Test
+	void documentsTermsCatalogSeparatelyFromSignupAuthentication() throws Exception {
+		JsonNode document = document();
+		JsonNode operation = document.at("/paths/~1api~1v1~1terms/get");
+		assertFalse(operation.has("security"));
+		assertEquals("약관", operation.path("tags").get(0).asString());
+		assertEquals(Set.of("200", "500", "503"), operation.path("responses").propertyNames());
+		assertEquals("#/components/schemas/TermsCatalogResponse",
+				operation.at("/responses/200/content/application~1json/schema/$ref").asString());
+		assertEquals(Set.of("draft", "terms"),
+				document.at("/components/schemas/TermsCatalogResponse/properties").propertyNames());
+		assertEquals(Set.of("draft", "terms"),
+				strings(document.at("/components/schemas/TermsCatalogResponse/required")));
+		assertEquals(Set.of("id", "version", "required"),
+				strings(document.at("/components/schemas/TermsItemResponse/required")));
 	}
 
 	@Test
