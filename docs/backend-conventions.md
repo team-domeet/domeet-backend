@@ -13,7 +13,7 @@ COMMON-001 · [이슈 #13](https://github.com/team-domeet/domeet-backend/issues/
 - 실패 조건은 앞에서 검사하고 조기 반환하거나 예외를 던진다. 정상 흐름을 깊은 `if` 안에 넣지 않는다.
 - 같은 의미의 값은 enum이나 이름 있는 상수로 표현한다. 서로 다른 도메인 상태를 이름이 같다는 이유만으로 합치지 않는다.
 - 기존 Java 파일처럼 탭 들여쓰기를 사용하고 IDE에서 import를 정리한다. 생성자 주입을 사용한다.
-- 주석은 동시성 제어, 개인정보 보호, 외부 제약 등 코드만으로 알기 어려운 이유를 설명한다.
+- 주석은 필요한 메서드에 코드만으로 알기 어려운 이유를 한 줄 정도로 남긴다. 동시성 제어, 개인정보 보호, 외부 제약이 해당하며, 이름으로 알 수 있는 동작 설명과 모든 메서드의 의무적인 주석은 피한다.
 - 공통 코드와 추상 클래스는 실제 공유할 구현이 생겼을 때 추출한다. 새 라이브러리는 필요성과 기존 버전 호환성을 확인한다.
 
 ## 계층별 책임
@@ -31,6 +31,42 @@ COMMON-001 · [이슈 #13](https://github.com/team-domeet/domeet-backend/issues/
 - 요청과 응답 DTO를 구분하고 엔티티를 API 응답으로 직접 반환하지 않는다. 인증 식별값 등 내부 필드는 응답 DTO에 포함하지 않는다.
 - 예외는 처리할 수 있는 계층에서 구체적인 유형으로 다룬다. 실패를 빈 성공 응답으로 바꾸거나 원인을 잃는 포괄적인 `catch (Exception)`을 피한다.
 - HTTP 상태·오류 코드·응답 형식의 변경은 API 계약 합의 후 반영한다. 이 기준을 적용하기 위해 공통 응답 래퍼나 전역 예외 체계를 미리 추가하지 않는다.
+
+## API 인터페이스와 Swagger
+
+COMMON-002 · [이슈 #15](https://github.com/team-domeet/domeet-backend/issues/15)
+
+| 위치 | 작성할 내용 |
+| --- | --- |
+| 도메인의 `controller/docs/*Api` | 경로·HTTP 메서드, 요청 바인딩·검증, `@Tag`·`@Operation`·응답·인증 설명 |
+| `controller/*Controller` | `@RestController`, 인터페이스 구현과 `@Override`, 서비스 호출과 응답 처리 |
+| `dto` | 필드의 `@Schema`, Bean Validation, 요청·응답 구조 |
+| `global/config/OpenApiConfig` | 문서 제목과 재사용할 인증 방식 |
+
+- 매핑과 파라미터의 `@RequestBody`, `@RequestHeader`, `@PathVariable`, `@Valid`는 인터페이스에 함께 둔다. 구현 메서드에 검증 제약을 중복 선언하지 않는다.
+- Controller가 인터페이스를 구현하면 Spring MVC와 springdoc이 계약을 읽는다. 비즈니스 규칙과 SQL을 인터페이스에 넣지 않는다.
+- DTO의 설명·예시는 `@Schema`에 쓰고 `@Operation`에 필드 설명을 반복하지 않는다. 토큰·CI·실제 개인정보는 예시나 로그에 넣지 않는다.
+- 실제 성공·실패 상태와 응답을 명시한다. 본문 없는 오류는 `content = @Content`로 성공 DTO가 표시되지 않도록 한다. 여러 오류 코드가 같은 상태를 쓰면 응답 예시로 구분한다.
+- 인증이 필요한 API에만 `@SecurityRequirement`를 둔다. 가입 API의 `signupBearer`는 가입 토큰이며, 로그인 세션 토큰과 구별한다. Authorization 헤더는 Swagger의 Authorize로 입력하고 개별 파라미터에서는 숨긴다.
+- 공통 예외 처리의 모든 오류가 모든 API에 발생하는 것으로 표시되지 않도록 `override-with-generic-response: false`를 사용한다. 실제 발생 가능한 응답은 해당 인터페이스에서 관리한다.
+- 같은 설명을 주석과 문서 어노테이션에 두 번 쓰지 않는다. 문서 재사용만을 위한 인터페이스 상속이나 조합 어노테이션은 반복과 필요가 확인된 뒤 도입한다.
+
+```java
+// controller/docs/ExampleApi.java의 계약 예시
+@Operation(summary = "예제 요청 처리")
+@PostMapping("/api/v1/examples")
+ResponseEntity<ExampleResponse> create(@Valid @RequestBody ExampleRequest request);
+```
+
+```java
+// Controller 구현 메서드에는 처리 흐름을 남긴다.
+@Override
+public ResponseEntity<ExampleResponse> create(ExampleRequest request) {
+	return ResponseEntity.ok(service.create(request));
+}
+```
+
+접속·비활성화 방법과 기존 정적 계약 초안의 범위는 [OpenAPI 문서 관리](openapi/README.md)를 따른다. API 변경 시 인터페이스·DTO·관련 정적 계약을 함께 확인하고, `/v3/api-docs`와 실제 요청을 테스트한다.
 
 ## 회원 엔티티와 JPA
 

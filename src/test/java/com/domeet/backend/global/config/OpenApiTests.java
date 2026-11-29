@@ -1,0 +1,110 @@
+package com.domeet.backend.global.config;
+
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = "DOMEET_API_DOCS_ENABLED=true")
+@AutoConfigureMockMvc
+class OpenApiTests {
+
+	private static final String LOGIN = "/api/v1/auth/social-logins";
+	private static final String TERMS = "/api/v1/auth/signup/terms-consents";
+	private static final String IDENTITY = "/api/v1/auth/signup/identity-verifications";
+
+	@Autowired
+	private MockMvc mvc;
+
+	@Test
+	void documentsOnlyImplementedOperationsWithTheirActualResponses() throws Exception {
+		JsonNode document = document();
+		assertEquals(Set.of(LOGIN, TERMS, IDENTITY, IDENTITY + "/{id}/confirm"),
+				document.path("paths").propertyNames());
+		assertEquals(Set.of("200", "400", "401", "501", "503"),
+				document.at("/paths/" + pointer(LOGIN) + "/post/responses").propertyNames());
+		assertEquals(Set.of("201", "401", "409", "503"),
+				document.at("/paths/" + pointer(IDENTITY) + "/post/responses").propertyNames());
+		assertTrue(document.at("/paths/" + pointer(LOGIN) + "/post/responses/401/content").isMissingNode());
+		assertEquals("Bearer", document.at("/paths/" + pointer(IDENTITY)
+				+ "/post/responses/401/headers/WWW-Authenticate/schema/example").asString());
+	}
+
+	@Test
+	void documentsSignupSecurityAndDtoValidationWithoutAuthorizationParameterDuplication() throws Exception {
+		JsonNode document = document();
+		assertEquals("http", document.at("/components/securitySchemes/signupBearer/type").asString());
+		assertEquals("bearer", document.at("/components/securitySchemes/signupBearer/scheme").asString());
+		assertFalse(document.has("security"));
+		assertFalse(document.at("/paths/" + pointer(LOGIN) + "/post").has("security"));
+		for (String path : Set.of(TERMS, IDENTITY, IDENTITY + "/{id}/confirm")) {
+			JsonNode operation = document.at("/paths/" + pointer(path) + "/post");
+			assertTrue(operation.path("security").get(0).has("signupBearer"));
+			assertFalse(operation.path("parameters").toString().contains("Authorization"));
+		}
+		JsonNode request = document.at("/components/schemas/SocialLoginRequest");
+		assertTrue(strings(request.path("required")).containsAll(Set.of("provider", "idToken")));
+		assertEquals("GOOGLE", request.at("/properties/provider/example").asString());
+		JsonNode consents = document.at("/components/schemas/SignupTermsRequest/properties/consents");
+		assertEquals(2, consents.path("minItems").asInt());
+		assertEquals(2, consents.path("maxItems").asInt());
+		assertEquals("date-time", document.at("/components/schemas/IdentityVerificationStartResponse/properties/expiresAt/format").asString());
+	}
+
+	@Test
+	void preservesInterfaceRequestBindingValidationAndSignupAuthentication() throws Exception {
+		mvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"provider\":\"GOOGLE\",\"idToken\":\" \"}"))
+				.andExpect(status().isBadRequest());
+		mvc.perform(post(TERMS).contentType(MediaType.APPLICATION_JSON).content("{\"consents\":[]}"))
+				.andExpect(status().isBadRequest());
+		mvc.perform(post(IDENTITY))
+				.andExpect(status().isUnauthorized())
+				.andExpect(header().string("WWW-Authenticate", "Bearer"))
+				.andExpect(jsonPath("$.code").value("INVALID_SIGNUP_TOKEN"));
+		mvc.perform(post(IDENTITY + "/invalid-uuid/confirm"))
+				.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void servesSwaggerUiAndDisablesTokenPersistenceAndExternalValidation() throws Exception {
+		mvc.perform(get("/swagger-ui/index.html"))
+				.andExpect(status().isOk())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML));
+		mvc.perform(get("/v3/api-docs/swagger-config"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.persistAuthorization").value(false))
+				.andExpect(jsonPath("$.validatorUrl").value("none"));
+	}
+
+	private JsonNode document() throws Exception {
+		String body = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		return JsonMapper.shared().readTree(body);
+	}
+
+	private Set<String> strings(JsonNode array) {
+		return StreamSupport.stream(array.spliterator(), false).map(JsonNode::asString).collect(Collectors.toSet());
+	}
+
+	private String pointer(String path) {
+		return path.replace("/", "~1");
+	}
+}

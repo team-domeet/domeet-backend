@@ -1,26 +1,22 @@
 package com.domeet.backend.auth.controller;
 
+import com.domeet.backend.auth.controller.docs.SignupTermsApi;
 import com.domeet.backend.auth.dto.SignupTermsRequest;
 import com.domeet.backend.auth.service.SignupTermsService;
 import com.domeet.backend.auth.service.SignupTokenIssuer;
-import jakarta.validation.Valid;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwtEncodingException;
 import org.springframework.transaction.TransactionException;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class SignupTermsController {
+public class SignupTermsController implements SignupTermsApi {
 
 	private final SignupTokenIssuer signupTokens;
 	private final SignupTermsService signupTerms;
@@ -33,10 +29,8 @@ public class SignupTermsController {
 		this.draftTermsEnabled = draftTermsEnabled;
 	}
 
-	@PostMapping(path = "/api/v1/auth/signup/terms-consents", consumes = MediaType.APPLICATION_JSON_VALUE)
-	public ResponseEntity<Map<String, String>> consent(
-			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
-			@Valid @RequestBody SignupTermsRequest request) {
+	@Override
+	public ResponseEntity<Map<String, String>> consent(String authorization, SignupTermsRequest request) {
 		if (!draftTermsEnabled) {
 			return error(HttpStatus.SERVICE_UNAVAILABLE, "SIGNUP_TERMS_UNAVAILABLE");
 		}

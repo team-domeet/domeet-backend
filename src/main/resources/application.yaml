@@ -9,3 +9,13 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+
+springdoc:
+  api-docs:
+    enabled: ${DOMEET_API_DOCS_ENABLED:true}
+  swagger-ui:
+    enabled: ${DOMEET_API_DOCS_ENABLED:true}
+    persist-authorization: false
+    validator-url: none
+  paths-to-match: /api/v1/**
+  override-with-generic-response: false
