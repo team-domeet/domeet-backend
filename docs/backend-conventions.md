@@ -30,7 +30,52 @@ COMMON-001 · [이슈 #13](https://github.com/team-domeet/domeet-backend/issues/
 - 요청 DTO는 Bean Validation으로 입력 형식을 검사하고 Controller에서 `@Valid`를 적용한다. 본인 소유 여부, 현재 이용 상태, 중복 요청 같은 업무 조건은 Service에서 확인한다.
 - 요청과 응답 DTO를 구분하고 엔티티를 API 응답으로 직접 반환하지 않는다. 인증 식별값 등 내부 필드는 응답 DTO에 포함하지 않는다.
 - 예외는 처리할 수 있는 계층에서 구체적인 유형으로 다룬다. 실패를 빈 성공 응답으로 바꾸거나 원인을 잃는 포괄적인 `catch (Exception)`을 피한다.
-- HTTP 상태·오류 코드·응답 형식의 변경은 API 계약 합의 후 반영한다. 이 기준을 적용하기 위해 공통 응답 래퍼나 전역 예외 체계를 미리 추가하지 않는다.
+- 업무 오류는 중앙 `ErrorCode`와 공통 `CustomException`으로 전달하고 전역 Advice가 응답으로 변환한다. HTTP 상태·오류 코드·응답 형식의 변경은 API 계약 합의 후 반영하며, 모든 응답을 감싸는 래퍼는 추가하지 않는다.
+
+## 중앙 집중형 공통 예외 처리
+
+COMMON-004 · [이슈 #19](https://github.com/team-domeet/domeet-backend/issues/19)
+
+오류 정의·발생·응답·변환을 `global/exception`의 네 파일로 관리한다. auth를 포함한 모든 도메인이 같은 enum과 예외를 사용한다.
+
+| 파일 | 책임 |
+| --- | --- |
+| `ErrorCode` | 전체 오류를 한 enum에 정의. HTTP 상태와 고정 메시지 보관 |
+| `CustomException` | 오류 코드와 필요한 원인을 전달하는 공통 업무 예외 |
+| `ErrorResponse` | 외부 응답의 `code`·`message`. `from(ErrorCode)`로 생성 |
+| `GlobalExceptionHandler` | 업무 예외·MVC 예외·예상하지 못한 예외의 HTTP 응답 변환 |
+
+- 새 업무 오류는 `ErrorCode`에 항목을 추가한다. 공통·인증·회원·그룹·채팅 등은 enum 안에서 주석으로 구분하며 실제 기능이 생길 때 추가한다.
+- 각 도메인은 공통 파일을 import해서 사용한다. 도메인별 예외 enum·예외 클래스·Advice는 추가하지 않는다.
+- enum 이름 자체를 공개 오류 코드로 사용한다. `AUTH_001` 같은 별도 번호나 중복 코드 필드는 만들지 않는다. 공개된 enum 이름은 API 계약이므로 임의로 바꾸지 않는다.
+- Lombok이나 새로운 의존성 없이 기존 Java 작성 방식을 따른다. 공통 예외를 상속하는 오류별 클래스도 만들지 않는다.
+
+```java
+import com.domeet.backend.global.exception.CustomException;
+import com.domeet.backend.global.exception.ErrorCode;
+
+if (!eligible) {
+	throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
+}
+```
+
+외부 API·저장소 경계에서 의미가 확정된 실패를 변환할 때는 `new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE, exception)`처럼 원인을 전달할 수 있다. 포트원 응답 원문처럼 민감정보가 섞이는 원인은 기존 비노출 기준에 따라 보존 여부를 정한다. 모든 DB 제약 오류를 409로, 모든 `IllegalArgumentException`을 400으로 일괄 분류하지 않는다.
+
+### 오류 응답 계약
+
+| 오류 종류 | 응답 예시 |
+| --- | --- |
+| 업무 오류 | `{"code":"SIGNUP_STATE_CONFLICT","message":"현재 가입 단계에서 처리할 수 없습니다."}` |
+| MVC 요청 오류 | `{"code":"HTTP_400","message":"요청을 처리할 수 없습니다."}` |
+| 예상하지 못한 예외 | `{"code":"INTERNAL_SERVER_ERROR","message":"서버 내부 오류입니다."}` |
+
+- 업무 오류는 enum의 HTTP 상태·이름·고정 메시지를 사용한다. `ErrorResponse.from(ErrorCode)`로 응답을 만든다.
+- `GlobalExceptionHandler`는 `ResponseEntityExceptionHandler`를 상속한다. Validation 실패·JSON 파싱 실패·타입 변환·잘못된 HTTP 메서드 등은 `handleExceptionInternal`에서 `HTTP_상태번호`와 공통 메시지로 변환한다.
+- MVC 5xx의 코드는 `HTTP_500` 등이며 메시지는 `서버 내부 오류입니다.`이다. MVC 이외의 미처리 예외는 `INTERNAL_SERVER_ERROR`를 사용한다. 예외 원문·SQL·토큰·개인정보·스택을 응답에 넣지 않는다. 기본 오류 로그에는 예외 유형만 남긴다.
+- Spring이 제공한 상태와 `Allow`·`Accept` 등의 응답 헤더는 유지한다. 기존 가입 토큰 오류의 `WWW-Authenticate: Bearer`도 전역 Handler에서 유지한다.
+- 기존 auth 오류도 `code`·`message`로 통일한다. 소셜 로그인 401·501·503의 빈 본문은 제거하고 가입 오류에는 `message`를 추가한다. 성공 응답·업무 상태·SQL·DB 구조는 유지한다.
+- `*Api`에는 공통 `ErrorResponse` 스키마와 실제 코드·메시지 예시를 작성한다. 모든 enum 항목을 모든 API에 자동으로 붙이지 않는다. HTTP 코드와 본문·헤더를 함께 테스트한다.
+- Spring Security 필터 단계의 인증·인가 오류와 필드별 상세 Validation 메시지는 후속 범위다. 현재 기준은 MVC 요청 처리의 공통 오류 응답이다.
 
 ## API 인터페이스와 Swagger
 

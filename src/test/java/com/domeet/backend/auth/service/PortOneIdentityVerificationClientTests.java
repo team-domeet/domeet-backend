@@ -1,5 +1,7 @@
 package com.domeet.backend.auth.service;
 
+import com.domeet.backend.global.exception.CustomException;
+import com.domeet.backend.global.exception.ErrorCode;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -65,8 +67,9 @@ class PortOneIdentityVerificationClientTests {
 	@Test
 	void sanitizesUpstreamFailure() {
 		expectLookup().andRespond(withServerError().body("private provider details"));
-		var error = assertThrows(PortOneIdentityVerificationClient.LookupUnavailable.class,
+		var error = assertThrows(CustomException.class,
 				() -> client.findVerifiedFields(id));
+		assertEquals(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE, error.getErrorCode());
 		assertEquals(null, error.getCause());
 		server.verify();
 	}

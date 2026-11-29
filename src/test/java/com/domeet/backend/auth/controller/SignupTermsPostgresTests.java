@@ -1,7 +1,10 @@
 package com.domeet.backend.auth.controller;
 
+import com.domeet.backend.auth.dto.SignupTermsRequest.Consent;
+import com.domeet.backend.auth.service.SignupTermsService.Outcome;
 import com.domeet.backend.auth.service.SignupTermsService;
 import com.domeet.backend.auth.service.SignupTokenIssuer;
+import com.domeet.backend.global.exception.GlobalExceptionHandler;
 import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
@@ -15,8 +18,6 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import com.domeet.backend.auth.dto.SignupTermsRequest.Consent;
-import com.domeet.backend.auth.service.SignupTermsService.Outcome;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,8 +28,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -56,7 +57,8 @@ class SignupTermsPostgresTests {
 
 	@BeforeEach
 	void setUp() {
-		mvc = MockMvcBuilders.standaloneSetup(new SignupTermsController(issuer, service, true)).build();
+		mvc = MockMvcBuilders.standaloneSetup(new SignupTermsController(issuer, service, true))
+				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 
 	@Test

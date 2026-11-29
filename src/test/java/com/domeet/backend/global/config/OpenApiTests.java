@@ -38,11 +38,15 @@ class OpenApiTests {
 		JsonNode document = document();
 		assertEquals(Set.of(LOGIN, TERMS, IDENTITY, IDENTITY + "/{id}/confirm"),
 				document.path("paths").propertyNames());
-		assertEquals(Set.of("200", "400", "401", "501", "503"),
+		assertEquals(Set.of("200", "400", "401", "500", "501", "503"),
 				document.at("/paths/" + pointer(LOGIN) + "/post/responses").propertyNames());
-		assertEquals(Set.of("201", "401", "409", "503"),
+		assertEquals(Set.of("201", "401", "409", "500", "503"),
 				document.at("/paths/" + pointer(IDENTITY) + "/post/responses").propertyNames());
-		assertTrue(document.at("/paths/" + pointer(LOGIN) + "/post/responses/401/content").isMissingNode());
+		assertEquals("#/components/schemas/ErrorResponse", document.at("/paths/" + pointer(LOGIN)
+				+ "/post/responses/401/content/application~1json/schema/$ref").asString());
+		assertEquals("#/components/schemas/ErrorResponse", document.at("/paths/" + pointer(LOGIN)
+				+ "/post/responses/500/content/application~1json/schema/$ref").asString());
+		assertEquals(Set.of("code", "message"), document.at("/components/schemas/ErrorResponse/properties").propertyNames());
 		assertEquals("Bearer", document.at("/paths/" + pointer(IDENTITY)
 				+ "/post/responses/401/headers/WWW-Authenticate/schema/example").asString());
 	}

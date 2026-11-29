@@ -4,11 +4,12 @@ import com.domeet.backend.auth.controller.docs.SignupTermsApi;
 import com.domeet.backend.auth.dto.SignupTermsRequest;
 import com.domeet.backend.auth.service.SignupTermsService;
 import com.domeet.backend.auth.service.SignupTokenIssuer;
+import com.domeet.backend.global.exception.CustomException;
+import com.domeet.backend.global.exception.ErrorCode;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwtEncodingException;
@@ -32,32 +33,22 @@ public class SignupTermsController implements SignupTermsApi {
 	@Override
 	public ResponseEntity<Map<String, String>> consent(String authorization, SignupTermsRequest request) {
 		if (!draftTermsEnabled) {
-			return error(HttpStatus.SERVICE_UNAVAILABLE, "SIGNUP_TERMS_UNAVAILABLE");
+			throw new CustomException(ErrorCode.SIGNUP_TERMS_UNAVAILABLE);
 		}
 		if (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
-			return invalidToken();
+			throw new CustomException(ErrorCode.INVALID_SIGNUP_TOKEN);
 		}
 		try {
 			String subject = signupTokens.verifyGoogleSubject(authorization.substring(7));
 			return switch (signupTerms.consentForGoogle(subject, request.consents())) {
 				case ACCEPTED -> ResponseEntity.ok(Map.of("nextStep", "IDENTITY_VERIFICATION"));
-				case INVALID_CONSENTS -> error(HttpStatus.BAD_REQUEST, "INVALID_TERMS_CONSENTS");
-				case CONFLICT -> error(HttpStatus.CONFLICT, "SIGNUP_STATE_CONFLICT");
+				case INVALID_CONSENTS -> throw new CustomException(ErrorCode.INVALID_TERMS_CONSENTS);
+				case CONFLICT -> throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
 			};
 		} catch (BadJwtException exception) {
-			return invalidToken();
+			throw new CustomException(ErrorCode.INVALID_SIGNUP_TOKEN, exception);
 		} catch (JwtEncodingException | DataAccessException | TransactionException exception) {
-			return error(HttpStatus.SERVICE_UNAVAILABLE, "SIGNUP_TERMS_UNAVAILABLE");
+			throw new CustomException(ErrorCode.SIGNUP_TERMS_UNAVAILABLE, exception);
 		}
-	}
-
-	private ResponseEntity<Map<String, String>> invalidToken() {
-		return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-				.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
-				.body(Map.of("code", "INVALID_SIGNUP_TOKEN"));
-	}
-
-	private ResponseEntity<Map<String, String>> error(HttpStatus status, String code) {
-		return ResponseEntity.status(status).body(Map.of("code", code));
 	}
 }

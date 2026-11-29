@@ -1,10 +1,11 @@
 package com.domeet.backend.auth.controller;
 
-import com.domeet.backend.auth.service.PortOneIdentityVerificationClient;
 import com.domeet.backend.auth.service.PortOneIdentityVerificationClient.TestChannel;
 import com.domeet.backend.auth.service.PortOneIdentityVerificationClient.VerifiedFields;
+import com.domeet.backend.auth.service.PortOneIdentityVerificationClient;
 import com.domeet.backend.auth.service.SignupIdentityVerificationService;
 import com.domeet.backend.auth.service.SignupTokenIssuer;
+import com.domeet.backend.global.exception.GlobalExceptionHandler;
 import com.nimbusds.jwt.SignedJWT;
 import java.time.Instant;
 import java.util.Base64;
@@ -49,7 +50,8 @@ class SignupIdentityVerificationPostgresTests {
 	void setUp() {
 		when(portOne.testChannel()).thenReturn(Optional.of(new TestChannel("test-store", "test-channel")));
 		var service = new SignupIdentityVerificationService(jdbc, portOne);
-		mvc = MockMvcBuilders.standaloneSetup(new SignupIdentityVerificationController(tokens, service)).build();
+		mvc = MockMvcBuilders.standaloneSetup(new SignupIdentityVerificationController(tokens, service))
+				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 
 	@Test

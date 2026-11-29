@@ -34,3 +34,17 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - API 변경 시 `*Api`·DTO·해당 YAML을 대조한다. 예정 계약을 구현 응답으로 오인하게 표시하지 않는다. HTTP 상태·오류 코드·본문·헤더 변경은 앱과 합의한다.
 
 문서 작성 위치와 예시는 [백엔드 컨벤션](../backend-conventions.md#api-인터페이스와-swagger)을 따른다.
+
+## 오류 응답
+
+`global/exception`의 `ErrorCode`, `CustomException`, `ErrorResponse`, `GlobalExceptionHandler`를 모든 도메인이 공통으로 사용한다. 오류 응답은 `code`·`message` 두 필드로 통일한다.
+
+- 업무 오류: enum 이름과 고정 메시지. 예: `SIGNUP_STATE_CONFLICT` / `현재 가입 단계에서 처리할 수 없습니다.`
+- MVC 오류: `HTTP_400`, `HTTP_405`, `HTTP_415` 등 상태 기반 코드. 4xx 메시지는 `요청을 처리할 수 없습니다.`이다.
+- MVC 5xx: `HTTP_500` 등 상태 기반 코드와 `서버 내부 오류입니다.` 메시지.
+- 예상하지 못한 예외: `INTERNAL_SERVER_ERROR` / `서버 내부 오류입니다.`
+- 기존 auth에도 적용한다. 소셜 로그인 오류의 빈 본문은 공통 응답으로 바꾸고 가입 오류에는 message를 추가한다. 업무 상태와 성공 응답은 유지한다.
+- `WWW-Authenticate: Bearer`, `Allow`, `Accept` 등 응답 헤더는 유지한다. 내부 예외 메시지·SQL·토큰·개인정보는 응답 예시에 포함하지 않는다.
+- 입력 필드별 상세 메시지와 Security 필터 오류 처리는 후속 범위다.
+
+`*Api`는 공통 ErrorResponse 스키마와 실제 발생 가능한 업무 오류·MVC 오류·500 예시를 명시한다. 정적 YAML의 예정 계약과 현재 구현을 구별한다. [공통 예외 컨벤션](../backend-conventions.md#중앙-집중형-공통-예외-처리)

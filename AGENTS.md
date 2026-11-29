@@ -49,6 +49,7 @@ Google 가입 진입을 로컬에서 확인하려면 백엔드 실행 설정에 
 - `auth`, `member`, `group`, `matching`, `chat` 등 도메인 중심으로 구현한다. 패키지는 소문자, 클래스는 PascalCase, 메서드·변수는 camelCase, 상수는 UPPER_SNAKE_CASE를 사용한다.
 - Controller는 요청·응답, Service는 비즈니스 규칙과 트랜잭션, Repository는 DB 접근을 맡는다. 요청과 응답 DTO를 분리하고 JPA 엔티티의 직접 반환은 피한다. API는 `/api/v1/groups`처럼 소문자 복수형 리소스를 사용한다.
 - API 매핑·바인딩·검증과 Swagger 설명은 도메인의 `controller/docs/*Api`에 모으고 Controller가 구현한다. DTO 필드는 `@Schema`로 설명한다. 주석은 코드만으로 알기 어려운 이유를 필요한 메서드에 한 줄 정도로 남긴다. [API 문서 관리](docs/openapi/README.md)
+- 공통 예외는 `global/exception`의 `ErrorCode`, `CustomException`, `ErrorResponse`, `GlobalExceptionHandler` 네 파일로 관리한다. 모든 도메인의 업무 오류는 단일 ErrorCode enum에 정의하고 이름 자체를 공개 코드로 사용한다. 오류 응답은 code·message로 통일하고 MVC 입력 오류도 전역 Handler에서 처리한다. 도메인별 예외 파일은 만들지 않는다.
 - 일반 조회·저장은 JPA Repository를 기본으로 한다. 엔티티의 공개 setter 일괄 제공을 피하고 목적이 드러나는 생성·변경 메서드를 사용한다. 연관관계는 필요한 범위에서 추가하고 삭제·보관 정책을 확인한 뒤 cascade를 적용한다.
 - 생성·수정 시각이 모두 필요한 엔티티는 `BaseTimeEntity`와 JPA Auditing을 사용한다. 기존 `Instant` / `TIMESTAMPTZ`, `created_at`·`updated_at` 기준을 유지한다. 상속한 테이블에는 실제 컬럼이 필요하며, 생성 시각만 필요한 대상이나 삭제 시각에는 일괄 적용하지 않는다. JDBC·벌크 수정은 SQL에서 시각을 관리한다.
 - PostgreSQL 전용 기능 등 직접 SQL이 필요한 코드는 Repository에 두고 이유를 기록한다. 기존 auth의 JDBC 경로는 담당자의 후속 전환 범위이며, 같은 트랜잭션에서 JPA와 JDBC를 함께 사용할 때 flush와 영속성 컨텍스트의 상태 차이를 검토한다.
