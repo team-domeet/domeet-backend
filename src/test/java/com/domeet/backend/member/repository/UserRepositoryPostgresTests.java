@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,10 +24,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
 @Transactional
 class UserRepositoryPostgresTests {
+
+	private static final Instant ORIGINAL_CREATED_AT = Instant.parse("2026-01-01T00:00:00Z");
+	private static final Instant ORIGINAL_UPDATED_AT = Instant.parse("2026-01-02T03:04:05Z");
 
 	@Autowired
 	private UserRepository users;
@@ -57,6 +62,54 @@ class UserRepositoryPostgresTests {
 		assertEquals(reloaded.getCreatedAt(), reloaded.getUpdatedAt());
 		assertEquals("PENDING", jdbc.sql("SELECT status FROM users WHERE id = :id")
 				.param("id", saved.getId()).query(String.class).single());
+	}
+
+	@Test
+	void updatesModifiedTimeAndPreservesCreatedTimeWhenManagedMemberChanges() {
+		Long id = createMemberWithPastTimestamps();
+		User user = users.findById(id).orElseThrow();
+		// Auditing 검증을 위해 미구현 회원 기능이나 공개 setter를 추가하지 않고 변경 감지만 재현한다.
+		ReflectionTestUtils.setField(user, "birthYear", Short.valueOf((short) 1990));
+		Instant beforeFlush = Instant.now();
+		users.flush();
+		Instant afterFlush = Instant.now();
+		entityManager.clear();
+
+		User reloaded = users.findById(id).orElseThrow();
+		assertEquals(Short.valueOf((short) 1990), reloaded.getBirthYear());
+		assertEquals(ORIGINAL_CREATED_AT, reloaded.getCreatedAt());
+		assertTrue(reloaded.getUpdatedAt().isAfter(ORIGINAL_UPDATED_AT));
+		assertFalse(reloaded.getUpdatedAt().isBefore(beforeFlush.minusMillis(1)));
+		assertFalse(reloaded.getUpdatedAt().isAfter(afterFlush.plusMillis(1)));
+	}
+
+	@Test
+	void leavesTimestampsUnchangedWhenMemberIsOnlyRead() {
+		Long id = createMemberWithPastTimestamps();
+		users.findById(id).orElseThrow();
+		users.flush();
+		entityManager.clear();
+
+		User reloaded = users.findById(id).orElseThrow();
+		assertEquals(ORIGINAL_CREATED_AT, reloaded.getCreatedAt());
+		assertEquals(ORIGINAL_UPDATED_AT, reloaded.getUpdatedAt());
+	}
+
+	@Test
+	void bulkUpdatesDoNotApplyEntityAuditing() {
+		Long id = createMemberWithPastTimestamps();
+		users.findById(id).orElseThrow();
+		int updated = entityManager.createQuery("UPDATE User u SET u.birthYear = :birthYear WHERE u.id = :id")
+				.setParameter("birthYear", Short.valueOf((short) 1990))
+				.setParameter("id", id)
+				.executeUpdate();
+		entityManager.clear();
+
+		User reloaded = users.findById(id).orElseThrow();
+		assertEquals(1, updated);
+		assertEquals(Short.valueOf((short) 1990), reloaded.getBirthYear());
+		assertEquals(ORIGINAL_CREATED_AT, reloaded.getCreatedAt());
+		assertEquals(ORIGINAL_UPDATED_AT, reloaded.getUpdatedAt());
 	}
 
 	@ParameterizedTest
@@ -109,6 +162,14 @@ class UserRepositoryPostgresTests {
 				SELECT count(*) FROM social_accounts
 				WHERE provider = 'GOOGLE' AND provider_user_id = :subject
 				""").param("subject", subject).query(Integer.class).single());
+	}
+
+	private Long createMemberWithPastTimestamps() {
+		return jdbc.sql("""
+				INSERT INTO users (status, created_at, updated_at)
+				VALUES ('PENDING', TIMESTAMPTZ '2026-01-01 00:00:00+00', TIMESTAMPTZ '2026-01-02 03:04:05+00')
+				RETURNING id
+				""").query(Long.class).single();
 	}
 
 	private void linkGoogleAccount(long userId, String subject) {

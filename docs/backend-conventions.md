@@ -97,12 +97,49 @@ Long userId = user.getId();
 - 필드 접근 매핑과 명시적인 테이블·컬럼명을 사용한다. `BIGINT` 식별자는 `Long`, 가입 중 비어 있을 수 있는 `SMALLINT` 출생 연도는 `Short`, `TIMESTAMPTZ`는 `Instant`로 매핑한다.
 - enum은 `EnumType.STRING`으로 저장한다. 순서 번호를 저장하는 `ORDINAL`은 사용하지 않는다.
 - 공개 setter를 일괄 제공하지 않는다. 상태 변경이 필요한 기능을 구현할 때 업무 의미가 있는 메서드와 검증을 추가한다. 아직 구현하지 않은 가입 완료·탈퇴 처리 메서드를 먼저 만들지 않는다.
-- JPA 저장·변경의 시각은 생명주기 콜백으로 기록한다. 기존 JDBC 쓰기는 해당 SQL이 시각을 관리한다.
+- 생성·수정 시각이 모두 필요한 엔티티는 `BaseTimeEntity`를 상속하고 JPA Auditing으로 기록한다. 기존 JDBC 쓰기는 해당 SQL이 시각을 관리한다.
 - 현재 사용하지 않는 양방향 연관관계나 전체 도메인 객체 그래프는 추가하지 않는다. 연관관계가 필요하면 조회 목적과 소유자를 먼저 정하고 to-one 관계도 지연 로딩을 명시한다.
 - `CascadeType.ALL`, `REMOVE`, `orphanRemoval`은 삭제·보존 정책을 확인한 관계에만 적용한다. 회원·채팅·신고 증거를 일괄 연쇄 삭제하지 않는다.
 - 읽기 전용 Service에는 `@Transactional(readOnly = true)`, 변경 Service에는 `@Transactional`을 사용한다. 변경 감지와 지연 로딩은 트랜잭션 안에서 처리한다.
 - `open-in-view: false`로 설정한다. 응답에 필요한 데이터는 Service의 트랜잭션 안에서 준비한다.
 - 잠금, PostgreSQL 전용 기능 등 직접 SQL이 필요한 경우에는 Repository에 두고 이유를 설명한다. 외부 API 호출을 긴 DB 잠금 안에 포함하지 않도록 트랜잭션 범위를 검토한다.
+
+## 공통 시간 엔티티와 JPA Auditing
+
+COMMON-003 · [이슈 #16](https://github.com/team-domeet/domeet-backend/issues/16)
+
+- `global/entity/BaseTimeEntity`는 `@MappedSuperclass`로 `createdAt`·`updatedAt` 매핑과 조회 메서드를 제공한다. 자체 테이블은 생성하지 않으며, 상속한 각 엔티티의 테이블에 두 컬럼이 필요하다.
+- `@CreatedDate`·`@LastModifiedDate`와 `AuditingEntityListener`가 JPA 저장 시 두 시각을 기록하고 실제 변경 시 수정 시각을 갱신한다. 조회나 변경 없는 flush만으로는 갱신하지 않는다. 시각은 영속성 콜백 실행 시점을 기준으로 하며 커밋 완료 시각을 보장하지 않는다.
+- 생성 시각 컬럼에는 `updatable = false`를 사용한다. 외부 입력이나 공개 setter로 생성·수정 시각을 직접 지정하지 않는다.
+- `global/config/JpaAuditingConfig`에서 `@EnableJpaAuditing`을 활성화한다. 시각만 기록하므로 사용자 추적용 `AuditorAware`는 추가하지 않는다.
+- Java 타입은 `Instant`, PostgreSQL 타입은 `TIMESTAMPTZ`, 컬럼명은 기존 `created_at`·`updated_at`을 유지한다. API에서 시각을 제공할 때도 명시적인 응답 DTO로 변환한다.
+
+```java
+@Entity
+@Table(name = "users")
+public class User extends BaseTimeEntity {
+	// 회원 고유 필드와 생성·변경 메서드를 둔다.
+}
+```
+
+```java
+User user = userRepository.saveAndFlush(User.createPending());
+Instant createdAt = user.getCreatedAt();
+Instant updatedAt = user.getUpdatedAt();
+```
+
+| 테이블에 필요한 시각 | 적용 기준 |
+| --- | --- |
+| 생성·수정 시각 모두 필요 | 확정 스키마의 두 컬럼을 확인하고 `BaseTimeEntity` 상속. 현재 `users`가 해당 |
+| 생성 시각만 필요 | 생성 시각만 매핑. 사용하지 않는 수정 컬럼을 상속 편의 때문에 추가하지 않음 |
+| 연결·만료·확인 등 업무 시각 | `linked_at`·`expires_at`·`confirmed_at` 등 도메인 의미와 기록 시점을 유지 |
+| 삭제 시각 필요 | 대상 도메인의 삭제·복구·보관 정책을 확정한 뒤 `deleted_at` 등 별도 매핑 검토 |
+
+`deleted_at`을 모든 테이블의 공통 부모에 넣거나 삭제를 일괄 소프트 삭제로 전환하지 않는다. 삭제 시각 필드만으로 조회 제외·접근 차단·복구가 구현되지는 않는다. 회원 탈퇴 시 비식별화, 채팅 종료 시 접근 차단, 신고 증거 독립 보존은 각 서비스의 확정 정책대로 처리한다.
+
+JDBC·네이티브 SQL·JPQL 벌크 수정은 엔티티 Auditing을 거치지 않는다. 필요한 경우 SQL에서 `updated_at`을 함께 갱신하고, 같은 트랜잭션의 JPA 영속성 컨텍스트와 상태를 맞춘다. 기존 auth는 현재 SQL이 시각을 관리하는 방식을 유지한다.
+
+기존 `users`의 두 컬럼을 부모 클래스로 옮기는 이번 변경에는 새 Flyway 마이그레이션이 필요하지 않다. 이후 다른 테이블에 시각 컬럼이 필요하면 승인된 설계와 기존 행의 초기값을 확인한 뒤 새 마이그레이션으로 반영한다. [Spring Data JPA Auditing](https://docs.spring.io/spring-data/jpa/reference/auditing.html)
 
 ## 기존 auth와의 공존
 
