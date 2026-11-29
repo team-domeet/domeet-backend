@@ -1,4 +1,4 @@
-# 회원 스키마 대조
+# 사용자 스키마 대조
 
 COMMON-001 · [이슈 #13](https://github.com/team-domeet/domeet-backend/issues/13)
 
@@ -8,12 +8,14 @@ COMMON-001 · [이슈 #13](https://github.com/team-domeet/domeet-backend/issues/
 
 | 테이블 | 마이그레이션 | 대조 결과 | 현재 접근 방식 |
 | --- | --- | --- | --- |
-| `users` | V1 | 7개 컬럼·회원 상태가 논리 설계와 일치 | 회원 JPA 예제 + 기존 auth JDBC |
-| `social_accounts` | V1 | 회원 FK, 제공자 계정 및 회원·제공자 UNIQUE 일치 | 기존 auth JDBC |
-| `signup_progress` | V2 | 회원 PK/FK, JSONB 초안·진행·만료 시각 일치 | 기존 auth JDBC |
-| `signup_identity_verification_attempts` | V3 | 가입 진행 FK, 인증 시도 UUID·시각·제공 여부 일치 | 기존 auth JDBC |
+| `users` | V1 | 7개 컬럼·회원 상태가 논리 설계와 일치 | User·UserRepository JPA 생성·조회 |
+| `social_accounts` | V1 | 회원 FK, 제공자 계정 및 회원·제공자 UNIQUE 일치 | SocialAccount·SocialAccountRepository JPA |
+| `signup_progress` | V2 | 회원 PK/FK, JSONB 초안·진행·만료 시각 일치 | SignupProgress·SignupProgressRepository JPA·JSONB 매핑 |
+| `signup_identity_verification_attempts` | V3 | 가입 진행 FK, 인증 시도 UUID·시각·제공 여부 일치 | IdentityVerification·IdentityVerificationRepository JPA·조건부 갱신 |
 
-소셜 계정·가입 진행·본인인증 시도의 JPA 전환은 auth 담당자와 별도로 진행한다.
+사용자 생성은 domain/user의 UserService·UserRepository가 담당한다. 소셜 계정·가입 진행·본인인증 시도도 auth의 JPA 엔티티와 Repository로 접근한다. 가입 단계는 기존 VARCHAR(30)을 SignupStep으로 매핑한다. Service에 JDBC·SQL을 두지 않으며 PostgreSQL 전용 잠금·시각·조건부 갱신은 Repository의 네이티브 쿼리로 처리한다.
+
+COMMON-005는 Java 패키지·책임·DTO와 JPA 영속화를 정비한다. 초안 약관 목록 조회·검증은 terms, 가입 흐름은 auth가 맡는다. 조회 API는 DB를 변경하거나 회원을 생성하지 않는다. 기존 동의 JSON과 30일 만료 기준은 유지하고 정식 약관·동의 이력 테이블이나 새 DDL은 추가하지 않는다.
 
 ## users 매핑
 
@@ -43,9 +45,11 @@ COMMON-003의 공통 시간 엔티티 전환도 Java 매핑만 변경한다. `Ba
 1. 기존 V1~V3가 적용된 별도 PostgreSQL 테스트 DB에서 엔티티를 추가한 코드가 `ddl-auto=validate`로 시작하는지 확인한다.
 2. 빈 PostgreSQL 테스트 DB에 V1~V3를 처음부터 적용하고 컨텍스트·회원 Repository·기존 auth 테스트를 실행한다.
 3. JDBC가 저장한 모든 회원 상태와 NULL·본인확인·시간 컬럼을 JPA로 조회한다.
-4. JPA로 저장한 회원을 기존 auth 조회로 확인하고, JPA·JDBC가 같은 트랜잭션에서 함께 롤백되는지 확인한다.
+4. JPA로 저장한 회원과 소셜 계정·가입 진행을 auth에서 조회하고, 실패 시 JPA 트랜잭션 전체가 롤백되는지 확인한다.
 5. 스키마 이력에 V1~V3만 남아 있고 기존 마이그레이션 파일이 변경되지 않았는지 확인한다.
-6. JPA 변경 감지 시 생성 시각이 보존되고 수정 시각만 갱신되는지, 조회만 하거나 JPQL 벌크 수정 시 Auditing이 호출되지 않는지 확인한다.
+6. 가입 마지막 저장 실패 시 사용자 생성·소셜 연결·가입 진행이 함께 롤백되는지 확인한다.
+7. 본인인증 동시 확인·외부 조회 중 만료·회원 상태 변경을 실제 PostgreSQL에서 검증하고, 외부 호출 시 DB 트랜잭션이 열리지 않았는지 확인한다.
+8. JPA 변경 감지 시 생성 시각이 보존되고 수정 시각만 갱신되는지, 조회만 하거나 JPQL 벌크 수정 시 Auditing이 호출되지 않는지 확인한다.
 
 테스트 결과는 검증한 커밋과 실행 환경을 함께 PR에 기록한다. 실제 개발 DB의 데이터나 인증 정보는 문서에 복사하지 않는다.
 

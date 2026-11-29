@@ -16,7 +16,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - 문서는 기본 활성화된다. 외부에 공개하지 않을 실행 환경에서는 `DOMEET_API_DOCS_ENABLED=false`를 설정하면 JSON·UI를 함께 비활성화한다. 이 설정은 API 인증·접근 제어를 대신하지 않는다.
 - 가입 API 테스트 시 Authorize에 `signupToken` 값만 넣는다. 헤더에는 `Bearer`가 자동으로 붙는다. 실제 토큰을 문서 예시나 Git에 저장하지 않는다.
 - 브라우저의 인증값 영구 저장과 외부 Swagger 검증기 호출은 비활성화한다.
-- 본인인증은 포트원 V2 테스트 채널 설정이 필요하다. 약관 API는 `DOMEET_DRAFT_TERMS_ENABLED=true`에서만 개발용 초안 동의를 처리한다.
+- 본인인증은 포트원 V2 테스트 채널 설정이 필요하다. 약관 API는 `DOMEET_DRAFT_TERMS_ENABLED=true`에서만 개발용 초안 목록 조회·동의를 처리한다.
 
 ## 구현 문서와 계약 초안
 
@@ -24,6 +24,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 
 | API | 현재 구현 범위 |
 | --- | --- |
+| `GET /api/v1/terms` | 필수 개발용 초안의 ID·버전·필수 여부와 draft=true. 본문 제공 없음 |
 | `POST /api/v1/auth/social-logins` | Google 검증·회원 조회, 미연결 계정의 가입 진입. 그 외 제공자·연결된 회원은 501 |
 | `POST /api/v1/auth/signup/terms-consents` | 개발용 필수 약관 동의와 가입 진행 저장 |
 | `POST /api/v1/auth/signup/identity-verifications` | 포트원 테스트 시도 발급 |
@@ -31,6 +32,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 
 - [auth-002.yaml](auth-002.yaml)은 세션 발급·가입 재개·카카오·Apple·로그인 시도 발급을 포함하는 예정 계약이다. `social-login-attempts`는 아직 서버에 구현되지 않았다.
 - [auth-001.yaml](auth-001.yaml)은 현재 가입 검증 API의 계약이다. 초안 약관 및 포트원 테스트 결과 확인의 범위를 넘어 가입 완료를 보장하지 않는다.
+- [terms.yaml](terms.yaml)은 COMMON-005에서 추가한 초안 목록 조회 계약이다. 정식 약관 본문·상세 조회·독립 동의 이력 계약은 후속 협의 범위다. 기존 Notion API 명세의 가입 네 API 경로·응답은 변경하지 않는다.
 - API 변경 시 `*Api`·DTO·해당 YAML을 대조한다. 예정 계약을 구현 응답으로 오인하게 표시하지 않는다. HTTP 상태·오류 코드·본문·헤더 변경은 앱과 합의한다.
 
 문서 작성 위치와 예시는 [백엔드 컨벤션](../backend-conventions.md#api-인터페이스와-swagger)을 따른다.
@@ -48,3 +50,30 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - 입력 필드별 상세 메시지와 Security 필터 오류 처리는 후속 범위다.
 
 `*Api`는 공통 ErrorResponse 스키마와 실제 발생 가능한 업무 오류·MVC 오류·500 예시를 명시한다. 정적 YAML의 예정 계약과 현재 구현을 구별한다. [공통 예외 컨벤션](../backend-conventions.md#중앙-집중형-공통-예외-처리)
+
+## 도메인별 DTO 파일 통합
+
+인증·가입 HTTP DTO는 domain/auth의 AuthRequest·AuthResponse, 약관 조회 HTTP DTO는 domain/terms의 TermsResponse로 묶는다. 조회에 입력값이 없으므로 빈 TermsRequest는 만들지 않는다. 내부 Java 타입은 바꾸되 URL·JSON 필드·오류·헤더는 유지한다.
+
+| 기존 타입 / 공개 스키마 | 새 Java 타입 |
+| --- | --- |
+| SocialLoginRequest | AuthRequest.SocialLogin |
+| SignupRequiredResponse | AuthResponse.SignupRequired |
+| IdentityVerificationStartResponse | AuthResponse.IdentityVerificationStart |
+| IdentityVerificationConfirmResponse | AuthResponse.IdentityVerificationConfirm |
+| SignupTermsRequest | AuthRequest.Consent |
+| Consent | AuthRequest.Item |
+
+기존 스키마 이름은 각 record의 @Schema(name)으로 유지한다. 약관 성공 응답의 기존 nextStep 객체는 AuthResponse.SignupProgress로 명시하고 새 SignupTermsResponse 스키마로 설명한다. 서비스 간 약관 ID·버전은 TermsService.Term 내부 record로 전달하고 검증 결과는 불변 버전 Map으로 반환한다. 별도 model 폴더를 두지 않으며 HTTP DTO와 서비스 전달 값을 구분한다. 약관 조회 응답은 TermsResponse.Catalog·Item이다.
+
+[도메인·DTO 작성 기준](../backend-conventions.md#도메인-구조와-dto-통합)
+
+현재 인증·가입 네 API는 단일 AuthController와 AuthApi로 제공한다. Swagger 태그는 인증·가입으로 통합하고 가입 토큰 보안 요구사항은 가입 API 세 개에만 둔다. 기존 경로·스키마 이름·operationId는 유지한다.
+
+
+## 약관 조회와 가입 동의 경계
+
+- `GET /api/v1/terms`는 TermsController·TermsApi에서 제공하며 가입 토큰을 요구하지 않는다. 개발용 초안 활성 상태에서만 목록을 반환하고 비활성 시 503 TERMS_UNAVAILABLE을 반환한다.
+- 조회·검증에 사용하는 약관 ID와 버전은 TermsService 한 곳에 정의한다. AuthService는 약관 활성 여부를 이 서비스에 확인하고 기존 가입 API의 비활성 오류 SIGNUP_TERMS_UNAVAILABLE을 유지한다.
+- AuthService가 `AuthRequest.Consent`를 TermsService.Term으로 변환한다. SignupService가 TermsService를 호출해 검증된 버전 Map을 얻은 뒤 사용자·소셜 계정·가입 진행을 저장한다. terms는 auth를 호출하지 않는다.
+- 현 단계는 service@draft-1·privacy@draft-1이라는 개발 검증 정보만 제공한다. 정식 본문·문서 URL·시행일·재동의·철회 정책을 임의로 만들지 않는다. 본문을 제공하는 상세 조회 및 정식 동의 이력은 후속 명세 확정이 필요하다.
