@@ -1,22 +1,21 @@
 package com.domeet.backend.domain.auth.service;
 
+import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
+import com.domeet.backend.domain.auth.dto.AuthRequest.Consent;
 import com.domeet.backend.domain.auth.dto.AuthRequest.SocialLogin;
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationConfirm;
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationStart;
 import com.domeet.backend.domain.auth.dto.AuthResponse.SignupProgress;
 import com.domeet.backend.domain.auth.dto.AuthResponse.SignupRequired;
-import com.domeet.backend.domain.auth.enums.SocialProvider;
-import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedGoogleToken;
-import com.domeet.backend.domain.terms.dto.TermsRequest.Consent;
+import com.domeet.backend.domain.terms.service.TermsService.Term;
+import com.domeet.backend.domain.terms.service.TermsService;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwtEncodingException;
-import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
 
@@ -27,18 +26,18 @@ public class AuthService {
 	private final SocialLoginUserLookup users;
 	private final SignupTokenIssuer tokens;
 	private final SignupService signup;
-	private final SignupIdentityVerificationService identity;
-	private final boolean draftTermsEnabled;
+	private final IdentityVerificationService identity;
+	private final TermsService terms;
 
 	public AuthService(OAuthClientFactory oauthClients, SocialLoginUserLookup users, SignupTokenIssuer tokens,
-			SignupService signup, SignupIdentityVerificationService identity,
-			@Value("${DOMEET_DRAFT_TERMS_ENABLED:false}") boolean draftTermsEnabled) {
+			SignupService signup, IdentityVerificationService identity,
+			TermsService terms) {
 		this.oauthClients = oauthClients;
 		this.users = users;
 		this.tokens = tokens;
 		this.signup = signup;
 		this.identity = identity;
-		this.draftTermsEnabled = draftTermsEnabled;
+		this.terms = terms;
 	}
 
 	public SignupRequired login(SocialLogin request) {
@@ -58,12 +57,14 @@ public class AuthService {
 	}
 
 	public SignupProgress consent(String authorization, Consent request) {
-		if (!draftTermsEnabled) {
+		if (!terms.isAvailable()) {
 			throw new CustomException(ErrorCode.SIGNUP_TERMS_UNAVAILABLE);
 		}
 		try {
 			String subject = verifySignupToken(authorization).subject();
-			return switch (signup.consentForGoogle(subject, request.consents())) {
+			var consents = request.consents().stream()
+					.map(item -> new Term(item.id(), item.version())).toList();
+			return switch (signup.consentForGoogle(subject, consents)) {
 				case ACCEPTED -> new SignupProgress("IDENTITY_VERIFICATION");
 				case INVALID_CONSENTS -> throw new CustomException(ErrorCode.INVALID_TERMS_CONSENTS);
 				case CONFLICT -> throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);

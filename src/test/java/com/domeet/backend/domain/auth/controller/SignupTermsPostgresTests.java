@@ -1,14 +1,14 @@
 package com.domeet.backend.domain.auth.controller;
 
 import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
-import com.domeet.backend.domain.auth.client.oauth.GoogleOAuthClient;
 import com.domeet.backend.domain.auth.service.AuthService;
-import com.domeet.backend.domain.auth.service.SignupIdentityVerificationService;
+import com.domeet.backend.domain.auth.service.IdentityVerificationService;
 import com.domeet.backend.domain.auth.service.SignupService.Outcome;
 import com.domeet.backend.domain.auth.service.SignupService;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer;
 import com.domeet.backend.domain.auth.service.SocialLoginUserLookup;
-import com.domeet.backend.domain.terms.dto.TermsRequest.Item;
+import com.domeet.backend.domain.terms.service.TermsService.Term;
+import com.domeet.backend.domain.terms.service.TermsService;
 import com.domeet.backend.global.exception.GlobalExceptionHandler;
 import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.JWTClaimsSet;
@@ -64,7 +64,7 @@ class SignupTermsPostgresTests {
 	@BeforeEach
 	void setUp() {
 		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class),
-				mock(SocialLoginUserLookup.class), issuer, service, mock(SignupIdentityVerificationService.class), true)))
+				mock(SocialLoginUserLookup.class), issuer, service, mock(IdentityVerificationService.class), new TermsService(true))))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 
@@ -136,7 +136,7 @@ class SignupTermsPostgresTests {
 	@Test
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	void concurrentSubmissionsReuseOneUserAndOneConsent() throws Exception {
-		var consents = List.of(new Item("service", "draft-1"), new Item("privacy", "draft-1"));
+		var consents = List.of(new Term("service", "draft-1"), new Term("privacy", "draft-1"));
 		var start = new CyclicBarrier(2);
 		Callable<Outcome> submit = () -> {
 			start.await(5, TimeUnit.SECONDS);

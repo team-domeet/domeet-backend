@@ -1,11 +1,11 @@
 package com.domeet.backend.domain.auth.controller.docs;
 
+import com.domeet.backend.domain.auth.dto.AuthRequest.Consent;
 import com.domeet.backend.domain.auth.dto.AuthRequest.SocialLogin;
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationConfirm;
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationStart;
 import com.domeet.backend.domain.auth.dto.AuthResponse.SignupProgress;
 import com.domeet.backend.domain.auth.dto.AuthResponse.SignupRequired;
-import com.domeet.backend.domain.terms.dto.TermsRequest.Consent;
 import com.domeet.backend.global.exception.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;

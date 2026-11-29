@@ -1,25 +1,41 @@
 package com.domeet.backend.domain.terms.service;
 
-import com.domeet.backend.domain.terms.dto.TermsRequest.Item;
-import com.domeet.backend.domain.terms.dto.TermsResponse.ValidatedConsent;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
 public class TermsService {
 
 	private static final String DRAFT_VERSION = "draft-1";
-	private static final Set<Item> REQUIRED_CONSENTS =
-			Set.of(new Item("service", DRAFT_VERSION), new Item("privacy", DRAFT_VERSION));
+	private static final List<Term> REQUIRED_TERMS = List.of(
+			new Term("service", DRAFT_VERSION), new Term("privacy", DRAFT_VERSION));
+	private static final Set<Term> REQUIRED_CONSENTS = Set.copyOf(REQUIRED_TERMS);
 
-	public Optional<ValidatedConsent> validateConsents(List<Item> consents) {
+	private final boolean draftTermsEnabled;
+
+	public TermsService(@Value("${DOMEET_DRAFT_TERMS_ENABLED:false}") boolean draftTermsEnabled) {
+		this.draftTermsEnabled = draftTermsEnabled;
+	}
+
+	public boolean isAvailable() {
+		return draftTermsEnabled;
+	}
+
+
+	public Optional<Map<String, String>> validateConsents(List<Term> consents) {
 		if (consents == null || consents.size() != REQUIRED_CONSENTS.size()
 				|| !REQUIRED_CONSENTS.equals(new HashSet<>(consents))) {
 			return Optional.empty();
 		}
-		return Optional.of(new ValidatedConsent(DRAFT_VERSION, DRAFT_VERSION));
+		return Optional.of(consents.stream().collect(Collectors.toUnmodifiableMap(Term::id, Term::version)));
+	}
+
+	public record Term(String id, String version) {
 	}
 }

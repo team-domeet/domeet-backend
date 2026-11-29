@@ -1,9 +1,12 @@
 package com.domeet.backend.domain.auth.service;
 
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.repository.SocialAccountRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Transactional(readOnly = true)
 public class SocialLoginUserLookup {
 
 	private final SocialAccountRepository socialAccounts;
@@ -13,7 +16,7 @@ public class SocialLoginUserLookup {
 	}
 
 	public Result findGoogleUser(String verifiedSubject) {
-		return socialAccounts.findLinkedUser("GOOGLE", verifiedSubject)
+		return socialAccounts.findLinkedUser(SocialProvider.GOOGLE, verifiedSubject)
 				.map(user -> new Result(switch (user.status()) {
 					case ACTIVE -> State.EXISTING_USER;
 					case PENDING -> State.SIGNUP_INCOMPLETE;

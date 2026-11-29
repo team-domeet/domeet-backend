@@ -1,13 +1,13 @@
 package com.domeet.backend.domain.auth.controller;
 
 import com.domeet.backend.domain.auth.controller.docs.AuthApi;
+import com.domeet.backend.domain.auth.dto.AuthRequest.Consent;
 import com.domeet.backend.domain.auth.dto.AuthRequest.SocialLogin;
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationConfirm;
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationStart;
 import com.domeet.backend.domain.auth.dto.AuthResponse.SignupProgress;
 import com.domeet.backend.domain.auth.dto.AuthResponse.SignupRequired;
 import com.domeet.backend.domain.auth.service.AuthService;
-import com.domeet.backend.domain.terms.dto.TermsRequest.Consent;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;

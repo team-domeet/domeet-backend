@@ -1,7 +1,7 @@
 package com.domeet.backend.domain.auth.service;
 
 import com.domeet.backend.domain.auth.repository.SignupProgressRepository;
-import com.domeet.backend.domain.terms.dto.TermsRequest.Item;
+import com.domeet.backend.domain.terms.service.TermsService.Term;
 import com.domeet.backend.domain.user.repository.UserRepository;
 import java.util.List;
 import java.util.UUID;
@@ -15,7 +15,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 
 @SpringBootTest
@@ -39,10 +38,10 @@ class SignupTransactionPostgresTests {
 		int progressCount = jdbc.sql("SELECT count(*) FROM signup_progress").query(Integer.class).single();
 		String subject = UUID.randomUUID().toString();
 		doThrow(new DataAccessResourceFailureException("Simulated final write failure"))
-				.when(progress).createForIdentityVerification(anyLong(), any());
+				.when(progress).saveAndFlush(any());
 
 		assertThrows(DataAccessResourceFailureException.class, () -> signup.consentForGoogle(subject,
-				List.of(new Item("service", "draft-1"), new Item("privacy", "draft-1"))));
+				List.of(new Term("service", "draft-1"), new Term("privacy", "draft-1"))));
 
 		assertEquals(userCount, users.count());
 		assertEquals(progressCount, jdbc.sql("SELECT count(*) FROM signup_progress").query(Integer.class).single());

@@ -1,11 +1,16 @@
 package com.domeet.backend.domain.auth.service;
 
+import com.domeet.backend.domain.auth.entity.SignupProgress;
+import com.domeet.backend.domain.auth.entity.SocialAccount;
+import com.domeet.backend.domain.auth.enums.SignupStep;
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.repository.SignupProgressRepository;
 import com.domeet.backend.domain.auth.repository.SocialAccountRepository;
-import com.domeet.backend.domain.terms.dto.TermsRequest.Item;
+import com.domeet.backend.domain.terms.service.TermsService.Term;
 import com.domeet.backend.domain.terms.service.TermsService;
 import com.domeet.backend.domain.user.enums.UserStatus;
 import com.domeet.backend.domain.user.service.UserService;
+import com.domeet.backend.global.persistence.DatabaseClock;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -18,34 +23,38 @@ public class SignupService {
 	private final UserService users;
 	private final SocialAccountRepository socialAccounts;
 	private final SignupProgressRepository progress;
+	private final DatabaseClock clock;
 
 	public SignupService(TermsService terms, UserService users, SocialAccountRepository socialAccounts,
-			SignupProgressRepository progress) {
+			SignupProgressRepository progress, DatabaseClock clock) {
 		this.terms = terms;
 		this.users = users;
 		this.socialAccounts = socialAccounts;
 		this.progress = progress;
+		this.clock = clock;
 	}
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
-	public Outcome consentForGoogle(String subject, List<Item> consents) {
+	public Outcome consentForGoogle(String subject, List<Term> consents) {
 		var validatedConsent = terms.validateConsents(consents);
 		if (validatedConsent.isEmpty()) {
 			return Outcome.INVALID_CONSENTS;
 		}
-		var consent = validatedConsent.get();
-		progress.lockGoogleSignup(subject);
-		var linkedUser = socialAccounts.findLinkedUser("GOOGLE", subject);
+		var versions = validatedConsent.get();
+		progress.lockAccount("signup:" + SocialProvider.GOOGLE.name() + ":" + subject);
+		var now = clock.transactionTime();
+		var linkedUser = socialAccounts.findLinkedUser(SocialProvider.GOOGLE, subject);
 		if (linkedUser.isPresent()) {
 			var user = linkedUser.get();
 			boolean alreadyRecorded = user.status() == UserStatus.PENDING
-					&& progress.hasRecordedConsent(user.id(), consent);
+					&& progress.findByUserIdAndStep(user.id(), SignupStep.IDENTITY_VERIFICATION)
+							.map(saved -> saved.hasRecordedConsent(versions, now)).orElse(false);
 			return alreadyRecorded ? Outcome.ACCEPTED : Outcome.CONFLICT;
 		}
 
 		long userId = users.createPending();
-		socialAccounts.linkGoogle(userId, subject);
-		progress.createForIdentityVerification(userId, consent);
+		socialAccounts.save(SocialAccount.linkGoogle(userId, subject));
+		progress.saveAndFlush(SignupProgress.beginIdentityVerification(userId, versions, now));
 		return Outcome.ACCEPTED;
 	}
 

@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.auth.service;
 
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.repository.SocialAccountRepository.LinkedUser;
 import com.domeet.backend.domain.auth.repository.SocialAccountRepository;
 import com.domeet.backend.domain.auth.service.SocialLoginUserLookup.Result;
@@ -26,7 +27,7 @@ class SocialLoginUserLookupTests {
 			"WITHDRAWN, WITHDRAWN_USER"
 	})
 	void classifiesLinkedUser(UserStatus status, State expectedState) {
-		when(repository.findLinkedUser("GOOGLE", "google-subject"))
+		when(repository.findLinkedUser(SocialProvider.GOOGLE, "google-subject"))
 				.thenReturn(Optional.of(new LinkedUser(42L, status)));
 
 		assertEquals(new Result(expectedState, 42L), lookup.findGoogleUser("google-subject"));
@@ -34,7 +35,7 @@ class SocialLoginUserLookupTests {
 
 	@Test
 	void identifiesUnlinkedSocialAccount() {
-		when(repository.findLinkedUser("GOOGLE", "google-subject")).thenReturn(Optional.empty());
+		when(repository.findLinkedUser(SocialProvider.GOOGLE, "google-subject")).thenReturn(Optional.empty());
 
 		assertEquals(new Result(State.NO_LINKED_USER, null), lookup.findGoogleUser("google-subject"));
 	}

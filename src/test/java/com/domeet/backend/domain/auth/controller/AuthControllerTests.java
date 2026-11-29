@@ -5,12 +5,13 @@ import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
 import com.domeet.backend.domain.auth.client.oauth.OAuthUserInfo;
 import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.service.AuthService;
-import com.domeet.backend.domain.auth.service.SignupIdentityVerificationService;
+import com.domeet.backend.domain.auth.service.IdentityVerificationService;
 import com.domeet.backend.domain.auth.service.SignupService;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer;
 import com.domeet.backend.domain.auth.service.SocialLoginUserLookup.Result;
 import com.domeet.backend.domain.auth.service.SocialLoginUserLookup.State;
 import com.domeet.backend.domain.auth.service.SocialLoginUserLookup;
+import com.domeet.backend.domain.terms.service.TermsService;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.exception.GlobalExceptionHandler;
@@ -159,7 +160,7 @@ class AuthControllerTests {
 		when(factory.getClient(SocialProvider.GOOGLE)).thenReturn(verifier);
 		return MockMvcBuilders.standaloneSetup(
 				new AuthController(new AuthService(factory, userLookup, new SignupTokenIssuer(signingKey),
-						mock(SignupService.class), mock(SignupIdentityVerificationService.class), false)))
+						mock(SignupService.class), mock(IdentityVerificationService.class), new TermsService(false))))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 
