@@ -1,0 +1,118 @@
+# 백엔드 코드 작성 및 영속화 기준
+
+COMMON-001 · [이슈 #13](https://github.com/team-domeet/domeet-backend/issues/13)
+
+두 개발자가 같은 기준으로 코드를 읽고 수정할 수 있도록 한다. 일반적인 데이터 접근은 JPA로 구현하고, DB 구조 변경은 Flyway로 관리한다. 회원 도메인의 `User`와 `UserRepository`를 첫 적용 예제로 사용한다.
+
+## 이름과 메서드
+
+- 도메인별로 `auth`, `member`, `group`, `matching`, `chat` 등에 배치한다. 필요한 클래스가 생길 때 패키지를 추가한다.
+- 클래스는 PascalCase, 메서드·변수는 camelCase, 상수는 UPPER_SNAKE_CASE를 사용한다.
+- 이름으로 대상과 목적을 드러낸다. `process`, `handleData`보다 `findGoogleMember`, `createPending`처럼 동작을 구체적으로 표현한다.
+- 메서드는 한 가지 작업을 설명할 수 있는 단위로 나눈다. 줄 수를 맞추기 위한 분리나 호출만 전달하는 계층은 추가하지 않는다.
+- 실패 조건은 앞에서 검사하고 조기 반환하거나 예외를 던진다. 정상 흐름을 깊은 `if` 안에 넣지 않는다.
+- 같은 의미의 값은 enum이나 이름 있는 상수로 표현한다. 서로 다른 도메인 상태를 이름이 같다는 이유만으로 합치지 않는다.
+- 기존 Java 파일처럼 탭 들여쓰기를 사용하고 IDE에서 import를 정리한다. 생성자 주입을 사용한다.
+- 주석은 동시성 제어, 개인정보 보호, 외부 제약 등 코드만으로 알기 어려운 이유를 설명한다.
+- 공통 코드와 추상 클래스는 실제 공유할 구현이 생겼을 때 추출한다. 새 라이브러리는 필요성과 기존 버전 호환성을 확인한다.
+
+## 계층별 책임
+
+| 계층 | 책임 |
+| --- | --- |
+| Controller | 요청 바인딩·검증, 서비스 호출, API 계약에 따른 응답 |
+| Service | 업무 규칙, 권한·현재 상태 확인, 트랜잭션 경계 |
+| Repository | 엔티티 조회·저장, 쿼리와 DB 접근 |
+| Entity | 테이블 매핑과 해당 객체의 상태·불변 조건 |
+| DTO | API 요청·응답에 필요한 필드 |
+
+- Controller에 SQL을 작성하거나 Repository를 직접 연결하지 않는다.
+- 요청 DTO는 Bean Validation으로 입력 형식을 검사하고 Controller에서 `@Valid`를 적용한다. 본인 소유 여부, 현재 이용 상태, 중복 요청 같은 업무 조건은 Service에서 확인한다.
+- 요청과 응답 DTO를 구분하고 엔티티를 API 응답으로 직접 반환하지 않는다. 인증 식별값 등 내부 필드는 응답 DTO에 포함하지 않는다.
+- 예외는 처리할 수 있는 계층에서 구체적인 유형으로 다룬다. 실패를 빈 성공 응답으로 바꾸거나 원인을 잃는 포괄적인 `catch (Exception)`을 피한다.
+- HTTP 상태·오류 코드·응답 형식의 변경은 API 계약 합의 후 반영한다. 이 기준을 적용하기 위해 공통 응답 래퍼나 전역 예외 체계를 미리 추가하지 않는다.
+
+## 회원 엔티티와 JPA
+
+첫 적용 파일:
+
+- `src/main/java/com/domeet/backend/member/domain/User.java`
+- `src/main/java/com/domeet/backend/member/domain/UserStatus.java`
+- `src/main/java/com/domeet/backend/member/repository/UserRepository.java`
+
+`User`는 기존 `users` 테이블의 7개 컬럼을 매핑한다. `UserStatus`는 기존 CHECK의 `PENDING`, `ACTIVE`, `WITHDRAWN` 값을 사용한다. 회원 제재는 별도 도메인이므로 임의로 상태값을 늘리지 않는다.
+
+```java
+// 기존 auth의 저장 방식 발췌. 해당 경로의 전환은 auth 담당자의 후속 작업이다.
+long userId = jdbcClient.sql("INSERT INTO users (status) VALUES ('PENDING') RETURNING id")
+		.query(Long.class)
+		.single();
+```
+
+```java
+// 회원 도메인의 새 영속화 예제. 호출하는 Service의 트랜잭션 안에서 수행한다.
+User user = userRepository.save(User.createPending());
+Long userId = user.getId();
+```
+
+위 코드는 저장 방식의 비교다. 가입 토큰 검증·약관 동의·본인확인·계정 연결 처리는 해당 Service의 규칙을 따른다.
+
+- 엔티티에는 JPA용 `protected` 기본 생성자를 두고, 새 객체는 목적이 드러나는 생성 메서드로 만든다.
+- 필드 접근 매핑과 명시적인 테이블·컬럼명을 사용한다. `BIGINT` 식별자는 `Long`, 가입 중 비어 있을 수 있는 `SMALLINT` 출생 연도는 `Short`, `TIMESTAMPTZ`는 `Instant`로 매핑한다.
+- enum은 `EnumType.STRING`으로 저장한다. 순서 번호를 저장하는 `ORDINAL`은 사용하지 않는다.
+- 공개 setter를 일괄 제공하지 않는다. 상태 변경이 필요한 기능을 구현할 때 업무 의미가 있는 메서드와 검증을 추가한다. 아직 구현하지 않은 가입 완료·탈퇴 처리 메서드를 먼저 만들지 않는다.
+- JPA 저장·변경의 시각은 생명주기 콜백으로 기록한다. 기존 JDBC 쓰기는 해당 SQL이 시각을 관리한다.
+- 현재 사용하지 않는 양방향 연관관계나 전체 도메인 객체 그래프는 추가하지 않는다. 연관관계가 필요하면 조회 목적과 소유자를 먼저 정하고 to-one 관계도 지연 로딩을 명시한다.
+- `CascadeType.ALL`, `REMOVE`, `orphanRemoval`은 삭제·보존 정책을 확인한 관계에만 적용한다. 회원·채팅·신고 증거를 일괄 연쇄 삭제하지 않는다.
+- 읽기 전용 Service에는 `@Transactional(readOnly = true)`, 변경 Service에는 `@Transactional`을 사용한다. 변경 감지와 지연 로딩은 트랜잭션 안에서 처리한다.
+- `open-in-view: false`로 설정한다. 응답에 필요한 데이터는 Service의 트랜잭션 안에서 준비한다.
+- 잠금, PostgreSQL 전용 기능 등 직접 SQL이 필요한 경우에는 Repository에 두고 이유를 설명한다. 외부 API 호출을 긴 DB 잠금 안에 포함하지 않도록 트랜잭션 범위를 검토한다.
+
+## 기존 auth와의 공존
+
+기존 auth의 SQL과 API는 담당자의 후속 전환 범위다. 이번 작업은 회원 엔티티·Repository와 설정·검증 기준을 추가한다. 기존 auth의 중첩 `MemberStatus`도 후속 전환 때 공통 회원 상태 사용 여부를 조율한다.
+
+- JPA와 JDBC는 같은 DataSource와 Spring 트랜잭션에 참여한다. 기존 JDBC에서 생성한 회원을 JPA로 조회하고, JPA에서 저장한 회원을 기존 auth에서 조회할 수 있어야 한다.
+- JPA의 미반영 변경을 JDBC가 읽어야 하면 먼저 `flush`한다. 모든 저장에 `saveAndFlush`를 일괄 적용하지 않는다.
+- JDBC가 직접 변경한 행을 이미 영속성 컨텍스트가 보관하고 있다면 재조회 전에 적절한 `refresh` 또는 컨텍스트 정리가 필요하다. `clear`는 다른 미반영 변경도 분리하므로 무조건 호출하지 않는다.
+
+## Flyway와 스키마 변경
+
+```yaml
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+```
+
+```mermaid
+flowchart LR
+    A["ERD 변경 검토·합의"] --> B["새 버전의 Flyway SQL"]
+    B --> C["PostgreSQL 스키마 반영"]
+    C --> D["Hibernate 엔티티 매핑 검증"]
+```
+
+- 테이블·컬럼·인덱스·제약조건의 생성과 변경은 Flyway가 담당한다. Hibernate의 `update`, `create`, `create-drop`으로 로컬·테스트·운영 스키마를 따로 만들지 않는다.
+- 엔티티 추가만으로 DB 구조가 바뀌지는 않는다. 기존 테이블에 맞는 엔티티를 추가할 때는 불필요한 마이그레이션을 만들지 않는다.
+- 변경이 필요하면 기능 명세와 확정 ERD를 대조하고 팀 합의를 거쳐 스키마 문서와 새 SQL을 함께 변경한다.
+- 파일명은 `V<버전>__<설명>.sql`이다. 버전 번호는 PR 병합 전에 다른 작업자와 조율한다.
+- 이미 적용한 SQL은 수정·삭제하지 않는다. 되돌리기도 검토한 후속 마이그레이션으로 작성한다. 이력 테이블을 수동 삭제하거나 `repair`, `clean`으로 검증 오류를 우회하지 않는다.
+- `validate`는 엔티티 매핑을 검사하며, UNIQUE·CHECK·부분 인덱스·삭제 정책 전체를 검증하는 도구는 아니다. 이 제약들은 실제 PostgreSQL에서 별도로 확인한다.
+- 현재 대조 결과와 보류 사항은 [회원 스키마 대조](database/member-schema.md)를 따른다.
+
+## 검증과 리뷰
+
+- 테스트는 대응하는 `src/test/java` 패키지에 작성한다. 상태 전이·권한 거절·만료·중복 및 동시 요청을 변경했다면 해당 동작을 검증한다.
+- JPA 매핑·트랜잭션·PostgreSQL 제약은 실제 PostgreSQL에서 확인한다. 공유 개발 데이터와 분리된 테스트 DB를 사용한다.
+- 기존 DB에 새 코드를 적용하는 경우와, 빈 DB에 마이그레이션을 처음부터 적용하는 경우를 확인한다.
+- 설정 변경에는 `BackendApplicationTests`, 회원 영속화에는 `UserRepositoryPostgresTests`, auth와 공존하는 변경에는 기존 auth 통합 테스트를 실행한다.
+- 비밀번호는 환경변수나 Git에서 제외한 로컬 설정으로 전달한다. 테스트 로그와 커밋에도 비밀값을 남기지 않는다.
+- 커밋은 검증 가능한 목적 단위로 나누고 `docs: 개발 기준 문서화`처럼 유형 뒤에 한국어 변경 내용을 적는다.
+- PR은 기존 저장소처럼 변경 사항·실제 검증 결과·리뷰 요청 사항과 `Closes #이슈번호`를 작성한다. 구조 변경에는 현재·변경 후 비교 그림을 덧붙인다.
+
+## 기준 문서
+
+- [백엔드 개발 협업 규칙](https://app.notion.com/p/419f7bfe3aab81048938c5b187f2bc2a)
+- [테이블 상세 명세](https://app.notion.com/p/416f7bfe3aab811f85fcd50d790cdb53)
+- [Spring Boot DB 초기화](https://docs.spring.io/spring-boot/how-to/data-initialization.html)

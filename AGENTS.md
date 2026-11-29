@@ -45,8 +45,11 @@ Google 가입 진입을 로컬에서 확인하려면 백엔드 실행 설정에 
 
 이 범위는 Spring MVC 요청을 처리하고 서비스의 상태 전이와 Spring Data JPA 영속화를 연결한다. 테스트는 대응하는 `src/test/java` 패키지에 작성한다.
 
+- 구체적인 코드 작성·검증 기준과 적용 예제는 [백엔드 코드 작성 및 영속화 기준](docs/backend-conventions.md)을 따른다. 이름으로 의도를 드러내고 메서드는 한 가지 작업에 집중하며, 불필요한 추상 계층은 추가하지 않는다.
 - `auth`, `member`, `group`, `matching`, `chat` 등 도메인 중심으로 구현한다. 패키지는 소문자, 클래스는 PascalCase, 메서드·변수는 camelCase, 상수는 UPPER_SNAKE_CASE를 사용한다.
 - Controller는 요청·응답, Service는 비즈니스 규칙과 트랜잭션, Repository는 DB 접근을 맡는다. 요청과 응답 DTO를 분리하고 JPA 엔티티의 직접 반환은 피한다. API는 `/api/v1/groups`처럼 소문자 복수형 리소스를 사용한다.
+- 일반 조회·저장은 JPA Repository를 기본으로 한다. 엔티티의 공개 setter 일괄 제공을 피하고 목적이 드러나는 생성·변경 메서드를 사용한다. 연관관계는 필요한 범위에서 추가하고 삭제·보관 정책을 확인한 뒤 cascade를 적용한다.
+- PostgreSQL 전용 기능 등 직접 SQL이 필요한 코드는 Repository에 두고 이유를 기록한다. 기존 auth의 JDBC 경로는 담당자의 후속 전환 범위이며, 같은 트랜잭션에서 JPA와 JDBC를 함께 사용할 때 flush와 영속성 컨텍스트의 상태 차이를 검토한다.
 - 공통 코드는 실제 공유 지점이 생겼을 때 `global`로 옮긴다. 패키지나 추상 계층은 구현 시 추가한다. [백엔드 개발 협업 규칙](https://app.notion.com/p/419f7bfe3aab81048938c5b187f2bc2a)
 
 ### 도메인 규칙
@@ -68,6 +71,8 @@ Google 가입 진입을 로컬에서 확인하려면 백엔드 실행 설정에 
 이 범위는 Spring Boot 실행 설정과 향후 PostgreSQL 마이그레이션을 다룬다. 공통 설정은 `application.yaml`에 둔다. 로컬 실행과 통합 테스트는 각각 지정된 PostgreSQL 연결을 사용한다.
 
 - MVP 논리 테이블 40개는 검수를 마쳤다. Spring Boot 시작 시 Flyway가 `src/main/resources/db/migration`의 마이그레이션을 적용한다. 첫 마이그레이션은 AUTH-002의 `users`와 `social_accounts`를 생성한다. `chat_notification_settings`는 후속 범위다. [스키마 설계](https://app.notion.com/p/4d5f7bfe3aab822cb59181283e740f40)
+- DB 구조 생성·변경은 Flyway로 관리하고 Hibernate는 `ddl-auto: validate`로 매핑을 검증한다. `open-in-view: false`를 유지하고 응답에 필요한 데이터를 Service 트랜잭션 안에서 준비한다.
+- 이미 적용한 마이그레이션은 수정·삭제하지 않는다. 변경은 팀에서 버전 번호를 조율한 새 마이그레이션으로 추가한다. 기존 테이블과 일치하는 엔티티 추가만으로는 새 DDL이 필요하지 않다. 현재 회원 범위와 보류 사항은 [회원 스키마 대조](docs/database/member-schema.md)를 확인한다.
 - 스키마 변경은 승인된 논리 설계를 먼저 갱신하고 마이그레이션으로 반영한다. 테이블명은 복수형, 컬럼명은 영어 snake_case를 사용한다. [테이블 상세 명세](https://app.notion.com/p/416f7bfe3aab811f85fcd50d790cdb53)
 
 ### PostgreSQL 제약과 삭제 정책

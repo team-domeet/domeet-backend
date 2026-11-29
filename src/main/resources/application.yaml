@@ -5,3 +5,7 @@ spring:
     url: jdbc:postgresql://127.0.0.1:5432/domeet
     username: domeet
     password: ${DOMEET_DB_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
