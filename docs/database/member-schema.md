@@ -24,10 +24,12 @@ COMMON-001 · [이슈 #13](https://github.com/team-domeet/domeet-backend/issues/
 | `birth_year` | SMALLINT, NULL 허용 | `birthYear` | `Short` | 가입 중 비어 있을 수 있음 |
 | `verified_identity_key` | VARCHAR(255), NULL 허용 | `verifiedIdentityKey` | `String` | 본인확인 식별값; API에 직접 노출하지 않음 |
 | `verified_at` | TIMESTAMPTZ, NULL 허용 | `verifiedAt` | `Instant` | 본인확인 시각 |
-| `created_at` | TIMESTAMPTZ, NOT NULL | `createdAt` | `Instant` | JDBC 기본값 유지, JPA는 저장 콜백에서 설정 |
-| `updated_at` | TIMESTAMPTZ, NOT NULL | `updatedAt` | `Instant` | 각 쓰기 경로가 갱신 |
+| `created_at` | TIMESTAMPTZ, NOT NULL | `createdAt` | `Instant` | `BaseTimeEntity`에서 상속, JPA Auditing으로 최초 기록. JDBC 기본값 유지 |
+| `updated_at` | TIMESTAMPTZ, NOT NULL | `updatedAt` | `Instant` | `BaseTimeEntity`에서 상속, JPA Auditing으로 생성·변경 시 기록. JDBC는 SQL이 관리 |
 
 기존 `users` 구조에 맞는 매핑을 추가했으므로 COMMON-001에서 새로운 DDL은 필요하지 않다. V1~V3의 내용과 체크섬을 유지한다. 회원 제재 상태는 `users.status`에 임의 추가하지 않고 별도 `user_sanctions` 설계를 따른다.
+
+COMMON-003의 공통 시간 엔티티 전환도 Java 매핑만 변경한다. `BaseTimeEntity` 전용 테이블이나 새 컬럼은 추가하지 않는다. `social_accounts`의 연결 시각, `signup_progress`의 수정·만료 시각, 본인인증 시도의 생성·만료·확인 시각은 기존 업무 의미를 유지한다. `deleted_at` 추가와 회원 삭제 방식 변경은 포함하지 않는다. [공통 시간 엔티티 적용 기준](../backend-conventions.md#공통-시간-엔티티와-jpa-auditing)
 
 ## 후속 구현 전에 조율할 사항
 
@@ -43,6 +45,7 @@ COMMON-001 · [이슈 #13](https://github.com/team-domeet/domeet-backend/issues/
 3. JDBC가 저장한 모든 회원 상태와 NULL·본인확인·시간 컬럼을 JPA로 조회한다.
 4. JPA로 저장한 회원을 기존 auth 조회로 확인하고, JPA·JDBC가 같은 트랜잭션에서 함께 롤백되는지 확인한다.
 5. 스키마 이력에 V1~V3만 남아 있고 기존 마이그레이션 파일이 변경되지 않았는지 확인한다.
+6. JPA 변경 감지 시 생성 시각이 보존되고 수정 시각만 갱신되는지, 조회만 하거나 JPQL 벌크 수정 시 Auditing이 호출되지 않는지 확인한다.
 
 테스트 결과는 검증한 커밋과 실행 환경을 함께 PR에 기록한다. 실제 개발 DB의 데이터나 인증 정보는 문서에 복사하지 않는다.
 
