@@ -1,9 +1,13 @@
 package com.domeet.backend.domain.auth.controller;
 
-import com.domeet.backend.domain.auth.dto.SignupTermsRequest.Consent;
-import com.domeet.backend.domain.auth.service.SignupTermsService.Outcome;
-import com.domeet.backend.domain.auth.service.SignupTermsService;
+import com.domeet.backend.domain.auth.oauth.google.GoogleIdTokenVerifier;
+import com.domeet.backend.domain.auth.service.AuthService;
+import com.domeet.backend.domain.auth.service.SignupIdentityVerificationService;
+import com.domeet.backend.domain.auth.service.SignupService.Outcome;
+import com.domeet.backend.domain.auth.service.SignupService;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer;
+import com.domeet.backend.domain.auth.service.SocialLoginUserLookup;
+import com.domeet.backend.domain.terms.dto.TermsRequest.Item;
 import com.domeet.backend.global.exception.GlobalExceptionHandler;
 import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.JWTClaimsSet;
@@ -33,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -49,7 +54,7 @@ class SignupTermsPostgresTests {
 	private final SignupTokenIssuer issuer = new SignupTokenIssuer(Base64.getEncoder().encodeToString(SIGNING_KEY));
 
 	@Autowired
-	private SignupTermsService service;
+	private SignupService service;
 	@Autowired
 	private JdbcClient jdbc;
 
@@ -57,12 +62,13 @@ class SignupTermsPostgresTests {
 
 	@BeforeEach
 	void setUp() {
-		mvc = MockMvcBuilders.standaloneSetup(new SignupTermsController(issuer, service, true))
+		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(GoogleIdTokenVerifier.class),
+				mock(SocialLoginUserLookup.class), issuer, service, mock(SignupIdentityVerificationService.class), true)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 
 	@Test
-	void createsPendingMemberAndPreservesConsentOnRetry() throws Exception {
+	void createsPendingUserAndPreservesConsentOnRetry() throws Exception {
 		String token = issuer.issueForGoogle(subject);
 		submit(token, VALID_CONSENTS).andExpect(status().isOk())
 				.andExpect(jsonPath("$.nextStep").value("IDENTITY_VERIFICATION"));
@@ -112,7 +118,7 @@ class SignupTermsPostgresTests {
 	}
 
 	@Test
-	void rejectsAnActiveMemberWithoutChangingSignupProgress() throws Exception {
+	void rejectsAnActiveUserWithoutChangingSignupProgress() throws Exception {
 		jdbc.sql("""
 				WITH member AS (INSERT INTO users (status) VALUES ('ACTIVE') RETURNING id)
 				INSERT INTO social_accounts (user_id, provider, provider_user_id)
@@ -128,8 +134,8 @@ class SignupTermsPostgresTests {
 
 	@Test
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
-	void concurrentSubmissionsReuseOneMemberAndOneConsent() throws Exception {
-		var consents = List.of(new Consent("service", "draft-1"), new Consent("privacy", "draft-1"));
+	void concurrentSubmissionsReuseOneUserAndOneConsent() throws Exception {
+		var consents = List.of(new Item("service", "draft-1"), new Item("privacy", "draft-1"));
 		var start = new CyclicBarrier(2);
 		Callable<Outcome> submit = () -> {
 			start.await(5, TimeUnit.SECONDS);

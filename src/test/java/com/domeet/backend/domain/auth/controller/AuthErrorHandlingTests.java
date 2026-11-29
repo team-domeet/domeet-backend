@@ -1,12 +1,13 @@
 package com.domeet.backend.domain.auth.controller;
 
-import com.domeet.backend.domain.auth.service.GoogleIdTokenVerifier;
+import com.domeet.backend.domain.auth.oauth.google.GoogleIdTokenVerifier;
+import com.domeet.backend.domain.auth.service.AuthService;
 import com.domeet.backend.domain.auth.service.SignupIdentityVerificationService;
-import com.domeet.backend.domain.auth.service.SignupTermsService.Outcome;
-import com.domeet.backend.domain.auth.service.SignupTermsService;
+import com.domeet.backend.domain.auth.service.SignupService.Outcome;
+import com.domeet.backend.domain.auth.service.SignupService;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedGoogleToken;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer;
-import com.domeet.backend.domain.auth.service.SocialLoginMemberLookup;
+import com.domeet.backend.domain.auth.service.SocialLoginUserLookup;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.exception.GlobalExceptionHandler;
@@ -51,9 +52,9 @@ class AuthErrorHandlingTests {
 			{"consents":[{"id":"service","version":"draft-1"},{"id":"privacy","version":"draft-1"}]}
 			""";
 	private final GoogleIdTokenVerifier google = mock(GoogleIdTokenVerifier.class);
-	private final SocialLoginMemberLookup members = mock(SocialLoginMemberLookup.class);
+	private final SocialLoginUserLookup users = mock(SocialLoginUserLookup.class);
 	private final SignupTokenIssuer tokens = mock(SignupTokenIssuer.class);
-	private final SignupTermsService terms = mock(SignupTermsService.class);
+	private final SignupService terms = mock(SignupService.class);
 	private final SignupIdentityVerificationService identity = mock(SignupIdentityVerificationService.class);
 	private MockMvc mvc;
 
@@ -62,9 +63,7 @@ class AuthErrorHandlingTests {
 		when(tokens.verifyGoogleSubject("signup-token")).thenReturn("subject");
 		when(tokens.verifyGoogleToken("signup-token"))
 				.thenReturn(new VerifiedGoogleToken("subject", Instant.now().plusSeconds(900)));
-		mvc = MockMvcBuilders.standaloneSetup(new AuthController(google, members, tokens),
-				new SignupTermsController(tokens, terms, true),
-				new SignupIdentityVerificationController(tokens, identity))
+		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(google, users, tokens, terms, identity, true)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 
@@ -146,7 +145,7 @@ class AuthErrorHandlingTests {
 
 	@Test
 	void disabledTermsStillFailBeforeTokenVerification() throws Exception {
-		MockMvc disabled = MockMvcBuilders.standaloneSetup(new SignupTermsController(tokens, terms, false))
+		MockMvc disabled = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(google, users, tokens, terms, identity, false)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 		disabled.perform(signupRequest(TERMS)).andExpect(status().isServiceUnavailable())
 				.andExpect(content().string("{\"code\":\"SIGNUP_TERMS_UNAVAILABLE\",\"message\":\"약관 동의를 처리할 수 없습니다.\"}"));
@@ -171,6 +170,9 @@ class AuthErrorHandlingTests {
 				Arguments.of(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content("{"), 400),
 				Arguments.of(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content("{\"provider\":\"GOOGLE\",\"idToken\":\" \"}"), 400),
 				Arguments.of(post(TERMS).contentType(MediaType.APPLICATION_JSON).content("{\"consents\":[]}"), 400),
+				Arguments.of(post(TERMS).contentType(MediaType.APPLICATION_JSON).content("{\"consents\":null}"), 400),
+				Arguments.of(post(TERMS).contentType(MediaType.APPLICATION_JSON).content("{\"consents\":[null,{\"id\":\"privacy\",\"version\":\"draft-1\"}]}"), 400),
+				Arguments.of(post(TERMS).contentType(MediaType.APPLICATION_JSON).content("{\"consents\":[{\"id\":\"service\",\"version\":\" \"},{\"id\":\"privacy\",\"version\":\"draft-1\"}]}"), 400),
 				Arguments.of(post(IDENTITY + "/invalid-uuid/confirm"), 400),
 				Arguments.of(get(LOGIN), 405),
 				Arguments.of(post(LOGIN).contentType(MediaType.APPLICATION_XML).content("<login/>"), 415),

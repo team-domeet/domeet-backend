@@ -88,6 +88,16 @@ class OpenApiTests {
 	}
 
 	@Test
+	void groupedDtoRecordsKeepExistingSchemaNames() throws Exception {
+		JsonNode document = document();
+		assertTrue(document.path("components").path("schemas").propertyNames().containsAll(Set.of(
+				"SocialLoginRequest", "SignupRequiredResponse", "SignupTermsRequest", "Consent",
+				"IdentityVerificationStartResponse", "IdentityVerificationConfirmResponse", "ErrorResponse")));
+		assertEquals("#/components/schemas/SignupTermsResponse", document.at("/paths/" + pointer(TERMS)
+				+ "/post/responses/200/content/application~1json/schema/$ref").asString());
+	}
+
+	@Test
 	void servesSwaggerUiAndDisablesTokenPersistenceAndExternalValidation() throws Exception {
 		mvc.perform(get("/swagger-ui/index.html"))
 				.andExpect(status().isOk())

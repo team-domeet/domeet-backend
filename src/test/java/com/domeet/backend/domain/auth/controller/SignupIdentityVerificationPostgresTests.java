@@ -1,10 +1,14 @@
 package com.domeet.backend.domain.auth.controller;
 
-import com.domeet.backend.domain.auth.service.PortOneIdentityVerificationClient.TestChannel;
-import com.domeet.backend.domain.auth.service.PortOneIdentityVerificationClient.VerifiedFields;
-import com.domeet.backend.domain.auth.service.PortOneIdentityVerificationClient;
+import com.domeet.backend.domain.auth.client.portone.PortOneIdentityVerificationClient;
+import com.domeet.backend.domain.auth.client.portone.PortOneResponse.TestChannel;
+import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerifiedFields;
+import com.domeet.backend.domain.auth.oauth.google.GoogleIdTokenVerifier;
+import com.domeet.backend.domain.auth.service.AuthService;
 import com.domeet.backend.domain.auth.service.SignupIdentityVerificationService;
+import com.domeet.backend.domain.auth.service.SignupService;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer;
+import com.domeet.backend.domain.auth.service.SocialLoginUserLookup;
 import com.domeet.backend.global.exception.GlobalExceptionHandler;
 import com.nimbusds.jwt.SignedJWT;
 import java.time.Instant;
@@ -50,7 +54,8 @@ class SignupIdentityVerificationPostgresTests {
 	void setUp() {
 		when(portOne.testChannel()).thenReturn(Optional.of(new TestChannel("test-store", "test-channel")));
 		var service = new SignupIdentityVerificationService(jdbc, portOne);
-		mvc = MockMvcBuilders.standaloneSetup(new SignupIdentityVerificationController(tokens, service))
+		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(GoogleIdTokenVerifier.class),
+				mock(SocialLoginUserLookup.class), tokens, mock(SignupService.class), service, false)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 
@@ -61,7 +66,7 @@ class SignupIdentityVerificationPostgresTests {
 	}
 
 	@Test
-	void expirationMatchesSignupTokenAndOtherMembersCannotConfirm() throws Exception {
+	void expirationMatchesSignupTokenAndOtherUsersCannotConfirm() throws Exception {
 		String owner = createSignup();
 		String other = createSignup();
 		var body = startAttempt(owner);

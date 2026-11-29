@@ -1,10 +1,13 @@
 package com.domeet.backend.domain.auth.controller;
 
-import com.domeet.backend.domain.auth.service.GoogleIdTokenVerifier;
+import com.domeet.backend.domain.auth.oauth.google.GoogleIdTokenVerifier;
+import com.domeet.backend.domain.auth.service.AuthService;
+import com.domeet.backend.domain.auth.service.SignupIdentityVerificationService;
+import com.domeet.backend.domain.auth.service.SignupService;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer;
-import com.domeet.backend.domain.auth.service.SocialLoginMemberLookup.Result;
-import com.domeet.backend.domain.auth.service.SocialLoginMemberLookup.State;
-import com.domeet.backend.domain.auth.service.SocialLoginMemberLookup;
+import com.domeet.backend.domain.auth.service.SocialLoginUserLookup.Result;
+import com.domeet.backend.domain.auth.service.SocialLoginUserLookup.State;
+import com.domeet.backend.domain.auth.service.SocialLoginUserLookup;
 import com.domeet.backend.global.exception.GlobalExceptionHandler;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.crypto.MACVerifier;
@@ -41,7 +44,7 @@ class AuthControllerTests {
 	private static final byte[] TEST_SIGNING_KEY = new byte[32];
 
 	private final GoogleIdTokenVerifier verifier = mock(GoogleIdTokenVerifier.class);
-	private final SocialLoginMemberLookup memberLookup = mock(SocialLoginMemberLookup.class);
+	private final SocialLoginUserLookup userLookup = mock(SocialLoginUserLookup.class);
 	private final MockMvc mvc = buildMvc(Base64.getEncoder().encodeToString(TEST_SIGNING_KEY));
 
 	@Test
@@ -57,7 +60,7 @@ class AuthControllerTests {
 
 	@Test
 	void issuesSignedSignupTokenForUnlinkedGoogleAccount() throws Exception {
-		stubVerifiedGoogleMember(new Result(State.NO_LINKED_MEMBER, null));
+		stubVerifiedGoogleUser(new Result(State.NO_LINKED_USER, null));
 
 		String body = performGoogleLogin()
 				.andExpect(status().isOk())
@@ -81,7 +84,7 @@ class AuthControllerTests {
 
 	@Test
 	void returnsServiceUnavailableWithoutSignupSigningKey() throws Exception {
-		stubVerifiedGoogleMember(new Result(State.NO_LINKED_MEMBER, null));
+		stubVerifiedGoogleUser(new Result(State.NO_LINKED_USER, null));
 
 		performGoogleLogin(buildMvc("")).andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.code").value("SOCIAL_LOGIN_UNAVAILABLE"))
@@ -89,21 +92,21 @@ class AuthControllerTests {
 	}
 
 	@ParameterizedTest
-	@EnumSource(value = State.class, names = "NO_LINKED_MEMBER", mode = EnumSource.Mode.EXCLUDE)
-	void linkedMemberDoesNotReceiveSignupToken(State state) throws Exception {
-		stubVerifiedGoogleMember(new Result(state, 42L));
+	@EnumSource(value = State.class, names = "NO_LINKED_USER", mode = EnumSource.Mode.EXCLUDE)
+	void linkedUserDoesNotReceiveSignupToken(State state) throws Exception {
+		stubVerifiedGoogleUser(new Result(state, 42L));
 
 		performGoogleLogin().andExpect(status().isNotImplemented())
 				.andExpect(jsonPath("$.code").value("SOCIAL_LOGIN_NOT_IMPLEMENTED"))
 				.andExpect(jsonPath("$.message").isNotEmpty())
 				.andExpect(jsonPath("$.signupToken").doesNotExist());
-		verify(memberLookup).findGoogleMember("google-subject");
+		verify(userLookup).findGoogleUser("google-subject");
 	}
 
-	private void stubVerifiedGoogleMember(Result result) {
+	private void stubVerifiedGoogleUser(Result result) {
 		when(verifier.isConfigured()).thenReturn(true);
 		when(verifier.verify("example")).thenReturn("google-subject");
-		when(memberLookup.findGoogleMember("google-subject")).thenReturn(result);
+		when(userLookup.findGoogleUser("google-subject")).thenReturn(result);
 	}
 
 	@Test
@@ -114,7 +117,7 @@ class AuthControllerTests {
 				.andExpect(jsonPath("$.code").value("INVALID_SOCIAL_TOKEN"))
 				.andExpect(jsonPath("$.message").isNotEmpty())
 				.andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE));
-		verifyNoInteractions(memberLookup);
+		verifyNoInteractions(userLookup);
 	}
 
 	@Test
@@ -134,10 +137,10 @@ class AuthControllerTests {
 	}
 
 	@Test
-	void returnsServiceUnavailableWhenMemberLookupFails() throws Exception {
+	void returnsServiceUnavailableWhenUserLookupFails() throws Exception {
 		when(verifier.isConfigured()).thenReturn(true);
 		when(verifier.verify("example")).thenReturn("google-subject");
-		when(memberLookup.findGoogleMember("google-subject"))
+		when(userLookup.findGoogleUser("google-subject"))
 				.thenThrow(new DataAccessResourceFailureException("Database unavailable"));
 		performGoogleLogin().andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.code").value("SOCIAL_LOGIN_UNAVAILABLE"))
@@ -150,7 +153,8 @@ class AuthControllerTests {
 
 	private MockMvc buildMvc(String signingKey) {
 		return MockMvcBuilders.standaloneSetup(
-				new AuthController(verifier, memberLookup, new SignupTokenIssuer(signingKey)))
+				new AuthController(new AuthService(verifier, userLookup, new SignupTokenIssuer(signingKey),
+						mock(SignupService.class), mock(SignupIdentityVerificationService.class), false)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 

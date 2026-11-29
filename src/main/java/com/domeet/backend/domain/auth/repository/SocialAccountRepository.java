@@ -1,7 +1,7 @@
 package com.domeet.backend.domain.auth.repository;
 
+import com.domeet.backend.domain.user.enums.UserStatus;
 import java.util.Optional;
-
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -14,7 +14,7 @@ public class SocialAccountRepository {
 		this.jdbcClient = jdbcClient;
 	}
 
-	public Optional<LinkedMember> findLinkedMember(String provider, String providerUserId) {
+	public Optional<LinkedUser> findLinkedUser(String provider, String providerUserId) {
 		return jdbcClient.sql("""
 				SELECT u.id, u.status
 				FROM social_accounts AS sa
@@ -23,17 +23,22 @@ public class SocialAccountRepository {
 				""")
 				.param("provider", provider)
 				.param("providerUserId", providerUserId)
-				.query((row, rowNumber) -> new LinkedMember(
-						row.getLong("id"), MemberStatus.valueOf(row.getString("status"))))
+				.query((row, rowNumber) -> new LinkedUser(
+						row.getLong("id"), UserStatus.valueOf(row.getString("status"))))
 				.optional();
 	}
 
-	public record LinkedMember(long id, MemberStatus status) {
+	public void linkGoogle(long userId, String subject) {
+		jdbcClient.sql("""
+				INSERT INTO social_accounts (user_id, provider, provider_user_id)
+				VALUES (:userId, 'GOOGLE', :subject)
+				""")
+				.param("userId", userId)
+				.param("subject", subject)
+				.update();
 	}
 
-	public enum MemberStatus {
-		PENDING,
-		ACTIVE,
-		WITHDRAWN
+	public record LinkedUser(long id, UserStatus status) {
 	}
+
 }

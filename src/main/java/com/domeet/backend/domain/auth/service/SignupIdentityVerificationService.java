@@ -1,8 +1,9 @@
 package com.domeet.backend.domain.auth.service;
 
-import com.domeet.backend.domain.auth.dto.IdentityVerificationConfirmResponse;
-import com.domeet.backend.domain.auth.dto.IdentityVerificationStartResponse;
-import com.domeet.backend.domain.auth.service.PortOneIdentityVerificationClient.VerifiedFields;
+import com.domeet.backend.domain.auth.client.portone.PortOneIdentityVerificationClient;
+import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerifiedFields;
+import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationConfirm;
+import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationStart;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedGoogleToken;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
@@ -34,7 +35,7 @@ public class SignupIdentityVerificationService {
 		this.portOne = portOne;
 	}
 
-	public IdentityVerificationStartResponse start(VerifiedGoogleToken token) {
+	public IdentityVerificationStart start(VerifiedGoogleToken token) {
 		var channel = portOne.testChannel()
 				.orElseThrow(() -> new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE));
 		UUID id = UUID.randomUUID();
@@ -49,16 +50,16 @@ public class SignupIdentityVerificationService {
 				.param("id", id)
 				.param("subject", token.subject())
 				.param("tokenExpiry", token.expiresAt().atOffset(ZoneOffset.UTC))
-				.query((row, number) -> new IdentityVerificationStartResponse(id, channel.storeId(), channel.channelKey(),
+				.query((row, number) -> new IdentityVerificationStart(id, channel.storeId(), channel.channelKey(),
 						row.getObject("expires_at", OffsetDateTime.class).toInstant()))
 				.optional()
 				.orElseThrow(() -> new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT));
 	}
 
-	public IdentityVerificationConfirmResponse confirm(VerifiedGoogleToken token, UUID id) {
+	public IdentityVerificationConfirm confirm(VerifiedGoogleToken token, UUID id) {
 		Attempt attempt = getActiveAttempt(token, id);
 		if (attempt.confirmed()) {
-			return new IdentityVerificationConfirmResponse("VERIFIED", attempt.birthDateAvailable(), attempt.ciAvailable());
+			return new IdentityVerificationConfirm("VERIFIED", attempt.birthDateAvailable(), attempt.ciAvailable());
 		}
 
 		portOne.testChannel()
@@ -77,14 +78,14 @@ public class SignupIdentityVerificationService {
 				.param("ci", fields.ciAvailable())
 				.update();
 		if (updated == 1) {
-			return new IdentityVerificationConfirmResponse("VERIFIED", fields.birthDateAvailable(), fields.ciAvailable());
+			return new IdentityVerificationConfirm("VERIFIED", fields.birthDateAvailable(), fields.ciAvailable());
 		}
 		// A concurrent confirmation may have saved the result while PortOne was queried.
 		Attempt current = getActiveAttempt(token, id);
 		if (!current.confirmed()) {
 			throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
 		}
-		return new IdentityVerificationConfirmResponse("VERIFIED", current.birthDateAvailable(), current.ciAvailable());
+		return new IdentityVerificationConfirm("VERIFIED", current.birthDateAvailable(), current.ciAvailable());
 	}
 
 	private Attempt getActiveAttempt(VerifiedGoogleToken token, UUID id) {

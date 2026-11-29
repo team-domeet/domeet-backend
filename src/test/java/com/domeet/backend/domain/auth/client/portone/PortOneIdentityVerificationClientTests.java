@@ -1,4 +1,4 @@
-package com.domeet.backend.domain.auth.service;
+package com.domeet.backend.domain.auth.client.portone;
 
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
@@ -34,7 +34,7 @@ class PortOneIdentityVerificationClientTests {
 				{"id":"%s","status":"VERIFIED","channel":{"type":"TEST","key":"test-channel"},
 				 "verifiedCustomer":{"birthDate":"2000-01-01","ci":" "}}
 				""".formatted(id), MediaType.APPLICATION_JSON));
-		assertEquals(new PortOneIdentityVerificationClient.VerifiedFields(true, false),
+		assertEquals(new PortOneResponse.VerifiedFields(true, false),
 				client.findVerifiedFields(id).orElseThrow());
 		server.verify();
 	}

@@ -1,5 +1,7 @@
-package com.domeet.backend.domain.auth.service;
+package com.domeet.backend.domain.auth.client.portone;
 
+import com.domeet.backend.domain.auth.client.portone.PortOneResponse.TestChannel;
+import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerifiedFields;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import java.net.http.HttpClient;
@@ -86,9 +88,4 @@ public class PortOneIdentityVerificationClient {
 		return value.isString() && StringUtils.hasText(value.asString());
 	}
 
-	public record TestChannel(String storeId, String channelKey) {
-	}
-
-	public record VerifiedFields(boolean birthDateAvailable, boolean ciAvailable) {
-	}
 }

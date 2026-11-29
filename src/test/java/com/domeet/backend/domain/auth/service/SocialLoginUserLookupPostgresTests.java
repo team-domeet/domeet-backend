@@ -1,7 +1,7 @@
 package com.domeet.backend.domain.auth.service;
 
-import com.domeet.backend.domain.auth.service.SocialLoginMemberLookup.Result;
-import com.domeet.backend.domain.auth.service.SocialLoginMemberLookup.State;
+import com.domeet.backend.domain.auth.service.SocialLoginUserLookup.Result;
+import com.domeet.backend.domain.auth.service.SocialLoginUserLookup.State;
 import java.sql.SQLException;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -19,27 +19,27 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringBootTest
 @Transactional
-class SocialLoginMemberLookupPostgresTests {
+class SocialLoginUserLookupPostgresTests {
 
 	@Autowired
 	private JdbcClient jdbcClient;
 
 	@Autowired
-	private SocialLoginMemberLookup memberLookup;
+	private SocialLoginUserLookup userLookup;
 
 	@ParameterizedTest
 	@CsvSource({
-			"ACTIVE, EXISTING_MEMBER",
+			"ACTIVE, EXISTING_USER",
 			"PENDING, SIGNUP_INCOMPLETE",
-			"WITHDRAWN, WITHDRAWN_MEMBER"
+			"WITHDRAWN, WITHDRAWN_USER"
 	})
-	void findsAndClassifiesGoogleMember(String status, State state) {
+	void findsAndClassifiesGoogleUser(String status, State state) {
 		String subject = UUID.randomUUID().toString();
-		long memberId = insertUser(status);
-		linkAccount(memberId, "GOOGLE", subject);
+		long userId = insertUser(status);
+		linkAccount(userId, "GOOGLE", subject);
 		linkAccount(insertUser("ACTIVE"), "KAKAO", subject);
 
-		assertEquals(new Result(state, memberId), memberLookup.findGoogleMember(subject));
+		assertEquals(new Result(state, userId), userLookup.findGoogleUser(subject));
 	}
 
 	@Test
@@ -47,50 +47,50 @@ class SocialLoginMemberLookupPostgresTests {
 		String subject = UUID.randomUUID().toString();
 		linkAccount(insertUser("ACTIVE"), "KAKAO", subject);
 
-		assertEquals(new Result(State.NO_LINKED_MEMBER, null), memberLookup.findGoogleMember(subject));
+		assertEquals(new Result(State.NO_LINKED_USER, null), userLookup.findGoogleUser(subject));
 	}
 
 	@Test
-	void returnsNoLinkedMemberForUnknownSubject() {
-		assertEquals(new Result(State.NO_LINKED_MEMBER, null),
-				memberLookup.findGoogleMember(UUID.randomUUID().toString()));
+	void returnsNoLinkedUserForUnknownSubject() {
+		assertEquals(new Result(State.NO_LINKED_USER, null),
+				userLookup.findGoogleUser(UUID.randomUUID().toString()));
 	}
 
 	@Test
-	void rejectsSocialAccountWithoutMember() {
-		long memberId = insertUser("PENDING");
-		jdbcClient.sql("DELETE FROM users WHERE id = :id").param("id", memberId).update();
+	void rejectsSocialAccountWithoutUser() {
+		long userId = insertUser("PENDING");
+		jdbcClient.sql("DELETE FROM users WHERE id = :id").param("id", userId).update();
 
-		assertSqlState("23503", () -> linkAccount(memberId, "GOOGLE", UUID.randomUUID().toString()));
+		assertSqlState("23503", () -> linkAccount(userId, "GOOGLE", UUID.randomUUID().toString()));
 	}
 
 	@Test
-	void rejectsLinkingSameProviderAccountToAnotherMember() {
+	void rejectsLinkingSameProviderAccountToAnotherUser() {
 		String subject = UUID.randomUUID().toString();
 		linkAccount(insertUser("ACTIVE"), "GOOGLE", subject);
-		long otherMemberId = insertUser("PENDING");
+		long otherUserId = insertUser("PENDING");
 
-		assertSqlState("23505", () -> linkAccount(otherMemberId, "GOOGLE", subject));
+		assertSqlState("23505", () -> linkAccount(otherUserId, "GOOGLE", subject));
 	}
 
 	@Test
-	void rejectsLinkingSecondAccountFromSameProviderToMember() {
-		long memberId = insertUser("ACTIVE");
-		linkAccount(memberId, "GOOGLE", UUID.randomUUID().toString());
+	void rejectsLinkingSecondAccountFromSameProviderToUser() {
+		long userId = insertUser("ACTIVE");
+		linkAccount(userId, "GOOGLE", UUID.randomUUID().toString());
 
-		assertSqlState("23505", () -> linkAccount(memberId, "GOOGLE", UUID.randomUUID().toString()));
+		assertSqlState("23505", () -> linkAccount(userId, "GOOGLE", UUID.randomUUID().toString()));
 	}
 
 	@Test
-	void rejectsUnknownMemberStatus() {
+	void rejectsUnknownUserStatus() {
 		assertSqlState("23514", () -> insertUser("UNKNOWN"));
 	}
 
 	@Test
 	void rejectsUnknownProvider() {
-		long memberId = insertUser("PENDING");
+		long userId = insertUser("PENDING");
 
-		assertSqlState("23514", () -> linkAccount(memberId, "UNKNOWN", UUID.randomUUID().toString()));
+		assertSqlState("23514", () -> linkAccount(userId, "UNKNOWN", UUID.randomUUID().toString()));
 	}
 
 	private long insertUser(String status) {
@@ -100,12 +100,12 @@ class SocialLoginMemberLookupPostgresTests {
 				.single();
 	}
 
-	private void linkAccount(long memberId, String provider, String subject) {
+	private void linkAccount(long userId, String provider, String subject) {
 		jdbcClient.sql("""
 				INSERT INTO social_accounts (user_id, provider, provider_user_id)
 				VALUES (:memberId, :provider, :subject)
 				""")
-				.param("memberId", memberId)
+				.param("memberId", userId)
 				.param("provider", provider)
 				.param("subject", subject)
 				.update();

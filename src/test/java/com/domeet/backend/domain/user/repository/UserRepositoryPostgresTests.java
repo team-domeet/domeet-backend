@@ -1,8 +1,8 @@
 package com.domeet.backend.domain.user.repository;
 
-import com.domeet.backend.domain.auth.service.SocialLoginMemberLookup;
-import com.domeet.backend.domain.auth.service.SocialLoginMemberLookup.Result;
-import com.domeet.backend.domain.auth.service.SocialLoginMemberLookup.State;
+import com.domeet.backend.domain.auth.service.SocialLoginUserLookup.Result;
+import com.domeet.backend.domain.auth.service.SocialLoginUserLookup.State;
+import com.domeet.backend.domain.auth.service.SocialLoginUserLookup;
 import com.domeet.backend.domain.user.entity.User;
 import com.domeet.backend.domain.user.enums.UserStatus;
 import jakarta.persistence.EntityManager;
@@ -43,13 +43,13 @@ class UserRepositoryPostgresTests {
 	private JdbcClient jdbc;
 
 	@Autowired
-	private SocialLoginMemberLookup memberLookup;
+	private SocialLoginUserLookup userLookup;
 
 	@Autowired
 	private PlatformTransactionManager transactionManager;
 
 	@Test
-	void persistsPendingMemberAndReloadsDatabaseGeneratedIdAndTimestamps() {
+	void persistsPendingUserAndReloadsDatabaseGeneratedIdAndTimestamps() {
 		User saved = users.saveAndFlush(User.createPending());
 		assertNotNull(saved.getId());
 		entityManager.clear();
@@ -65,8 +65,8 @@ class UserRepositoryPostgresTests {
 	}
 
 	@Test
-	void updatesModifiedTimeAndPreservesCreatedTimeWhenManagedMemberChanges() {
-		Long id = createMemberWithPastTimestamps();
+	void updatesModifiedTimeAndPreservesCreatedTimeWhenManagedUserChanges() {
+		Long id = createUserWithPastTimestamps();
 		User user = users.findById(id).orElseThrow();
 		// Auditing 검증을 위해 미구현 회원 기능이나 공개 setter를 추가하지 않고 변경 감지만 재현한다.
 		ReflectionTestUtils.setField(user, "birthYear", Short.valueOf((short) 1990));
@@ -84,8 +84,8 @@ class UserRepositoryPostgresTests {
 	}
 
 	@Test
-	void leavesTimestampsUnchangedWhenMemberIsOnlyRead() {
-		Long id = createMemberWithPastTimestamps();
+	void leavesTimestampsUnchangedWhenUserIsOnlyRead() {
+		Long id = createUserWithPastTimestamps();
 		users.findById(id).orElseThrow();
 		users.flush();
 		entityManager.clear();
@@ -97,7 +97,7 @@ class UserRepositoryPostgresTests {
 
 	@Test
 	void bulkUpdatesDoNotApplyEntityAuditing() {
-		Long id = createMemberWithPastTimestamps();
+		Long id = createUserWithPastTimestamps();
 		users.findById(id).orElseThrow();
 		int updated = entityManager.createQuery("UPDATE User u SET u.birthYear = :birthYear WHERE u.id = :id")
 				.setParameter("birthYear", Short.valueOf((short) 1990))
@@ -114,7 +114,7 @@ class UserRepositoryPostgresTests {
 
 	@ParameterizedTest
 	@EnumSource(UserStatus.class)
-	void readsExistingJdbcMembersWithTheirStatusAndVerificationFields(UserStatus status) {
+	void readsExistingJdbcUsersWithTheirStatusAndVerificationFields(UserStatus status) {
 		String identityKey = "test-identity-" + UUID.randomUUID();
 		long id = jdbc.sql("""
 				INSERT INTO users (status, birth_year, verified_identity_key, verified_at, created_at, updated_at)
@@ -137,17 +137,17 @@ class UserRepositoryPostgresTests {
 	}
 
 	@Test
-	void existingAuthLookupFindsMemberCreatedThroughJpa() {
+	void existingAuthLookupFindsUserCreatedThroughJpa() {
 		User user = users.saveAndFlush(User.createPending());
 		String subject = UUID.randomUUID().toString();
 		linkGoogleAccount(user.getId(), subject);
 
-		assertEquals(new Result(State.SIGNUP_INCOMPLETE, user.getId()), memberLookup.findGoogleMember(subject));
+		assertEquals(new Result(State.SIGNUP_INCOMPLETE, user.getId()), userLookup.findGoogleUser(subject));
 	}
 
 	@Test
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
-	void rollsBackJpaMemberAndJdbcSocialAccountTogether() {
+	void rollsBackJpaUserAndJdbcSocialAccountTogether() {
 		String subject = UUID.randomUUID().toString();
 		Long userId = new TransactionTemplate(transactionManager).execute(transaction -> {
 			User user = users.saveAndFlush(User.createPending());
@@ -164,7 +164,7 @@ class UserRepositoryPostgresTests {
 				""").param("subject", subject).query(Integer.class).single());
 	}
 
-	private Long createMemberWithPastTimestamps() {
+	private Long createUserWithPastTimestamps() {
 		return jdbc.sql("""
 				INSERT INTO users (status, created_at, updated_at)
 				VALUES ('PENDING', TIMESTAMPTZ '2026-01-01 00:00:00+00', TIMESTAMPTZ '2026-01-02 03:04:05+00')
