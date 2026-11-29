@@ -8,6 +8,7 @@ info:
     가입 진입 응답을 반환한다. 세션 발급, 가입 재개 응답, 로그인 시도 발급과
     카카오·Apple 검증은 후속 구현 범위다.
     실제 인증 정보는 HTTPS로 전송한다.
+    현재 구현 문서는 /v3/api-docs에서 제공하며 이 예정 계약과 구분한다.
 paths:
   /api/v1/auth/social-login-attempts:
     post:

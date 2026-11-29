@@ -48,6 +48,7 @@ Google 가입 진입을 로컬에서 확인하려면 백엔드 실행 설정에 
 - 구체적인 코드 작성·검증 기준과 적용 예제는 [백엔드 코드 작성 및 영속화 기준](docs/backend-conventions.md)을 따른다. 이름으로 의도를 드러내고 메서드는 한 가지 작업에 집중하며, 불필요한 추상 계층은 추가하지 않는다.
 - `auth`, `member`, `group`, `matching`, `chat` 등 도메인 중심으로 구현한다. 패키지는 소문자, 클래스는 PascalCase, 메서드·변수는 camelCase, 상수는 UPPER_SNAKE_CASE를 사용한다.
 - Controller는 요청·응답, Service는 비즈니스 규칙과 트랜잭션, Repository는 DB 접근을 맡는다. 요청과 응답 DTO를 분리하고 JPA 엔티티의 직접 반환은 피한다. API는 `/api/v1/groups`처럼 소문자 복수형 리소스를 사용한다.
+- API 매핑·바인딩·검증과 Swagger 설명은 도메인의 `controller/docs/*Api`에 모으고 Controller가 구현한다. DTO 필드는 `@Schema`로 설명한다. 주석은 코드만으로 알기 어려운 이유를 필요한 메서드에 한 줄 정도로 남긴다. [API 문서 관리](docs/openapi/README.md)
 - 일반 조회·저장은 JPA Repository를 기본으로 한다. 엔티티의 공개 setter 일괄 제공을 피하고 목적이 드러나는 생성·변경 메서드를 사용한다. 연관관계는 필요한 범위에서 추가하고 삭제·보관 정책을 확인한 뒤 cascade를 적용한다.
 - PostgreSQL 전용 기능 등 직접 SQL이 필요한 코드는 Repository에 두고 이유를 기록한다. 기존 auth의 JDBC 경로는 담당자의 후속 전환 범위이며, 같은 트랜잭션에서 JPA와 JDBC를 함께 사용할 때 flush와 영속성 컨텍스트의 상태 차이를 검토한다.
 - 공통 코드는 실제 공유 지점이 생겼을 때 `global`로 옮긴다. 패키지나 추상 계층은 구현 시 추가한다. [백엔드 개발 협업 규칙](https://app.notion.com/p/419f7bfe3aab81048938c5b187f2bc2a)
