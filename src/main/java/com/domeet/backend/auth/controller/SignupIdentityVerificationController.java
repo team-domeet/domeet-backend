@@ -1,12 +1,13 @@
 package com.domeet.backend.auth.controller;
 
+import com.domeet.backend.auth.controller.docs.SignupIdentityVerificationApi;
+import com.domeet.backend.auth.dto.IdentityVerificationConfirmResponse;
+import com.domeet.backend.auth.dto.IdentityVerificationStartResponse;
 import com.domeet.backend.auth.service.PortOneIdentityVerificationClient.LookupUnavailable;
 import com.domeet.backend.auth.service.SignupIdentityVerificationService;
 import com.domeet.backend.auth.service.SignupIdentityVerificationService.AttemptExpired;
 import com.domeet.backend.auth.service.SignupIdentityVerificationService.AttemptNotFound;
-import com.domeet.backend.auth.service.SignupIdentityVerificationService.Confirmation;
 import com.domeet.backend.auth.service.SignupIdentityVerificationService.SignupStateConflict;
-import com.domeet.backend.auth.service.SignupIdentityVerificationService.StartedAttempt;
 import com.domeet.backend.auth.service.SignupIdentityVerificationService.VerificationNotCompleted;
 import com.domeet.backend.auth.service.SignupTokenIssuer;
 import com.domeet.backend.auth.service.SignupTokenIssuer.VerifiedGoogleToken;
@@ -20,15 +21,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwtEncodingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/v1/auth/signup/identity-verifications")
-public class SignupIdentityVerificationController {
+public class SignupIdentityVerificationController implements SignupIdentityVerificationApi {
 
 	private final SignupTokenIssuer tokens;
 	private final SignupIdentityVerificationService service;
@@ -38,16 +34,14 @@ public class SignupIdentityVerificationController {
 		this.service = service;
 	}
 
-	@PostMapping
-	public ResponseEntity<StartedAttempt> start(
-			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+	@Override
+	public ResponseEntity<IdentityVerificationStartResponse> start(String authorization) {
 		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
 				.body(service.start(verifyToken(authorization)));
 	}
 
-	@PostMapping("/{id}/confirm")
-	public ResponseEntity<Confirmation> confirm(@PathVariable("id") UUID id,
-			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+	@Override
+	public ResponseEntity<IdentityVerificationConfirmResponse> confirm(UUID id, String authorization) {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
 				.body(service.confirm(verifyToken(authorization), id));
 	}
