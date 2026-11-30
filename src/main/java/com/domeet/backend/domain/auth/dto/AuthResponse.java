@@ -1,0 +1,62 @@
+package com.domeet.backend.domain.auth.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Instant;
+import java.util.UUID;
+
+public final class AuthResponse {
+
+	private AuthResponse() {
+	}
+
+	@Schema(name = "SignupRequiredResponse")
+	public record SignupRequired(
+			@Schema(description = "가입 진입 결과", allowableValues = "SIGNUP_REQUIRED", requiredMode = Schema.RequiredMode.REQUIRED)
+			String result,
+			@Schema(description = "후속 가입 API에 Bearer로 전달할 15분 유효 가입 토큰", requiredMode = Schema.RequiredMode.REQUIRED)
+			String signupToken,
+			@Schema(description = "다음 가입 단계", allowableValues = "TERMS", requiredMode = Schema.RequiredMode.REQUIRED)
+			String nextStep
+	) {
+
+		public SignupRequired(String signupToken) {
+			this("SIGNUP_REQUIRED", signupToken, "TERMS");
+		}
+
+		@Override
+		public String toString() {
+			return "SignupRequired[result=" + result + ", nextStep=" + nextStep + "]";
+		}
+	}
+
+	@Schema(name = "IdentityVerificationStartResponse")
+	public record IdentityVerificationStart(
+			@Schema(description = "포트원 SDK에 전달할 본인인증 시도 ID", requiredMode = Schema.RequiredMode.REQUIRED)
+			UUID identityVerificationId,
+			@Schema(description = "포트원 테스트 상점 ID", requiredMode = Schema.RequiredMode.REQUIRED)
+			String storeId,
+			@Schema(description = "등록된 V2 본인인증 테스트 채널 키", requiredMode = Schema.RequiredMode.REQUIRED)
+			String channelKey,
+			@Schema(description = "시도 만료 시각. 최대 15분이며 가입 토큰 만료를 넘지 않음", requiredMode = Schema.RequiredMode.REQUIRED)
+			Instant expiresAt
+	) {
+	}
+
+	@Schema(name = "IdentityVerificationConfirmResponse")
+	public record IdentityVerificationConfirm(
+			@Schema(description = "테스트 본인인증 확인 결과. 가입 완료를 의미하지 않음", allowableValues = "VERIFIED", requiredMode = Schema.RequiredMode.REQUIRED)
+			String status,
+			@Schema(description = "포트원 결과의 생년월일 제공 여부", requiredMode = Schema.RequiredMode.REQUIRED)
+			boolean birthDateAvailable,
+			@Schema(description = "포트원 결과의 CI 제공 여부", requiredMode = Schema.RequiredMode.REQUIRED)
+			boolean ciAvailable
+	) {
+	}
+
+	@Schema(name = "SignupTermsResponse")
+	public record SignupProgress(
+			@Schema(description = "다음 가입 단계", allowableValues = "IDENTITY_VERIFICATION", requiredMode = Schema.RequiredMode.REQUIRED)
+			String nextStep
+	) {
+	}
+}

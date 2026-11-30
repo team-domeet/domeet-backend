@@ -1,0 +1,103 @@
+package com.domeet.backend.domain.auth.service;
+
+import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
+import com.domeet.backend.domain.auth.dto.AuthRequest.Consent;
+import com.domeet.backend.domain.auth.dto.AuthRequest.SocialLogin;
+import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationConfirm;
+import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationStart;
+import com.domeet.backend.domain.auth.dto.AuthResponse.SignupProgress;
+import com.domeet.backend.domain.auth.dto.AuthResponse.SignupRequired;
+import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedGoogleToken;
+import com.domeet.backend.domain.terms.service.TermsService.Term;
+import com.domeet.backend.domain.terms.service.TermsService;
+import com.domeet.backend.global.exception.CustomException;
+import com.domeet.backend.global.exception.ErrorCode;
+import java.util.UUID;
+import org.springframework.dao.DataAccessException;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.JwtEncodingException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
+
+@Service
+public class AuthService {
+
+	private final OAuthClientFactory oauthClients;
+	private final SocialLoginUserLookup users;
+	private final SignupTokenIssuer tokens;
+	private final SignupService signup;
+	private final IdentityVerificationService identity;
+	private final TermsService terms;
+
+	public AuthService(OAuthClientFactory oauthClients, SocialLoginUserLookup users, SignupTokenIssuer tokens,
+			SignupService signup, IdentityVerificationService identity,
+			TermsService terms) {
+		this.oauthClients = oauthClients;
+		this.users = users;
+		this.tokens = tokens;
+		this.signup = signup;
+		this.identity = identity;
+		this.terms = terms;
+	}
+
+	public SignupRequired login(SocialLogin request) {
+		var client = oauthClients.getClient(request.provider());
+		if (!client.isConfigured()) {
+			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
+		}
+		String subject = client.authenticate(request.idToken()).providerUserId();
+		try {
+			if (users.findGoogleUser(subject).state() == SocialLoginUserLookup.State.NO_LINKED_USER) {
+				return new SignupRequired(tokens.issueForGoogle(subject));
+			}
+		} catch (DataAccessException | JwtEncodingException | TransactionException exception) {
+			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE, exception);
+		}
+		throw new CustomException(ErrorCode.SOCIAL_LOGIN_NOT_IMPLEMENTED);
+	}
+
+	public SignupProgress consent(String authorization, Consent request) {
+		if (!terms.isAvailable()) {
+			throw new CustomException(ErrorCode.SIGNUP_TERMS_UNAVAILABLE);
+		}
+		try {
+			String subject = verifySignupToken(authorization).subject();
+			var consents = request.consents().stream()
+					.map(item -> new Term(item.id(), item.version())).toList();
+			return switch (signup.consentForGoogle(subject, consents)) {
+				case ACCEPTED -> new SignupProgress("IDENTITY_VERIFICATION");
+				case INVALID_CONSENTS -> throw new CustomException(ErrorCode.INVALID_TERMS_CONSENTS);
+				case CONFLICT -> throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
+			};
+		} catch (JwtEncodingException | DataAccessException | TransactionException exception) {
+			throw new CustomException(ErrorCode.SIGNUP_TERMS_UNAVAILABLE, exception);
+		}
+	}
+
+	public IdentityVerificationStart startIdentityVerification(String authorization) {
+		try {
+			return identity.start(verifySignupToken(authorization));
+		} catch (DataAccessException | JwtEncodingException | TransactionException exception) {
+			throw new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE, exception);
+		}
+	}
+
+	public IdentityVerificationConfirm confirmIdentityVerification(UUID id, String authorization) {
+		try {
+			return identity.confirm(verifySignupToken(authorization), id);
+		} catch (DataAccessException | JwtEncodingException | TransactionException exception) {
+			throw new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE, exception);
+		}
+	}
+
+	private VerifiedGoogleToken verifySignupToken(String authorization) {
+		if (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
+			throw new CustomException(ErrorCode.INVALID_SIGNUP_TOKEN);
+		}
+		try {
+			return tokens.verifyGoogleToken(authorization.substring(7));
+		} catch (BadJwtException exception) {
+			throw new CustomException(ErrorCode.INVALID_SIGNUP_TOKEN, exception);
+		}
+	}
+}

@@ -1,0 +1,21 @@
+package com.domeet.backend.domain.auth.repository;
+
+import com.domeet.backend.domain.auth.entity.SocialAccount;
+import com.domeet.backend.domain.auth.enums.SocialProvider;
+import com.domeet.backend.domain.user.enums.UserStatus;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+
+public interface SocialAccountRepository extends JpaRepository<SocialAccount, Long> {
+
+	@Query("""
+			select new com.domeet.backend.domain.auth.repository.SocialAccountRepository$LinkedUser(u.id, u.status)
+			from SocialAccount a join User u on u.id = a.userId
+			where a.provider = :provider and a.providerUserId = :subject
+			""")
+	Optional<LinkedUser> findLinkedUser(SocialProvider provider, String subject);
+
+	record LinkedUser(long id, UserStatus status) {
+	}
+}

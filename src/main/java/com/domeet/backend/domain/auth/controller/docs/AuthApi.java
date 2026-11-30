@@ -1,0 +1,154 @@
+package com.domeet.backend.domain.auth.controller.docs;
+
+import com.domeet.backend.domain.auth.dto.AuthRequest.Consent;
+import com.domeet.backend.domain.auth.dto.AuthRequest.SocialLogin;
+import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationConfirm;
+import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationStart;
+import com.domeet.backend.domain.auth.dto.AuthResponse.SignupProgress;
+import com.domeet.backend.domain.auth.dto.AuthResponse.SignupRequired;
+import com.domeet.backend.global.exception.ErrorResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import java.util.UUID;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+@Tag(name = "인증·가입")
+@RequestMapping("/api/v1/auth")
+@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류. 내부 원인은 응답에 포함하지 않음",
+		content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+				schema = @Schema(implementation = ErrorResponse.class),
+				examples = @ExampleObject(value = "{\"code\":\"INTERNAL_SERVER_ERROR\",\"message\":\"서버 내부 오류입니다.\"}")))
+public interface AuthApi {
+
+	@Operation(operationId = "socialLogin", summary = "소셜 로그인 및 가입 진입",
+			description = "현재 Google 미연결 계정에 가입 토큰을 발급합니다. 기존 회원의 세션 발급과 카카오·Apple은 후속 구현 범위입니다.")
+	@ApiResponse(responseCode = "200", description = "미연결 Google 계정의 가입 진입",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = SignupRequired.class)))
+	@ApiResponse(responseCode = "400", description = "요청 형식 또는 필수 입력값 오류",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ErrorResponse.class),
+					examples = @ExampleObject(value = "{\"code\":\"HTTP_400\",\"message\":\"요청을 처리할 수 없습니다.\"}")))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 Google ID 토큰",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ErrorResponse.class),
+					examples = @ExampleObject(value = "{\"code\":\"INVALID_SOCIAL_TOKEN\",\"message\":\"소셜 인증 토큰이 유효하지 않습니다.\"}")))
+	@ApiResponse(responseCode = "501", description = "미지원 제공자 또는 이미 연결된 회원",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ErrorResponse.class),
+					examples = @ExampleObject(value = "{\"code\":\"SOCIAL_LOGIN_NOT_IMPLEMENTED\",\"message\":\"아직 지원하지 않는 로그인 경로입니다.\"}")))
+	@ApiResponse(responseCode = "503", description = "인증 설정·토큰 검증·저장소 사용 불가",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ErrorResponse.class),
+					examples = @ExampleObject(value = "{\"code\":\"SOCIAL_LOGIN_UNAVAILABLE\",\"message\":\"소셜 로그인을 사용할 수 없습니다.\"}")))
+	@PostMapping(path = "/social-logins", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<SignupRequired> login(@Valid @RequestBody SocialLogin request);
+
+	@SecurityRequirement(name = "signupBearer")
+	@Operation(operationId = "consentToSignupTerms", summary = "필수 약관 동의",
+			description = "개발용 초안입니다. DOMEET_DRAFT_TERMS_ENABLED=true에서 service·privacy의 draft-1에 동의합니다.")
+	@ApiResponse(responseCode = "200", description = "약관 동의 완료",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = SignupProgress.class),
+					examples = @ExampleObject(value = "{\"nextStep\":\"IDENTITY_VERIFICATION\"}")))
+	@ApiResponse(responseCode = "400", description = "요청 형식 오류 또는 필수 약관 목록·버전 불일치",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ErrorResponse.class),
+					examples = {
+						@ExampleObject(name = "약관 불일치", value = "{\"code\":\"INVALID_TERMS_CONSENTS\",\"message\":\"필수 약관 목록 또는 버전이 일치하지 않습니다.\"}"),
+						@ExampleObject(name = "입력 형식 오류", value = "{\"code\":\"HTTP_400\",\"message\":\"요청을 처리할 수 없습니다.\"}")
+					}))
+	@ApiResponse(responseCode = "401", description = "가입 토큰 누락 또는 검증 실패",
+			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ErrorResponse.class),
+					examples = @ExampleObject(value = "{\"code\":\"INVALID_SIGNUP_TOKEN\",\"message\":\"가입 토큰이 유효하지 않습니다.\"}")))
+	@ApiResponse(responseCode = "409", description = "회원 상태 또는 가입 단계 충돌",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ErrorResponse.class),
+					examples = @ExampleObject(value = "{\"code\":\"SIGNUP_STATE_CONFLICT\",\"message\":\"현재 가입 단계에서 처리할 수 없습니다.\"}")))
+	@ApiResponse(responseCode = "503", description = "초안 동의 비활성화 또는 저장소·토큰 검증 사용 불가",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ErrorResponse.class),
+					examples = @ExampleObject(value = "{\"code\":\"SIGNUP_TERMS_UNAVAILABLE\",\"message\":\"약관 동의를 처리할 수 없습니다.\"}")))
+	@PostMapping(path = "/signup/terms-consents", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<SignupProgress> consent(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Valid @RequestBody Consent request);
+
+	@SecurityRequirement(name = "signupBearer")
+	@Operation(operationId = "startSignupIdentityVerification", summary = "본인인증 테스트 시도 발급",
+			description = "약관 동의를 마친 가입 중 회원에게 포트원 SDK 요청 정보를 발급합니다. 취소·실패 후 새 시도를 발급받습니다.")
+	@ApiResponse(responseCode = "201", description = "본인인증 시도 발급",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = IdentityVerificationStart.class)))
+	@ApiResponse(responseCode = "401", description = "가입 토큰 누락 또는 검증 실패",
+			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ErrorResponse.class),
+					examples = @ExampleObject(value = "{\"code\":\"INVALID_SIGNUP_TOKEN\",\"message\":\"가입 토큰이 유효하지 않습니다.\"}")))
+	@ApiResponse(responseCode = "409", description = "회원 상태 또는 가입 단계 충돌",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ErrorResponse.class),
+					examples = @ExampleObject(value = "{\"code\":\"SIGNUP_STATE_CONFLICT\",\"message\":\"현재 가입 단계에서 처리할 수 없습니다.\"}")))
+	@ApiResponse(responseCode = "503", description = "포트원 테스트 채널·조회 또는 저장소 사용 불가",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ErrorResponse.class),
+					examples = @ExampleObject(value = "{\"code\":\"IDENTITY_VERIFICATION_UNAVAILABLE\",\"message\":\"본인인증을 처리할 수 없습니다.\"}")))
+	@PostMapping("/signup/identity-verifications")
+	ResponseEntity<IdentityVerificationStart> startIdentityVerification(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
+
+	@SecurityRequirement(name = "signupBearer")
+	@Operation(operationId = "confirmSignupIdentityVerification", summary = "본인인증 테스트 결과 확인",
+			description = "서버가 포트원에 완료 여부를 조회합니다. 이미 확인한 시도는 저장된 결과를 반환하며 가입 완료 처리는 후속 범위입니다.")
+	@ApiResponse(responseCode = "200", description = "본인인증 결과 확인",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = IdentityVerificationConfirm.class)))
+	@ApiResponse(responseCode = "400", description = "시도 ID가 UUID 형식이 아님",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ErrorResponse.class),
+					examples = @ExampleObject(value = "{\"code\":\"HTTP_400\",\"message\":\"요청을 처리할 수 없습니다.\"}")))
+	@ApiResponse(responseCode = "401", description = "가입 토큰 누락 또는 검증 실패",
+			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ErrorResponse.class),
+					examples = @ExampleObject(value = "{\"code\":\"INVALID_SIGNUP_TOKEN\",\"message\":\"가입 토큰이 유효하지 않습니다.\"}")))
+	@ApiResponse(responseCode = "404", description = "현재 회원에게 유효한 시도가 없음",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ErrorResponse.class),
+					examples = @ExampleObject(value = "{\"code\":\"IDENTITY_VERIFICATION_ATTEMPT_NOT_FOUND\",\"message\":\"본인인증 시도를 찾을 수 없습니다.\"}")))
+	@ApiResponse(responseCode = "409", description = "시도 만료·가입 상태 충돌·포트원 인증 미완료",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ErrorResponse.class),
+					examples = {
+						@ExampleObject(name = "만료", value = "{\"code\":\"IDENTITY_VERIFICATION_ATTEMPT_EXPIRED\",\"message\":\"본인인증 시도가 만료되었습니다.\"}"),
+						@ExampleObject(name = "가입 상태 충돌", value = "{\"code\":\"SIGNUP_STATE_CONFLICT\",\"message\":\"현재 가입 단계에서 처리할 수 없습니다.\"}"),
+						@ExampleObject(name = "인증 미완료", value = "{\"code\":\"IDENTITY_VERIFICATION_NOT_COMPLETED\",\"message\":\"본인인증이 완료되지 않았습니다.\"}")
+					}))
+	@ApiResponse(responseCode = "503", description = "포트원 테스트 채널·조회 또는 저장소 사용 불가",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ErrorResponse.class),
+					examples = @ExampleObject(value = "{\"code\":\"IDENTITY_VERIFICATION_UNAVAILABLE\",\"message\":\"본인인증을 처리할 수 없습니다.\"}")))
+	@PostMapping("/signup/identity-verifications/{id}/confirm")
+	ResponseEntity<IdentityVerificationConfirm> confirmIdentityVerification(
+			@Parameter(description = "본인인증 시도 ID") @PathVariable("id") UUID id,
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
+}
