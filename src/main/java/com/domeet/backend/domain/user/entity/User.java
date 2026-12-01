@@ -42,6 +42,12 @@ public class User extends BaseTimeEntity {
 		return user;
 	}
 
+	public void recordSignupIdentity(short year, String identityKey, Instant confirmedAt) {
+		birthYear = year;
+		verifiedIdentityKey = identityKey;
+		verifiedAt = confirmedAt;
+	}
+
 	public Long getId() {
 		return id;
 	}

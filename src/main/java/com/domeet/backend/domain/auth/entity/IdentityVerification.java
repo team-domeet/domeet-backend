@@ -58,6 +58,14 @@ public class IdentityVerification {
 		return !expiresAt.isAfter(now);
 	}
 
+	public Long getUserId() {
+		return userId;
+	}
+
+	public Instant getConfirmedAt() {
+		return confirmedAt;
+	}
+
 	public boolean isConfirmed() {
 		return confirmedAt != null;
 	}

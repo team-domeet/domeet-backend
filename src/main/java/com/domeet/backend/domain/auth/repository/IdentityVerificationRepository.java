@@ -19,12 +19,17 @@ public interface IdentityVerificationRepository extends JpaRepository<IdentityVe
 			      and a.provider = :provider
 			      and a.providerUserId = :subject
 			      and u.status = com.domeet.backend.domain.user.enums.UserStatus.PENDING
-			      and p.step = com.domeet.backend.domain.auth.enums.SignupStep.IDENTITY_VERIFICATION and p.expiresAt > :now
+			      and p.expiresAt > :now
+			      and (p.step = com.domeet.backend.domain.auth.enums.SignupStep.IDENTITY_VERIFICATION
+			           or (p.step = com.domeet.backend.domain.auth.enums.SignupStep.PROFILE and v.confirmedAt = u.verifiedAt))
 			)
 			""")
 	Optional<IdentityVerification> findOwnedAttempt(UUID id, SocialProvider provider, String subject, Instant now);
 
-	// 외부 조회 뒤에도 소유권·가입 상태·만료를 재검사하고 최초 결과만 원자적으로 기록한다.
+	@Query("select v.confirmedAt from IdentityVerification v where v.id = :id")
+	Instant confirmedAt(UUID id);
+
+	// 포트원 조회 이후에도 만료와 소유권을 DB 시각 기준으로 확인한다.
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(value = """
 			UPDATE signup_identity_verification_attempts

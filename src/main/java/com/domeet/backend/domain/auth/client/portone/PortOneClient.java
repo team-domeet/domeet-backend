@@ -73,7 +73,7 @@ public class PortOneClient {
 				return Optional.empty();
 			}
 			JsonNode customer = result.path("verifiedCustomer");
-			return Optional.of(new VerifiedFields(hasText(customer.path("birthDate")), hasText(customer.path("ci"))));
+			return Optional.of(new VerifiedFields(text(customer.path("birthDate")), text(customer.path("ci"))));
 		} catch (RestClientResponseException exception) {
 			if (exception.getStatusCode().value() == 404) {
 				return Optional.empty();
@@ -84,8 +84,8 @@ public class PortOneClient {
 		}
 	}
 
-	private boolean hasText(JsonNode value) {
-		return value.isString() && StringUtils.hasText(value.asString());
+	private String text(JsonNode value) {
+		return value.isString() && StringUtils.hasText(value.asString()) ? value.asString() : null;
 	}
 
 }

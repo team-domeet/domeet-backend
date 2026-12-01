@@ -15,7 +15,7 @@ public final class AuthResponse {
 			String result,
 			@Schema(description = "후속 가입 API에 Bearer로 전달할 15분 유효 가입 토큰", requiredMode = Schema.RequiredMode.REQUIRED)
 			String signupToken,
-			@Schema(description = "다음 가입 단계", allowableValues = "TERMS", requiredMode = Schema.RequiredMode.REQUIRED)
+			@Schema(description = "다음 가입 단계", allowableValues = {"TERMS", "IDENTITY_VERIFICATION", "PROFILE"}, requiredMode = Schema.RequiredMode.REQUIRED)
 			String nextStep
 	) {
 
@@ -44,12 +44,14 @@ public final class AuthResponse {
 
 	@Schema(name = "IdentityVerificationConfirmResponse")
 	public record IdentityVerificationConfirm(
-			@Schema(description = "테스트 본인인증 확인 결과. 가입 완료를 의미하지 않음", allowableValues = "VERIFIED", requiredMode = Schema.RequiredMode.REQUIRED)
+			@Schema(description = "본인인증 및 가입 자격 검증 통과. 회원은 PENDING 상태", allowableValues = "VERIFIED", requiredMode = Schema.RequiredMode.REQUIRED)
 			String status,
 			@Schema(description = "포트원 결과의 생년월일 제공 여부", requiredMode = Schema.RequiredMode.REQUIRED)
 			boolean birthDateAvailable,
 			@Schema(description = "포트원 결과의 CI 제공 여부", requiredMode = Schema.RequiredMode.REQUIRED)
-			boolean ciAvailable
+			boolean ciAvailable,
+			@Schema(description = "다음 가입 단계", allowableValues = "PROFILE")
+			String nextStep
 	) {
 	}
 

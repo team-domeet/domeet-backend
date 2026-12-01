@@ -29,12 +29,12 @@ class PortOneClientTests {
 	private final UUID id = UUID.randomUUID();
 
 	@Test
-	void extractsAvailabilityWithoutReturningRawCustomerData() {
+	void extractsBirthDateAndTreatsBlankCiAsMissing() {
 		expectLookup().andRespond(withSuccess("""
 				{"id":"%s","status":"VERIFIED","channel":{"type":"TEST","key":"test-channel"},
 				 "verifiedCustomer":{"birthDate":"2000-01-01","ci":" "}}
 				""".formatted(id), MediaType.APPLICATION_JSON));
-		assertEquals(new PortOneResponse.VerifiedFields(true, false),
+		assertEquals(new PortOneResponse.VerifiedFields("2000-01-01", null),
 				client.findVerifiedFields(id).orElseThrow());
 		server.verify();
 	}

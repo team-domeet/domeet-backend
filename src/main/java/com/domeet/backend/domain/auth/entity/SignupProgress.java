@@ -52,12 +52,22 @@ public class SignupProgress {
 		return userId;
 	}
 
+	public SignupStep getStep() {
+		return step;
+	}
+
 	public boolean isExpired(Instant now) {
 		return !expiresAt.isAfter(now);
 	}
 
 	public boolean canVerifyIdentity(Instant now) {
 		return step == SignupStep.IDENTITY_VERIFICATION && !isExpired(now);
+	}
+
+	public void advanceToProfile(Instant now) {
+		step = SignupStep.PROFILE;
+		updatedAt = now;
+		expiresAt = now.plus(Duration.ofDays(30));
 	}
 
 	public boolean hasRecordedConsent(Map<String, String> versions, Instant now) {

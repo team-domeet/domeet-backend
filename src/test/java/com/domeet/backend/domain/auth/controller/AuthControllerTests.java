@@ -3,6 +3,7 @@ package com.domeet.backend.domain.auth.controller;
 import com.domeet.backend.domain.auth.client.oauth.GoogleOAuthClient;
 import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
 import com.domeet.backend.domain.auth.client.oauth.OAuthUserInfo;
+import com.domeet.backend.domain.auth.enums.SignupStep;
 import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.service.AuthService;
 import com.domeet.backend.domain.auth.service.IdentityVerificationService;
@@ -21,6 +22,7 @@ import com.nimbusds.jwt.SignedJWT;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -50,6 +52,7 @@ class AuthControllerTests {
 	private final OAuthClientFactory factory = mock(OAuthClientFactory.class);
 	private final GoogleOAuthClient verifier = mock(GoogleOAuthClient.class);
 	private final SocialLoginUserLookup userLookup = mock(SocialLoginUserLookup.class);
+	private final SignupService signup = mock(SignupService.class);
 	private final MockMvc mvc = buildMvc(Base64.getEncoder().encodeToString(TEST_SIGNING_KEY));
 
 	@Test
@@ -156,11 +159,23 @@ class AuthControllerTests {
 		return performGoogleLogin(mvc);
 	}
 
+	@ParameterizedTest
+	@EnumSource(SignupStep.class)
+	void resumesPendingSignupAtStoredStep(SignupStep step) throws Exception {
+		stubVerifiedGoogleUser(new Result(State.SIGNUP_INCOMPLETE, 42L));
+		when(signup.resumeStep(42L)).thenReturn(Optional.of(step));
+		performGoogleLogin()
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result").value("SIGNUP_REQUIRED"))
+				.andExpect(jsonPath("$.signupToken").isNotEmpty())
+				.andExpect(jsonPath("$.nextStep").value(step.name()));
+	}
+
 	private MockMvc buildMvc(String signingKey) {
 		when(factory.getClient(SocialProvider.GOOGLE)).thenReturn(verifier);
 		return MockMvcBuilders.standaloneSetup(
 				new AuthController(new AuthService(factory, userLookup, new SignupTokenIssuer(signingKey),
-						mock(SignupService.class), mock(IdentityVerificationService.class), new TermsService(false))))
+						signup, mock(IdentityVerificationService.class), new TermsService(false))))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 

@@ -8,6 +8,11 @@ public final class PortOneResponse {
 	public record TestChannel(String storeId, String channelKey) {
 	}
 
-	public record VerifiedFields(boolean birthDateAvailable, boolean ciAvailable) {
+	public record VerifiedFields(String birthDate, String ci) {
+		@Override
+		public String toString() {
+			return "VerifiedFields[redacted]";
+		}
+
 	}
 }

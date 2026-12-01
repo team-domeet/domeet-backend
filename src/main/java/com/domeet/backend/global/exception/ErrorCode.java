@@ -22,6 +22,11 @@ public enum ErrorCode {
 	IDENTITY_VERIFICATION_NOT_COMPLETED(HttpStatus.CONFLICT, "본인인증이 완료되지 않았습니다."),
 	IDENTITY_VERIFICATION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "본인인증을 처리할 수 없습니다."),
 
+	IDENTITY_BIRTH_DATE_INVALID(HttpStatus.UNPROCESSABLE_CONTENT, "본인인증에서 생년월일을 확인할 수 없습니다."),
+	SIGNUP_AGE_NOT_ELIGIBLE(HttpStatus.UNPROCESSABLE_CONTENT, "연 나이 19세 이상부터 가입할 수 있습니다."),
+	IDENTITY_CI_MISSING(HttpStatus.UNPROCESSABLE_CONTENT, "중복 가입을 확인할 수 없습니다. 다른 인증 수단으로 다시 시도해 주세요."),
+	SIGNUP_IDENTITY_DUPLICATE(HttpStatus.CONFLICT, "이미 가입한 계정이 있습니다. 기존 계정으로 로그인해 주세요."),
+
 	// Terms
 	TERMS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "약관 정보를 사용할 수 없습니다.");
 

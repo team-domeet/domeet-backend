@@ -12,6 +12,7 @@ import com.domeet.backend.domain.user.enums.UserStatus;
 import com.domeet.backend.domain.user.service.UserService;
 import com.domeet.backend.global.persistence.DatabaseClock;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,6 +57,13 @@ public class SignupService {
 		socialAccounts.save(SocialAccount.linkGoogle(userId, subject));
 		progress.saveAndFlush(SignupProgress.beginIdentityVerification(userId, versions, now));
 		return Outcome.ACCEPTED;
+	}
+
+	@Transactional(readOnly = true)
+	public Optional<SignupStep> resumeStep(long userId) {
+		return progress.findById(userId)
+				.filter(saved -> !saved.isExpired(clock.statementTime()))
+				.map(SignupProgress::getStep);
 	}
 
 	public enum Outcome {
