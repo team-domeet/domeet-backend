@@ -1,7 +1,23 @@
 package com.domeet.backend.domain.user.repository;
 
 import com.domeet.backend.domain.user.entity.User;
+import java.time.Instant;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
 
 public interface UserRepository extends JpaRepository<User, Long> {
+	boolean existsByIdAndVerifiedAt(long id, Instant verifiedAt);
+	boolean existsByVerifiedIdentityKeyAndIdNot(String key, long id);
+
+	@Modifying
+	@Query(value = """
+			UPDATE users u SET verified_identity_key = NULL, birth_year = NULL,
+			  verified_at = NULL, updated_at = statement_timestamp()
+			WHERE u.status = 'PENDING' AND u.verified_identity_key = :key
+			  AND EXISTS (SELECT 1 FROM signup_progress p WHERE p.user_id = u.id
+			              AND p.expires_at <= statement_timestamp())
+			""", nativeQuery = true)
+	int releaseExpiredSignupIdentity(String key);
+
 }

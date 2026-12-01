@@ -40,7 +40,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "DOMEET_IDENTITY_HMAC_SECRET=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 @Transactional
 class SignupIdentityVerificationPostgresTests {
 
@@ -93,23 +93,28 @@ class SignupIdentityVerificationPostgresTests {
 		String token = createSignup();
 		UUID id = UUID.fromString(startAttempt(token).get("identityVerificationId").asString());
 		when(portOne.findVerifiedFields(id)).thenReturn(Optional.empty())
-				.thenReturn(Optional.of(new VerifiedFields(true, false)));
+				.thenReturn(Optional.of(new VerifiedFields("2000-01-01", null)))
+				.thenReturn(Optional.of(new VerifiedFields("2000-01-01", "test-ci-" + id)));
 		confirm(token, id).andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("IDENTITY_VERIFICATION_NOT_COMPLETED"));
 		assertEquals(0, jdbc.sql("""
 				SELECT count(*) FROM signup_identity_verification_attempts WHERE id = :id AND confirmed_at IS NOT NULL
 				""").param("id", id).query(Integer.class).single());
 
+		confirm(token, id).andExpect(status().is(422))
+				.andExpect(jsonPath("$.code").value("IDENTITY_CI_MISSING"));
+
 		for (int retry = 0; retry < 2; retry++) {
 			confirm(token, id).andExpect(status().isOk())
 					.andExpect(jsonPath("$.status").value("VERIFIED"))
 					.andExpect(jsonPath("$.birthDateAvailable").value(true))
-					.andExpect(jsonPath("$.ciAvailable").value(false))
+					.andExpect(jsonPath("$.ciAvailable").value(true))
+					.andExpect(jsonPath("$.nextStep").value("PROFILE"))
 					.andExpect(jsonPath("$.birthDate").doesNotExist())
 					.andExpect(jsonPath("$.ci").doesNotExist());
 		}
-		verify(portOne, times(2)).findVerifiedFields(id);
-		assertEquals("IDENTITY_VERIFICATION", jdbc.sql("""
+		verify(portOne, times(3)).findVerifiedFields(id);
+		assertEquals("PROFILE", jdbc.sql("""
 				SELECT p.step FROM signup_progress p
 				JOIN signup_identity_verification_attempts a ON a.user_id = p.user_id WHERE a.id = :id
 				""").param("id", id).query(String.class).single());

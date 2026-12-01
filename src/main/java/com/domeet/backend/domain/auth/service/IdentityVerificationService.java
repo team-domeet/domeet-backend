@@ -12,7 +12,17 @@ import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedGoogleTo
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
+import com.domeet.backend.domain.user.repository.UserRepository;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
+import java.util.Base64;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Value;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -22,6 +32,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class IdentityVerificationService {
 
+	private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
+
+	private final UserRepository users;
+	private final String hmacSecret;
 	private final IdentityVerificationRepository verifications;
 	private final PortOneClient portOne;
 	private final SignupProgressRepository progress;
@@ -29,7 +43,10 @@ public class IdentityVerificationService {
 	private final TransactionTemplate transactions;
 
 	public IdentityVerificationService(IdentityVerificationRepository verifications, SignupProgressRepository progress,
-			PortOneClient portOne, DatabaseClock clock, PlatformTransactionManager transactionManager) {
+			PortOneClient portOne, DatabaseClock clock, PlatformTransactionManager transactionManager,
+			UserRepository users, @Value("${DOMEET_IDENTITY_HMAC_SECRET:}") String hmacSecret) {
+		this.users = users;
+		this.hmacSecret = hmacSecret;
 		this.verifications = verifications;
 		this.portOne = portOne;
 		this.progress = progress;
@@ -54,7 +71,7 @@ public class IdentityVerificationService {
 	// 포트원 호출은 트랜잭션 밖에서 수행하고 저장 시 현재 자격을 다시 검증한다.
 	public IdentityVerificationConfirm confirm(VerifiedGoogleToken token, UUID id) {
 		IdentityVerification attempt = getActiveAttempt(token, id);
-		if (attempt.isConfirmed()) {
+		if (attempt.isConfirmed() && isEligibilityRecorded(attempt)) {
 			return confirmedResponse(attempt);
 		}
 		portOne.testChannel()
@@ -65,15 +82,70 @@ public class IdentityVerificationService {
 	}
 
 	private IdentityVerificationConfirm saveConfirmation(VerifiedGoogleToken token, UUID id, VerifiedFields fields) {
-		int updated = verifications.confirmIfActive(id, SocialProvider.GOOGLE.name(), token.subject(), fields.birthDateAvailable(), fields.ciAvailable());
-		if (updated == 1) {
-			return new IdentityVerificationConfirm("VERIFIED", fields.birthDateAvailable(), fields.ciAvailable());
-		}
-		IdentityVerification current = getActiveAttempt(token, id);
-		if (!current.isConfirmed()) {
+		Instant now = clock.statementTime();
+		short year = eligibleBirthYear(fields.birthDate(), now);
+		String key = identityKey(fields.ci());
+		progress.lockAccount("identity:" + key);
+		var signup = progress.lockEligibleProgress(SocialProvider.GOOGLE.name(), token.subject()).orElse(null);
+		if (signup == null) {
+			var attempt = getActiveAttempt(token, id);
+			if (attempt.isConfirmed() && isEligibilityRecorded(attempt)) {
+				return confirmedResponse(attempt);
+			}
 			throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
 		}
-		return confirmedResponse(current);
+		getActiveAttempt(token, id);
+		long userId = signup.getUserId();
+		users.releaseExpiredSignupIdentity(key);
+		if (users.existsByVerifiedIdentityKeyAndIdNot(key, userId)) {
+			throw new CustomException(ErrorCode.SIGNUP_IDENTITY_DUPLICATE);
+		}
+		if (!token.expiresAt().isAfter(clock.statementTime())
+				|| verifications.confirmIfActive(id, SocialProvider.GOOGLE.name(), token.subject(), true, true) != 1) {
+			throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
+		}
+		Instant confirmedAt = verifications.confirmedAt(id);
+		users.findById(userId).orElseThrow().recordSignupIdentity(year, key, confirmedAt);
+		progress.findById(userId).orElseThrow().advanceToProfile(confirmedAt);
+		return new IdentityVerificationConfirm("VERIFIED", true, true, "PROFILE");
+	}
+
+	private boolean isEligibilityRecorded(IdentityVerification attempt) {
+		return users.existsByIdAndVerifiedAt(attempt.getUserId(), attempt.getConfirmedAt());
+	}
+
+	static short eligibleBirthYear(String value, Instant now) {
+		LocalDate today = now.atZone(KOREA).toLocalDate();
+		LocalDate birthDate;
+		try {
+			birthDate = LocalDate.parse(value == null ? "" : value);
+		} catch (DateTimeParseException exception) {
+			throw new CustomException(ErrorCode.IDENTITY_BIRTH_DATE_INVALID);
+		}
+		if (birthDate.getYear() < 1 || birthDate.isAfter(today)) {
+			throw new CustomException(ErrorCode.IDENTITY_BIRTH_DATE_INVALID);
+		}
+		if (today.getYear() - birthDate.getYear() < 19) {
+			throw new CustomException(ErrorCode.SIGNUP_AGE_NOT_ELIGIBLE);
+		}
+		return (short) birthDate.getYear();
+	}
+
+	private String identityKey(String ci) {
+		if (ci == null || ci.isBlank()) {
+			throw new CustomException(ErrorCode.IDENTITY_CI_MISSING);
+		}
+		try {
+			byte[] secret = Base64.getDecoder().decode(hmacSecret);
+			if (secret.length < 32) {
+				throw new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE);
+			}
+			Mac mac = Mac.getInstance("HmacSHA256");
+			mac.init(new SecretKeySpec(secret, "HmacSHA256"));
+			return Base64.getEncoder().encodeToString(mac.doFinal(ci.getBytes(StandardCharsets.UTF_8)));
+		} catch (GeneralSecurityException | IllegalArgumentException exception) {
+			throw new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE);
+		}
 	}
 
 	private IdentityVerification getActiveAttempt(VerifiedGoogleToken token, UUID id) {
@@ -87,6 +159,6 @@ public class IdentityVerificationService {
 	}
 
 	private IdentityVerificationConfirm confirmedResponse(IdentityVerification attempt) {
-		return new IdentityVerificationConfirm("VERIFIED", attempt.isBirthDateAvailable(), attempt.isCiAvailable());
+		return new IdentityVerificationConfirm("VERIFIED", attempt.isBirthDateAvailable(), attempt.isCiAvailable(), "PROFILE");
 	}
 }

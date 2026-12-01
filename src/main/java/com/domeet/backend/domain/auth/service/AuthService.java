@@ -47,7 +47,14 @@ public class AuthService {
 		}
 		String subject = client.authenticate(request.idToken()).providerUserId();
 		try {
-			if (users.findGoogleUser(subject).state() == SocialLoginUserLookup.State.NO_LINKED_USER) {
+			var linked = users.findGoogleUser(subject);
+			if (linked.state() == SocialLoginUserLookup.State.SIGNUP_INCOMPLETE) {
+				var step = signup.resumeStep(linked.userId());
+				if (step.isPresent()) {
+					return new SignupRequired("SIGNUP_REQUIRED", tokens.issueForGoogle(subject), step.get().name());
+				}
+			}
+			if (linked.state() == SocialLoginUserLookup.State.NO_LINKED_USER) {
 				return new SignupRequired(tokens.issueForGoogle(subject));
 			}
 		} catch (DataAccessException | JwtEncodingException | TransactionException exception) {

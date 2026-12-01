@@ -97,7 +97,10 @@ paths:
       description: |
         서버가 포트원 V2 단건 조회로 인증 ID, 테스트 채널, VERIFIED 상태를 확인한다.
         유효기간 내 재확인은 기존 확인 결과를 반환한다.
-        생년월일과 CI의 제공 여부만 반환하며 가입 단계는 유지한다.
+        한국 시간 기준 연 나이 19세 이상인지 검증하고 CI HMAC으로 중복 가입을 확인한다.
+        통과한 PENDING 회원에 출생 연도만 저장하고 PROFILE로 전환한다.
+        생년월일 전체와 CI 원문은 저장하거나 응답에 포함하지 않는다.
+        CI가 누락되면 다른 인증 수단으로 새 시도를 시작한다.
       security:
         - SignupToken: []
       parameters:
@@ -112,11 +115,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [status, birthDateAvailable, ciAvailable]
+                required: [status, birthDateAvailable, ciAvailable, nextStep]
                 properties:
                   status: {type: string, enum: [VERIFIED]}
                   birthDateAvailable: {type: boolean}
                   ciAvailable: {type: boolean}
+                  nextStep: {type: string, enum: [PROFILE]}
         '400':
           $ref: '#/components/responses/MvcBadRequest'
         '401':
@@ -125,6 +129,18 @@ paths:
           $ref: '#/components/responses/IdentityVerificationAttemptNotFound'
         '409':
           $ref: '#/components/responses/IdentityVerificationConflict'
+        '422':
+          description: 출생일 누락·오류, 가입 연령 미달 또는 CI 누락
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              examples:
+                invalidBirthDate:
+                  value: {code: IDENTITY_BIRTH_DATE_INVALID, message: 본인인증에서 생년월일을 확인할 수 없습니다.}
+                ageIneligible:
+                  value: {code: SIGNUP_AGE_NOT_ELIGIBLE, message: 연 나이 19세 이상부터 가입할 수 있습니다.}
+                missingCi:
+                  value: {code: IDENTITY_CI_MISSING, message: 중복 가입을 확인할 수 없습니다. 다른 인증 수단으로 다시 시도해 주세요.}
         '500':
           $ref: '#/components/responses/InternalServerError'
         '503':
@@ -199,6 +215,8 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/ErrorResponse'}
           examples:
+            duplicateIdentity:
+              value: {code: SIGNUP_IDENTITY_DUPLICATE, message: 이미 가입한 계정이 있습니다. 기존 계정으로 로그인해 주세요.}
             IDENTITY_VERIFICATION_ATTEMPT_EXPIRED:
               value: {"code": "IDENTITY_VERIFICATION_ATTEMPT_EXPIRED", "message": "본인인증 시도가 만료되었습니다."}
             SIGNUP_STATE_CONFLICT:

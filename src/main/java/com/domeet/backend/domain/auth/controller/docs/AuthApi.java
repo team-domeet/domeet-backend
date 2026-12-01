@@ -116,8 +116,8 @@ public interface AuthApi {
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
 
 	@SecurityRequirement(name = "signupBearer")
-	@Operation(operationId = "confirmSignupIdentityVerification", summary = "본인인증 테스트 결과 확인",
-			description = "서버가 포트원에 완료 여부를 조회합니다. 이미 확인한 시도는 저장된 결과를 반환하며 가입 완료 처리는 후속 범위입니다.")
+	@Operation(operationId = "confirmSignupIdentityVerification", summary = "본인인증 결과와 가입 자격 확인",
+			description = "서버가 본인인증 결과를 조회하고 가입 연령과 중복 여부를 검사합니다. 통과 시 프로필 단계로 이동합니다.")
 	@ApiResponse(responseCode = "200", description = "본인인증 결과 확인",
 			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -135,7 +135,7 @@ public interface AuthApi {
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ErrorResponse.class),
 					examples = @ExampleObject(value = "{\"code\":\"IDENTITY_VERIFICATION_ATTEMPT_NOT_FOUND\",\"message\":\"본인인증 시도를 찾을 수 없습니다.\"}")))
-	@ApiResponse(responseCode = "409", description = "시도 만료·가입 상태 충돌·포트원 인증 미완료",
+	@ApiResponse(responseCode = "409", description = "시도 만료·가입 상태 충돌·포트원 인증 미완료·중복 가입",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ErrorResponse.class),
 					examples = {
@@ -147,6 +147,9 @@ public interface AuthApi {
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ErrorResponse.class),
 					examples = @ExampleObject(value = "{\"code\":\"IDENTITY_VERIFICATION_UNAVAILABLE\",\"message\":\"본인인증을 처리할 수 없습니다.\"}")))
+	@ApiResponse(responseCode = "422", description = "출생일 오류·가입 연령 미달·CI 누락",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ErrorResponse.class)))
 	@PostMapping("/signup/identity-verifications/{id}/confirm")
 	ResponseEntity<IdentityVerificationConfirm> confirmIdentityVerification(
 			@Parameter(description = "본인인증 시도 ID") @PathVariable("id") UUID id,
