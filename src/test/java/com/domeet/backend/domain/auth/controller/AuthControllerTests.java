@@ -111,6 +111,16 @@ class AuthControllerTests {
 		verify(userLookup).findGoogleUser("google-subject");
 	}
 
+	@Test
+	void resumesAtInterestsWhenProfileDraftIsSaved() throws Exception {
+		stubVerifiedGoogleUser(new Result(State.SIGNUP_INCOMPLETE, 42L));
+		when(signup.resumeStep(42L)).thenReturn(Optional.of(SignupStep.INTERESTS));
+
+		performGoogleLogin().andExpect(status().isOk())
+				.andExpect(jsonPath("$.nextStep").value("INTERESTS"))
+				.andExpect(jsonPath("$.signupToken").isNotEmpty());
+	}
+
 	private void stubVerifiedGoogleUser(Result result) {
 		when(verifier.isConfigured()).thenReturn(true);
 		when(verifier.authenticate("example")).thenReturn(new OAuthUserInfo(SocialProvider.GOOGLE, "google-subject"));

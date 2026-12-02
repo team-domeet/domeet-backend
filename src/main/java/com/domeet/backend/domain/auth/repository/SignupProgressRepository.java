@@ -8,6 +8,16 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface SignupProgressRepository extends JpaRepository<SignupProgress, Long> {
 
+	// Lock the same account rows as identity confirmation before changing the signup step.
+	@Query(value = """
+			SELECT p.* FROM signup_progress p
+			JOIN users u ON u.id = p.user_id
+			JOIN social_accounts a ON a.user_id = u.id
+			WHERE a.provider = 'GOOGLE' AND a.provider_user_id = :subject
+			FOR UPDATE OF p, u, a
+			""", nativeQuery = true)
+	Optional<SignupProgress> lockGoogleProgress(String subject);
+
 	Optional<SignupProgress> findByUserIdAndStep(long userId, SignupStep step);
 
 	// 사용자 행이 생기기 전부터 동일 소셜 계정의 가입 요청을 직렬화한다.

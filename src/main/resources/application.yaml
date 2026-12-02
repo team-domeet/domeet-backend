@@ -1,6 +1,10 @@
 spring:
   application:
     name: backend
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
   datasource:
     url: jdbc:postgresql://127.0.0.1:5432/domeet
     username: domeet
@@ -19,3 +23,7 @@ springdoc:
     validator-url: none
   paths-to-match: /api/v1/**
   override-with-generic-response: false
+
+domeet:
+  signup:
+    photo-directory: ${DOMEET_SIGNUP_PHOTO_DIRECTORY:}

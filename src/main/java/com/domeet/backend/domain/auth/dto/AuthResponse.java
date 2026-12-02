@@ -9,13 +9,25 @@ public final class AuthResponse {
 	private AuthResponse() {
 	}
 
+	@Schema(name = "SignupPhotoResponse")
+	public record SignupPhoto(@Schema(description = "가입 사진 ID") UUID photoId) {
+	}
+
+	@Schema(name = "SignupProfileSavedResponse")
+	public record ProfileSaved(@Schema(description = "다음 가입 단계", allowableValues = "INTERESTS") String nextStep) {
+	}
+
+	@Schema(name = "SignupCompletedResponse")
+	public record SignupCompleted(@Schema(description = "가입 완료 결과", allowableValues = "SIGNUP_COMPLETED") String result) {
+	}
+
 	@Schema(name = "SignupRequiredResponse")
 	public record SignupRequired(
 			@Schema(description = "가입 진입 결과", allowableValues = "SIGNUP_REQUIRED", requiredMode = Schema.RequiredMode.REQUIRED)
 			String result,
 			@Schema(description = "후속 가입 API에 Bearer로 전달할 15분 유효 가입 토큰", requiredMode = Schema.RequiredMode.REQUIRED)
 			String signupToken,
-			@Schema(description = "다음 가입 단계", allowableValues = {"TERMS", "IDENTITY_VERIFICATION", "PROFILE"}, requiredMode = Schema.RequiredMode.REQUIRED)
+			@Schema(description = "다음 가입 단계", allowableValues = {"TERMS", "IDENTITY_VERIFICATION", "PROFILE", "INTERESTS"}, requiredMode = Schema.RequiredMode.REQUIRED)
 			String nextStep
 	) {
 

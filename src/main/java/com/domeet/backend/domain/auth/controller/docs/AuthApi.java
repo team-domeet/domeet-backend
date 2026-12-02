@@ -1,5 +1,7 @@
 package com.domeet.backend.domain.auth.controller.docs;
 
+import com.domeet.backend.domain.auth.dto.AuthRequest;
+import com.domeet.backend.domain.auth.dto.AuthResponse;
 import com.domeet.backend.domain.auth.dto.AuthRequest.Consent;
 import com.domeet.backend.domain.auth.dto.AuthRequest.SocialLogin;
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationConfirm;
@@ -23,9 +25,12 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.multipart.MultipartFile;
 
 @Tag(name = "인증·가입")
 @RequestMapping("/api/v1/auth")
@@ -34,6 +39,28 @@ import org.springframework.web.bind.annotation.RequestMapping;
 				schema = @Schema(implementation = ErrorResponse.class),
 				examples = @ExampleObject(value = "{\"code\":\"INTERNAL_SERVER_ERROR\",\"message\":\"서버 내부 오류입니다.\"}")))
 public interface AuthApi {
+
+	@SecurityRequirement(name = "signupBearer")
+	@Operation(operationId = "uploadSignupPhoto", summary = "가입 프로필 사진 업로드")
+	@ApiResponse(responseCode = "201", description = "사진 업로드 완료")
+	@PostMapping(path = "/signup/profile-photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	ResponseEntity<AuthResponse.SignupPhoto> uploadPhoto(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@RequestPart("photo") MultipartFile photo);
+
+	@SecurityRequirement(name = "signupBearer")
+	@Operation(operationId = "saveSignupProfile", summary = "가입 프로필 초안 저장")
+	@PutMapping(path = "/signup/profile", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<AuthResponse.ProfileSaved> saveProfile(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Valid @RequestBody AuthRequest.ProfileDraft draft);
+
+	@SecurityRequirement(name = "signupBearer")
+	@Operation(operationId = "completeSignup", summary = "관심사 제출 및 회원가입 완료")
+	@PostMapping(path = "/signup/completions", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<AuthResponse.SignupCompleted> completeSignup(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Valid @RequestBody AuthRequest.CompleteSignup request);
 
 	@Operation(operationId = "socialLogin", summary = "소셜 로그인 및 가입 진입",
 			description = "현재 Google 미연결 계정에 가입 토큰을 발급합니다. 기존 회원의 세션 발급과 카카오·Apple은 후속 구현 범위입니다.")

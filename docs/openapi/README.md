@@ -29,9 +29,12 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | `POST /api/v1/auth/signup/terms-consents` | 개발용 필수 약관 동의와 가입 진행 저장 |
 | `POST /api/v1/auth/signup/identity-verifications` | 포트원 테스트 시도 발급 |
 | `POST /api/v1/auth/signup/identity-verifications/{id}/confirm` | 포트원 결과 확인. 가입 완료와 세션 발급은 포함하지 않음 |
+| `POST /api/v1/auth/signup/profile-photos` | 가입 프로필 사진 업로드 |
+| `PUT /api/v1/auth/signup/profile` | 프로필 초안 저장 및 관심사 단계 이동 |
+| `POST /api/v1/auth/signup/completions` | 관심사 제출 및 가입 완료 |
 
 - [auth-002.yaml](auth-002.yaml)은 세션 발급·가입 재개·카카오·Apple·로그인 시도 발급을 포함하는 예정 계약이다. `social-login-attempts`는 아직 서버에 구현되지 않았다.
-- [auth-001.yaml](auth-001.yaml)은 현재 가입 검증 API의 계약이다. 초안 약관 및 포트원 테스트 결과 확인의 범위를 넘어 가입 완료를 보장하지 않는다.
+- [auth-001.yaml](auth-001.yaml)은 현재 가입 검증 API의 계약이다. 관심사 제출 성공 시 회원을 활성화한다. 세션 발급은 후속 범위다.
 - [terms.yaml](terms.yaml)은 COMMON-005에서 추가한 초안 목록 조회 계약이다. 정식 약관 본문·상세 조회·독립 동의 이력 계약은 후속 협의 범위다. 기존 Notion API 명세의 가입 네 API 경로·응답은 변경하지 않는다.
 - API 변경 시 `*Api`·DTO·해당 YAML을 대조한다. 예정 계약을 구현 응답으로 오인하게 표시하지 않는다. HTTP 상태·오류 코드·본문·헤더 변경은 앱과 합의한다.
 
@@ -77,3 +80,8 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - 조회·검증에 사용하는 약관 ID와 버전은 TermsService 한 곳에 정의한다. AuthService는 약관 활성 여부를 이 서비스에 확인하고 기존 가입 API의 비활성 오류 SIGNUP_TERMS_UNAVAILABLE을 유지한다.
 - AuthService가 `AuthRequest.Consent`를 TermsService.Term으로 변환한다. SignupService가 TermsService를 호출해 검증된 버전 Map을 얻은 뒤 사용자·소셜 계정·가입 진행을 저장한다. terms는 auth를 호출하지 않는다.
 - 현 단계는 service@draft-1·privacy@draft-1이라는 개발 검증 정보만 제공한다. 정식 본문·문서 URL·시행일·재동의·철회 정책을 임의로 만들지 않는다. 본문을 제공하는 상세 조회 및 정식 동의 이력은 후속 명세 확정이 필요하다.
+
+
+가입 사진을 사용하려면 `DOMEET_SIGNUP_PHOTO_DIRECTORY`에 서버가 쓰기 가능한 비공개 저장 경로를 설정한다.
+여러 인스턴스에서 실행할 때는 동일한 파일 저장소를 사용한다. 기본 Java 이미지 리더는 JPEG·PNG를 지원하며 HEIC는 호환 이미지 리더가 필요하다.
+가입 환경에는 확정된 관심사 20개와 활성 읍면동 코드 데이터를 공급해야 한다. 마이그레이션은 테이블을 생성한다.
