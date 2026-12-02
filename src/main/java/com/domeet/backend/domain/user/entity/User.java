@@ -48,6 +48,10 @@ public class User extends BaseTimeEntity {
 		verifiedAt = confirmedAt;
 	}
 
+	public void activate() {
+		status = UserStatus.ACTIVE;
+	}
+
 	public Long getId() {
 		return id;
 	}

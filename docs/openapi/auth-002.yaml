@@ -186,7 +186,7 @@ components:
             만료되면 Google 인증을 다시 거쳐 새 가입 토큰을 발급받는다.
         nextStep:
           type: string
-          enum: [TERMS, IDENTITY_VERIFICATION, PROFILE]
+          enum: [TERMS, IDENTITY_VERIFICATION, PROFILE, INTERESTS]
           description: 이어서 진행할 가입 단계. 신규 회원은 TERMS에서 시작한다.
     Error:
       type: object

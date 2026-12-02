@@ -8,14 +8,24 @@ import com.domeet.backend.domain.auth.repository.SignupProgressRepository;
 import com.domeet.backend.domain.auth.repository.SocialAccountRepository;
 import com.domeet.backend.domain.terms.service.TermsService.Term;
 import com.domeet.backend.domain.terms.service.TermsService;
+import com.domeet.backend.domain.user.entity.User;
+import com.domeet.backend.domain.user.entity.UserProfile;
 import com.domeet.backend.domain.user.enums.UserStatus;
+import com.domeet.backend.domain.user.repository.UserProfileRepository;
+import com.domeet.backend.domain.user.repository.UserRepository;
 import com.domeet.backend.domain.user.service.UserService;
+import com.domeet.backend.global.exception.CustomException;
+import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class SignupService {
@@ -25,14 +35,21 @@ public class SignupService {
 	private final SocialAccountRepository socialAccounts;
 	private final SignupProgressRepository progress;
 	private final DatabaseClock clock;
+	private final UserRepository userRepository;
+	private final UserProfileRepository profiles;
+	private final SignupPhotoStorage photos;
 
 	public SignupService(TermsService terms, UserService users, SocialAccountRepository socialAccounts,
-			SignupProgressRepository progress, DatabaseClock clock) {
+			SignupProgressRepository progress, DatabaseClock clock, UserRepository userRepository,
+			UserProfileRepository profiles, SignupPhotoStorage photos) {
 		this.terms = terms;
 		this.users = users;
 		this.socialAccounts = socialAccounts;
 		this.progress = progress;
 		this.clock = clock;
+		this.userRepository = userRepository;
+		this.profiles = profiles;
+		this.photos = photos;
 	}
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
@@ -64,6 +81,96 @@ public class SignupService {
 		return progress.findById(userId)
 				.filter(saved -> !saved.isExpired(clock.statementTime()))
 				.map(SignupProgress::getStep);
+	}
+
+	@Transactional
+	public void saveProfile(SignupTokenIssuer.VerifiedGoogleToken token, ProfileDraft input) {
+		var saved = lockProgress(token);
+		if (saved.getStep() != SignupStep.PROFILE && saved.getStep() != SignupStep.INTERESTS) {
+			throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
+		}
+		var user = verifiedUser(saved);
+		if (user.getStatus() != UserStatus.PENDING) {
+			throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
+		}
+		if (!profiles.isActiveNeighborhood(input.regionCode())) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		String imageKey = photos.requireOwnedPhoto(user.getId(), input.photoId());
+		var fields = new HashMap<String, String>();
+		fields.put("imageKey", imageKey);
+		fields.put("nickname", input.nickname());
+		fields.put("gender", input.gender());
+		fields.put("regionCode", input.regionCode());
+		if (input.bio() != null) {
+			fields.put("bio", input.bio());
+		}
+		saved.saveProfile(fields, clock.statementTime());
+	}
+
+	@Transactional
+	public void complete(SignupTokenIssuer.VerifiedGoogleToken token, List<Short> interestIds) {
+		var saved = lockProgress(token);
+		var user = verifiedUser(saved);
+		var interests = Set.copyOf(interestIds);
+		if (interests.size() != interestIds.size()) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		if (user.getStatus() == UserStatus.ACTIVE && saved.getStep() == SignupStep.COMPLETED
+				&& profiles.findById(user.getId()).filter(profile -> profile.hasInterests(interests)).isPresent()) {
+			return;
+		}
+		if (user.getStatus() != UserStatus.PENDING || saved.getStep() != SignupStep.INTERESTS) {
+			throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
+		}
+		String region = saved.profileField("regionCode");
+		if (!profiles.isActiveNeighborhood(region) || profiles.countActiveInterests(interests) != interests.size()) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		var now = clock.statementTime();
+		profiles.save(new UserProfile(user.getId(), saved.profileField("nickname"),
+				saved.profileField("imageKey"), saved.profileField("gender"), region,
+				saved.profileField("bio"), interests, now));
+		user.activate();
+		saved.complete(now);
+	}
+
+	public UUID uploadPhoto(SignupTokenIssuer.VerifiedGoogleToken token, MultipartFile photo) {
+		return photos.upload(photoUploadUser(token), photo);
+	}
+
+	private long photoUploadUser(SignupTokenIssuer.VerifiedGoogleToken token) {
+		var linked = socialAccounts.findLinkedUser(SocialProvider.GOOGLE, token.subject())
+				.filter(user -> user.status() == UserStatus.PENDING)
+				.orElseThrow(() -> new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT));
+		var step = resumeStep(linked.id()).orElseThrow(() -> new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT));
+		if (step != SignupStep.PROFILE && step != SignupStep.INTERESTS) {
+			throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
+		}
+		return linked.id();
+	}
+
+	private SignupProgress lockProgress(SignupTokenIssuer.VerifiedGoogleToken token) {
+		var saved = progress.lockGoogleProgress(token.subject())
+				.orElseThrow(() -> new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT));
+		var now = clock.statementTime();
+		if (!token.expiresAt().isAfter(now)) {
+			throw new CustomException(ErrorCode.INVALID_SIGNUP_TOKEN);
+		}
+		if (saved.isExpired(now)) {
+			throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
+		}
+		return saved;
+	}
+
+	private User verifiedUser(SignupProgress saved) {
+		return userRepository.findById(saved.getUserId())
+				.filter(user -> user.getVerifiedAt() != null && user.getBirthYear() != null
+						&& user.getVerifiedIdentityKey() != null)
+				.orElseThrow(() -> new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT));
+	}
+
+	public record ProfileDraft(UUID photoId, String nickname, String gender, String regionCode, String bio) {
 	}
 
 	public enum Outcome {

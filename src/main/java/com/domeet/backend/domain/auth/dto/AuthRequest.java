@@ -5,8 +5,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import java.util.UUID;
 
 public final class AuthRequest {
 
@@ -34,6 +36,27 @@ public final class AuthRequest {
 			@Schema(description = "필수 약관 두 종류를 각각 한 번 제출",
 					example = "[{\"id\":\"service\",\"version\":\"draft-1\"},{\"id\":\"privacy\",\"version\":\"draft-1\"}]")
 			@NotNull @Size(min = 2, max = 2) List<@NotNull @Valid Item> consents
+	) {
+	}
+
+	@Schema(name = "SignupProfileDraftRequest")
+	public record ProfileDraft(
+			@Schema(description = "가입 사진 업로드에서 발급한 ID") @NotNull UUID photoId,
+			@Schema(description = "닉네임") @NotBlank @Size(min = 2, max = 12) String nickname,
+			@Schema(description = "사진 업로드 완료") @NotNull Gender gender,
+			@Schema(description = "동 단위 거주 지역 코드") @NotBlank @Size(max = 20) String regionCode,
+			@Schema(description = "자기소개") @Size(max = 150) String bio
+	) {
+	}
+
+	public enum Gender {
+		MALE, FEMALE
+	}
+
+	@Schema(name = "SignupCompletionRequest")
+	public record CompleteSignup(
+			@Schema(description = "등록된 관심사 ID 1~5개")
+			@NotNull @Size(min = 1, max = 5) List<@NotNull @Positive Short> interestIds
 	) {
 	}
 

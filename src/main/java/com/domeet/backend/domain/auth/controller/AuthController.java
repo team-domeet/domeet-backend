@@ -1,6 +1,8 @@
 package com.domeet.backend.domain.auth.controller;
 
 import com.domeet.backend.domain.auth.controller.docs.AuthApi;
+import com.domeet.backend.domain.auth.dto.AuthRequest;
+import com.domeet.backend.domain.auth.dto.AuthResponse;
 import com.domeet.backend.domain.auth.dto.AuthRequest.Consent;
 import com.domeet.backend.domain.auth.dto.AuthRequest.SocialLogin;
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationConfirm;
@@ -13,6 +15,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 public class AuthController implements AuthApi {
@@ -21,6 +24,22 @@ public class AuthController implements AuthApi {
 
 	public AuthController(AuthService auth) {
 		this.auth = auth;
+	}
+
+	@Override
+	public ResponseEntity<AuthResponse.SignupPhoto> uploadPhoto(String authorization, MultipartFile photo) {
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+				.body(auth.uploadPhoto(authorization, photo));
+	}
+
+	@Override
+	public ResponseEntity<AuthResponse.ProfileSaved> saveProfile(String authorization, AuthRequest.ProfileDraft draft) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(auth.saveProfile(authorization, draft));
+	}
+
+	@Override
+	public ResponseEntity<AuthResponse.SignupCompleted> completeSignup(String authorization, AuthRequest.CompleteSignup request) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(auth.completeSignup(authorization, request));
 	}
 
 	@Override

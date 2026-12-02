@@ -1,10 +1,10 @@
 openapi: 3.0.3
 info:
   title: 두밋 회원가입 API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     개발용 초안 약관 동의와 포트원 테스트 본인인증 API의 계약이다.
-    가입 완료·세션 발급은 후속 범위다. 현재 구현 문서는 /v3/api-docs에서 제공한다.
+    프로필 초안 저장, 관심사 제출 및 가입 완료를 제공한다. 세션 발급은 후속 범위다. 현재 구현 문서는 /v3/api-docs에서 제공한다.
 paths:
   /api/v1/auth/signup/terms-consents:
     post:
@@ -145,6 +145,101 @@ paths:
           $ref: '#/components/responses/InternalServerError'
         '503':
           $ref: '#/components/responses/IdentityVerificationUnavailable'
+  /api/v1/auth/signup/profile-photos:
+    post:
+      operationId: uploadSignupPhoto
+      summary: 가입 프로필 사진 업로드
+      security: [{SignupToken: []}]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo: {type: string, format: binary, description: "원본 최대 10MB. 기본 런타임은 JPEG와 PNG를 지원한다."}
+      responses:
+        '201':
+          description: 사진 업로드 완료
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [photoId]
+                properties:
+                  photoId: {type: string, format: uuid}
+        '400': {description: 잘못된 사진}
+        '401': {description: 유효하지 않은 가입 토큰}
+        '409': {description: 가입 단계 충돌}
+        '413': {description: 사진 크기 초과}
+        '503': {description: 사진 저장소 사용 불가}
+  /api/v1/auth/signup/profile:
+    put:
+      operationId: saveSignupProfile
+      summary: 프로필 초안 저장
+      description: 저장 후 동일 Google 계정으로 로그인하면 INTERESTS부터 재개한다. 관심사 제출 전 다시 저장할 수 있다.
+      security: [{SignupToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [photoId, nickname, gender, regionCode]
+              properties:
+                photoId: {type: string, format: uuid}
+                nickname: {type: string, minLength: 2, maxLength: 12}
+                gender: {type: string, enum: [MALE, FEMALE]}
+                regionCode: {type: string, maxLength: 20, description: 활성 읍면동 코드}
+                bio: {type: string, maxLength: 150, nullable: true}
+      responses:
+        '200':
+          description: 저장 완료
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nextStep]
+                properties:
+                  nextStep: {type: string, enum: [INTERESTS]}
+        '400': {description: 프로필 입력값 오류 또는 유효하지 않은 사진·지역}
+        '401': {description: 유효하지 않은 가입 토큰}
+        '409': {description: 가입 단계 충돌}
+        '503': {description: 사진 저장소 사용 불가}
+  /api/v1/auth/signup/completions:
+    post:
+      operationId: completeSignup
+      summary: 관심사 제출 및 가입 완료
+      description: 같은 관심사 집합의 재제출에는 현재 가입 토큰이 유효한 동안 동일한 결과를 반환한다.
+      security: [{SignupToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [interestIds]
+              properties:
+                interestIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 5
+                  uniqueItems: true
+                  items: {type: integer, minimum: 1, maximum: 32767}
+      responses:
+        '200':
+          description: 가입 완료
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result: {type: string, enum: [SIGNUP_COMPLETED]}
+        '400': {description: 관심사 입력값 오류 또는 비활성 지역}
+        '401': {description: 유효하지 않은 가입 토큰}
+        '409': {description: 가입 단계 충돌}
 components:
   schemas:
     ErrorResponse:

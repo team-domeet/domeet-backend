@@ -1,6 +1,8 @@
 package com.domeet.backend.domain.auth.service;
 
 import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
+import com.domeet.backend.domain.auth.dto.AuthRequest;
+import com.domeet.backend.domain.auth.dto.AuthResponse;
 import com.domeet.backend.domain.auth.dto.AuthRequest.Consent;
 import com.domeet.backend.domain.auth.dto.AuthRequest.SocialLogin;
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationConfirm;
@@ -18,6 +20,7 @@ import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwtEncodingException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class AuthService {
@@ -95,6 +98,25 @@ public class AuthService {
 		} catch (DataAccessException | JwtEncodingException | TransactionException exception) {
 			throw new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE, exception);
 		}
+	}
+
+	public AuthResponse.SignupPhoto uploadPhoto(String authorization, MultipartFile photo) {
+		return new AuthResponse.SignupPhoto(signup.uploadPhoto(verifySignupToken(authorization), photo));
+	}
+
+	public AuthResponse.ProfileSaved saveProfile(String authorization, AuthRequest.ProfileDraft draft) {
+		String nickname = draft.nickname().strip();
+		if (nickname.length() < 2) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		signup.saveProfile(verifySignupToken(authorization), new SignupService.ProfileDraft(
+				draft.photoId(), nickname, draft.gender().name(), draft.regionCode(), draft.bio()));
+		return new AuthResponse.ProfileSaved("INTERESTS");
+	}
+
+	public AuthResponse.SignupCompleted completeSignup(String authorization, AuthRequest.CompleteSignup request) {
+		signup.complete(verifySignupToken(authorization), request.interestIds());
+		return new AuthResponse.SignupCompleted("SIGNUP_COMPLETED");
 	}
 
 	private VerifiedGoogleToken verifySignupToken(String authorization) {

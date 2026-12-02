@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -68,6 +69,28 @@ public class SignupProgress {
 		step = SignupStep.PROFILE;
 		updatedAt = now;
 		expiresAt = now.plus(Duration.ofDays(30));
+	}
+
+	public void saveProfile(Map<String, String> profile, Instant now) {
+		draftData = new HashMap<>(draftData);
+		draftData.put("profile", Map.copyOf(profile));
+		step = SignupStep.INTERESTS;
+		updatedAt = now;
+		expiresAt = now.plus(Duration.ofDays(30));
+	}
+
+	public String profileField(String field) {
+		if (draftData.get("profile") instanceof Map<?, ?> profile) {
+			return (String) profile.get(field);
+		}
+		return null;
+	}
+
+	public void complete(Instant now) {
+		draftData = new HashMap<>(draftData);
+		draftData.remove("profile");
+		step = SignupStep.COMPLETED;
+		updatedAt = now;
 	}
 
 	public boolean hasRecordedConsent(Map<String, String> versions, Instant now) {
