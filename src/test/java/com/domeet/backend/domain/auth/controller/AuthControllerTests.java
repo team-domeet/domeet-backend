@@ -6,6 +6,7 @@ import com.domeet.backend.domain.auth.client.oauth.OAuthUserInfo;
 import com.domeet.backend.domain.auth.enums.SignupStep;
 import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.service.AuthService;
+import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.auth.service.IdentityVerificationService;
 import com.domeet.backend.domain.auth.service.SignupService;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer;
@@ -53,6 +54,7 @@ class AuthControllerTests {
 	private final GoogleOAuthClient verifier = mock(GoogleOAuthClient.class);
 	private final SocialLoginUserLookup userLookup = mock(SocialLoginUserLookup.class);
 	private final SignupService signup = mock(SignupService.class);
+	private final LoginSessionService sessions = mock(LoginSessionService.class);
 	private final MockMvc mvc = buildMvc(Base64.getEncoder().encodeToString(TEST_SIGNING_KEY));
 
 	@Test
@@ -100,7 +102,7 @@ class AuthControllerTests {
 	}
 
 	@ParameterizedTest
-	@EnumSource(value = State.class, names = "NO_LINKED_USER", mode = EnumSource.Mode.EXCLUDE)
+	@EnumSource(value = State.class, names = {"SIGNUP_INCOMPLETE", "WITHDRAWN_USER"})
 	void linkedUserDoesNotReceiveSignupToken(State state) throws Exception {
 		stubVerifiedGoogleUser(new Result(state, 42L));
 
@@ -119,6 +121,21 @@ class AuthControllerTests {
 		performGoogleLogin().andExpect(status().isOk())
 				.andExpect(jsonPath("$.nextStep").value("INTERESTS"))
 				.andExpect(jsonPath("$.signupToken").isNotEmpty());
+	}
+
+	@Test
+	void issuesSessionForActiveGoogleUser() throws Exception {
+		stubVerifiedGoogleUser(new Result(State.EXISTING_USER, 42L));
+		when(sessions.issue(42L)).thenReturn(new LoginSessionService.IssuedSession("access", "refresh", 1800));
+
+		performGoogleLogin().andExpect(status().isOk())
+				.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+				.andExpect(jsonPath("$.result").value("LOGGED_IN"))
+				.andExpect(jsonPath("$.accessToken").value("access"))
+				.andExpect(jsonPath("$.refreshToken").value("refresh"))
+				.andExpect(jsonPath("$.accessTokenExpiresIn").value(1800))
+				.andExpect(jsonPath("$.signupToken").doesNotExist());
+		verifyNoInteractions(signup);
 	}
 
 	private void stubVerifiedGoogleUser(Result result) {
@@ -185,7 +202,7 @@ class AuthControllerTests {
 		when(factory.getClient(SocialProvider.GOOGLE)).thenReturn(verifier);
 		return MockMvcBuilders.standaloneSetup(
 				new AuthController(new AuthService(factory, userLookup, new SignupTokenIssuer(signingKey),
-						signup, mock(IdentityVerificationService.class), new TermsService(false))))
+						signup, mock(IdentityVerificationService.class), new TermsService(false), sessions)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 

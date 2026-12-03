@@ -25,7 +25,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | API | 현재 구현 범위 |
 | --- | --- |
 | `GET /api/v1/terms` | 필수 개발용 초안의 ID·버전·필수 여부와 draft=true. 본문 제공 없음 |
-| `POST /api/v1/auth/social-logins` | Google 검증·회원 조회, 미연결 계정의 가입 진입. 그 외 제공자·연결된 회원은 501 |
+| `POST /api/v1/auth/social-logins` | 활성 Google 회원의 세션 발급과 신규·가입 중 계정의 가입 진입 및 재개 |
 | `POST /api/v1/auth/signup/terms-consents` | 개발용 필수 약관 동의와 가입 진행 저장 |
 | `POST /api/v1/auth/signup/identity-verifications` | 포트원 테스트 시도 발급 |
 | `POST /api/v1/auth/signup/identity-verifications/{id}/confirm` | 포트원 결과 확인. 가입 완료와 세션 발급은 포함하지 않음 |
@@ -33,8 +33,8 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | `PUT /api/v1/auth/signup/profile` | 프로필 초안 저장 및 관심사 단계 이동 |
 | `POST /api/v1/auth/signup/completions` | 관심사 제출 및 가입 완료 |
 
-- [auth-002.yaml](auth-002.yaml)은 세션 발급·가입 재개·카카오·Apple·로그인 시도 발급을 포함하는 예정 계약이다. `social-login-attempts`는 아직 서버에 구현되지 않았다.
-- [auth-001.yaml](auth-001.yaml)은 현재 가입 검증 API의 계약이다. 관심사 제출 성공 시 회원을 활성화한다. 세션 발급은 후속 범위다.
+- [auth-002.yaml](auth-002.yaml)은 현재 Google 로그인 세션 발급·가입 재개와 카카오·Apple 예정 계약을 포함한다. `social-login-attempts`는 아직 서버에 구현되지 않았다.
+- [auth-001.yaml](auth-001.yaml)은 현재 가입 검증 API의 계약이다. 관심사 제출 성공 시 회원을 활성화한다. 세션 발급은 기존 회원의 AUTH-002 로그인에서 수행한다.
 - [terms.yaml](terms.yaml)은 COMMON-005에서 추가한 초안 목록 조회 계약이다. 정식 약관 본문·상세 조회·독립 동의 이력 계약은 후속 협의 범위다. 기존 Notion API 명세의 가입 네 API 경로·응답은 변경하지 않는다.
 - API 변경 시 `*Api`·DTO·해당 YAML을 대조한다. 예정 계약을 구현 응답으로 오인하게 표시하지 않는다. HTTP 상태·오류 코드·본문·헤더 변경은 앱과 합의한다.
 
@@ -85,3 +85,9 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 가입 사진을 사용하려면 `DOMEET_SIGNUP_PHOTO_DIRECTORY`에 서버가 쓰기 가능한 비공개 저장 경로를 설정한다.
 여러 인스턴스에서 실행할 때는 동일한 파일 저장소를 사용한다. 기본 Java 이미지 리더는 JPEG·PNG를 지원하며 HEIC는 호환 이미지 리더가 필요하다.
 가입 환경에는 확정된 관심사 20개와 활성 읍면동 코드 데이터를 공급해야 한다. 마이그레이션은 테이블을 생성한다.
+
+
+AUTH-002 세션 발급에는 `DOMEET_ACCESS_TOKEN_SECRET`이 필요하다. 가입 토큰 키와 별도로 생성한
+무작위 32바이트 이상을 표준 Base64로 인코딩해 설정한다. Access Token은 30분 동안 유효하고,
+세션의 초기 만료는 로그인 시각부터 30일이다. 로그인 요청마다 별도의 세션을 만들며
+갱신·폐기와 보호 API의 세션 검증은 해당 기능 구현 시 연결한다.

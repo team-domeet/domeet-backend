@@ -1,0 +1,33 @@
+package com.domeet.backend.domain.auth.entity;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.UUID;
+
+@Entity
+@Table(name = "user_sessions")
+public class UserSession {
+
+	@Id
+	private UUID id;
+	private Long userId;
+	private String refreshTokenHash;
+	private Instant expiresAt;
+	private Instant lastActiveAt;
+	private Instant revokedAt;
+	private Instant createdAt;
+
+	protected UserSession() {
+	}
+
+	public UserSession(UUID id, long userId, String refreshTokenHash, Instant now, Instant expiresAt) {
+		this.id = id;
+		this.userId = userId;
+		this.refreshTokenHash = refreshTokenHash;
+		this.expiresAt = expiresAt;
+		this.lastActiveAt = now;
+		this.createdAt = now;
+	}
+}

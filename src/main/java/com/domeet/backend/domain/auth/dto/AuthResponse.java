@@ -21,6 +21,24 @@ public final class AuthResponse {
 	public record SignupCompleted(@Schema(description = "가입 완료 결과", allowableValues = "SIGNUP_COMPLETED") String result) {
 	}
 
+	public sealed interface LoginResult permits LoggedIn, SignupRequired {
+		String result();
+	}
+
+	@Schema(name = "LoggedInResponse")
+	public record LoggedIn(
+			@Schema(description = "로그인 결과", allowableValues = "LOGGED_IN") String result,
+			@Schema(description = "두밋 API 호출용 액세스 토큰") String accessToken,
+			@Schema(description = "로그인 세션 갱신용 토큰") String refreshToken,
+			@Schema(description = "액세스 토큰 유효기간(초)", example = "1800") long accessTokenExpiresIn
+	) implements LoginResult {
+
+		@Override
+		public String toString() {
+			return "LoggedIn[result=" + result + ", accessTokenExpiresIn=" + accessTokenExpiresIn + "]";
+		}
+	}
+
 	@Schema(name = "SignupRequiredResponse")
 	public record SignupRequired(
 			@Schema(description = "가입 진입 결과", allowableValues = "SIGNUP_REQUIRED", requiredMode = Schema.RequiredMode.REQUIRED)
@@ -29,7 +47,7 @@ public final class AuthResponse {
 			String signupToken,
 			@Schema(description = "다음 가입 단계", allowableValues = {"TERMS", "IDENTITY_VERIFICATION", "PROFILE", "INTERESTS"}, requiredMode = Schema.RequiredMode.REQUIRED)
 			String nextStep
-	) {
+	) implements LoginResult {
 
 		public SignupRequired(String signupToken) {
 			this("SIGNUP_REQUIRED", signupToken, "TERMS");

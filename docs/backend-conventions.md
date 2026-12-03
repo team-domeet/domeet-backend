@@ -81,7 +81,7 @@ global/
 - 기존 공개 OpenAPI 이름은 `@Schema(name = "SocialLoginRequest")` 등으로 유지한다. 내부 record의 간단한 이름이 다른 도메인과 같아도 공개 스키마 이름은 구별한다.
 - 응답 생성의 from()은 필요한 경우에 사용한다. 요청의 toEntity()를 의무화하지 않고 사용자 생성 등 규칙이 필요한 변경은 Service와 엔티티 생성 메서드를 거친다.
 - 외부 연동 DTO는 해당 연동 패키지에서 관리한다. 현재 포트원 반환 모델은 `PortOneResponse.TestChannel`·`VerifiedFields`로 묶는다. Google ID Token 검증은 client/oauth/GoogleOAuthClient에 두고 기존 issuer·audience·서명·만료 검증을 유지한다.
-- OAuthClient와 OAuthClientFactory는 실제 GoogleOAuthClient를 연결한다. 현재 지원하지 않는 카카오·Apple 요청은 기존 501 오류를 유지한다. Refresh Token 엔티티·테이블이나 미구현 제공자 파일은 추가하지 않는다. 추후 제공자를 추가할 때 해당 제공자의 검증 방식과 가입 토큰·회원 조회 계약도 함께 구현한다.
+- OAuthClient와 OAuthClientFactory는 실제 GoogleOAuthClient를 연결한다. 현재 지원하지 않는 카카오·Apple 요청은 기존 501 오류를 유지한다. Google 로그인은 사용자와 연결된 세션을 저장하고 Refresh Token은 해시로 보관한다. 추후 제공자를 추가할 때 해당 제공자의 검증 방식과 가입 토큰·회원 조회 계약도 함께 구현한다.
 - 토큰이 있는 record는 toString()에 토큰을 포함하지 않는다. Service 전용 결과는 실제 경계에서 필요할 때만 추가한다. 약관 서비스 전용 ID·버전은 TermsService.Term 내부 record로 전달한다. 검증 결과는 불변 버전 Map으로 반환한다. 별도 model 폴더·결과 래퍼를 만들지 않는다. AuthService가 요청 DTO를 서비스 값으로 변환하며 HTTP DTO는 다른 도메인·Service를 참조하지 않는다. TermsController가 서비스 결과를 TermsResponse로 변환하고 auth Repository는 terms를 참조하지 않는다.
 
 ## 계층별 책임

@@ -2,6 +2,7 @@ package com.domeet.backend.domain.auth.controller;
 
 import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
 import com.domeet.backend.domain.auth.service.AuthService;
+import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.auth.service.IdentityVerificationService;
 import com.domeet.backend.domain.auth.service.SignupService.Outcome;
 import com.domeet.backend.domain.auth.service.SignupService;
@@ -63,7 +64,7 @@ class AuthErrorHandlingTests {
 		when(tokens.verifyGoogleSubject("signup-token")).thenReturn("subject");
 		when(tokens.verifyGoogleToken("signup-token"))
 				.thenReturn(new VerifiedGoogleToken("subject", Instant.now().plusSeconds(900)));
-		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class), users, tokens, terms, identity, new TermsService(true))))
+		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class), users, tokens, terms, identity, new TermsService(true), mock(LoginSessionService.class))))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 
@@ -146,7 +147,7 @@ class AuthErrorHandlingTests {
 
 	@Test
 	void disabledTermsStillFailBeforeTokenVerification() throws Exception {
-		MockMvc disabled = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class), users, tokens, terms, identity, new TermsService(false))))
+		MockMvc disabled = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class), users, tokens, terms, identity, new TermsService(false), mock(LoginSessionService.class))))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 		disabled.perform(signupRequest(TERMS)).andExpect(status().isServiceUnavailable())
 				.andExpect(content().string("{\"code\":\"SIGNUP_TERMS_UNAVAILABLE\",\"message\":\"약관 동의를 처리할 수 없습니다.\"}"));

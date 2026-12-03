@@ -9,6 +9,8 @@ import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationConfi
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationStart;
 import com.domeet.backend.domain.auth.dto.AuthResponse.SignupProgress;
 import com.domeet.backend.domain.auth.dto.AuthResponse.SignupRequired;
+import com.domeet.backend.domain.auth.dto.AuthResponse.LoggedIn;
+import com.domeet.backend.domain.auth.dto.AuthResponse.LoginResult;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedGoogleToken;
 import com.domeet.backend.domain.terms.service.TermsService.Term;
 import com.domeet.backend.domain.terms.service.TermsService;
@@ -31,19 +33,21 @@ public class AuthService {
 	private final SignupService signup;
 	private final IdentityVerificationService identity;
 	private final TermsService terms;
+	private final LoginSessionService sessions;
 
 	public AuthService(OAuthClientFactory oauthClients, SocialLoginUserLookup users, SignupTokenIssuer tokens,
 			SignupService signup, IdentityVerificationService identity,
-			TermsService terms) {
+			TermsService terms, LoginSessionService sessions) {
 		this.oauthClients = oauthClients;
 		this.users = users;
 		this.tokens = tokens;
 		this.signup = signup;
 		this.identity = identity;
 		this.terms = terms;
+		this.sessions = sessions;
 	}
 
-	public SignupRequired login(SocialLogin request) {
+	public LoginResult login(SocialLogin request) {
 		var client = oauthClients.getClient(request.provider());
 		if (!client.isConfigured()) {
 			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
@@ -51,6 +55,10 @@ public class AuthService {
 		String subject = client.authenticate(request.idToken()).providerUserId();
 		try {
 			var linked = users.findGoogleUser(subject);
+			if (linked.state() == SocialLoginUserLookup.State.EXISTING_USER) {
+				var issued = sessions.issue(linked.userId());
+				return new LoggedIn("LOGGED_IN", issued.accessToken(), issued.refreshToken(), issued.accessTokenExpiresIn());
+			}
 			if (linked.state() == SocialLoginUserLookup.State.SIGNUP_INCOMPLETE) {
 				var step = signup.resumeStep(linked.userId());
 				if (step.isPresent()) {
