@@ -5,6 +5,7 @@ import com.domeet.backend.domain.auth.client.portone.PortOneClient;
 import com.domeet.backend.domain.auth.client.portone.PortOneResponse.TestChannel;
 import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerifiedFields;
 import com.domeet.backend.domain.auth.service.AuthService;
+import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.auth.service.IdentityVerificationService;
 import com.domeet.backend.domain.auth.service.SignupService;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer;
@@ -64,7 +65,7 @@ class SignupIdentityVerificationPostgresTests {
 	void setUp() {
 		when(portOne.testChannel()).thenReturn(Optional.of(new TestChannel("test-store", "test-channel")));
 		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class),
-				mock(SocialLoginUserLookup.class), tokens, mock(SignupService.class), service, new TermsService(false))))
+				mock(SocialLoginUserLookup.class), tokens, mock(SignupService.class), service, new TermsService(false), mock(LoginSessionService.class))))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 

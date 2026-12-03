@@ -4,7 +4,7 @@ info:
   version: 0.2.0
   description: |
     개발용 초안 약관 동의와 포트원 테스트 본인인증 API의 계약이다.
-    프로필 초안 저장, 관심사 제출 및 가입 완료를 제공한다. 세션 발급은 후속 범위다. 현재 구현 문서는 /v3/api-docs에서 제공한다.
+    프로필 초안 저장, 관심사 제출 및 가입 완료를 제공한다. 세션은 AUTH-002 기존 회원 로그인에서 발급한다. 현재 구현 문서는 /v3/api-docs에서 제공한다.
 paths:
   /api/v1/auth/signup/terms-consents:
     post:

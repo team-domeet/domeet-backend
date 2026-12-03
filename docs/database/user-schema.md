@@ -33,6 +33,11 @@ COMMON-005는 Java 패키지·책임·DTO와 JPA 영속화를 정비한다. 초�
 
 COMMON-003의 공통 시간 엔티티 전환도 Java 매핑만 변경한다. `BaseTimeEntity` 전용 테이블이나 새 컬럼은 추가하지 않는다. `social_accounts`의 연결 시각, `signup_progress`의 수정·만료 시각, 본인인증 시도의 생성·만료·확인 시각은 기존 업무 의미를 유지한다. `deleted_at` 추가와 회원 삭제 방식 변경은 포함하지 않는다. [공통 시간 엔티티 적용 기준](../backend-conventions.md#공통-시간-엔티티와-jpa-auditing)
 
+## 로그인 세션
+
+V6의 `user_sessions`는 사용자 FK, 세션 UUID, Refresh Token의 SHA-256 해시와 생성·활동·만료·폐기 시각을 보관한다.
+로그인에서는 생성 시각을 최초 활동 시각으로 기록하고 30일 후로 초기 만료를 설정한다.
+
 ## 후속 구현 전에 조율할 사항
 
 - V5에서 `user_profiles`, `user_interests`, `interests`, `regions`를 추가한다. 가입 프로필 초안은 `signup_progress.draft_data`에 저장하고, 가입 완료 트랜잭션은 프로필·관심사를 저장한 뒤 사용자를 활성화하고 초안을 제거한다. 지역·관심사 마스터 데이터는 별도로 공급한다.

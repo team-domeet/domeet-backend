@@ -7,13 +7,14 @@ import com.domeet.backend.domain.auth.dto.AuthRequest.SocialLogin;
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationConfirm;
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationStart;
 import com.domeet.backend.domain.auth.dto.AuthResponse.SignupProgress;
-import com.domeet.backend.domain.auth.dto.AuthResponse.SignupRequired;
+import com.domeet.backend.domain.auth.dto.AuthResponse.LoginResult;
 import com.domeet.backend.global.exception.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.DiscriminatorMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -63,11 +64,15 @@ public interface AuthApi {
 			@Valid @RequestBody AuthRequest.CompleteSignup request);
 
 	@Operation(operationId = "socialLogin", summary = "소셜 로그인 및 가입 진입",
-			description = "현재 Google 미연결 계정에 가입 토큰을 발급합니다. 기존 회원의 세션 발급과 카카오·Apple은 후속 구현 범위입니다.")
-	@ApiResponse(responseCode = "200", description = "미연결 Google 계정의 가입 진입",
+			description = "기존 활성 Google 회원은 로그인 세션을 발급받고, 신규 또는 가입 중인 Google 계정은 가입 토큰을 발급받습니다.")
+	@ApiResponse(responseCode = "200", description = "기존 활성 회원 로그인 또는 가입 진행",
 			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-					schema = @Schema(implementation = SignupRequired.class)))
+					schema = @Schema(oneOf = {AuthResponse.LoggedIn.class, AuthResponse.SignupRequired.class},
+							discriminatorProperty = "result", discriminatorMapping = {
+								@DiscriminatorMapping(value = "LOGGED_IN", schema = AuthResponse.LoggedIn.class),
+								@DiscriminatorMapping(value = "SIGNUP_REQUIRED", schema = AuthResponse.SignupRequired.class)
+							})))
 	@ApiResponse(responseCode = "400", description = "요청 형식 또는 필수 입력값 오류",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ErrorResponse.class),
@@ -76,7 +81,7 @@ public interface AuthApi {
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ErrorResponse.class),
 					examples = @ExampleObject(value = "{\"code\":\"INVALID_SOCIAL_TOKEN\",\"message\":\"소셜 인증 토큰이 유효하지 않습니다.\"}")))
-	@ApiResponse(responseCode = "501", description = "미지원 제공자 또는 이미 연결된 회원",
+	@ApiResponse(responseCode = "501", description = "미지원 제공자 또는 로그인할 수 없는 기존 회원",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ErrorResponse.class),
 					examples = @ExampleObject(value = "{\"code\":\"SOCIAL_LOGIN_NOT_IMPLEMENTED\",\"message\":\"아직 지원하지 않는 로그인 경로입니다.\"}")))
@@ -85,7 +90,7 @@ public interface AuthApi {
 					schema = @Schema(implementation = ErrorResponse.class),
 					examples = @ExampleObject(value = "{\"code\":\"SOCIAL_LOGIN_UNAVAILABLE\",\"message\":\"소셜 로그인을 사용할 수 없습니다.\"}")))
 	@PostMapping(path = "/social-logins", consumes = MediaType.APPLICATION_JSON_VALUE)
-	ResponseEntity<SignupRequired> login(@Valid @RequestBody SocialLogin request);
+	ResponseEntity<LoginResult> login(@Valid @RequestBody SocialLogin request);
 
 	@SecurityRequirement(name = "signupBearer")
 	@Operation(operationId = "consentToSignupTerms", summary = "필수 약관 동의",
