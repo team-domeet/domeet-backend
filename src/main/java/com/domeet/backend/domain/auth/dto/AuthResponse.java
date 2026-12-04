@@ -21,6 +21,18 @@ public final class AuthResponse {
 	public record SignupCompleted(@Schema(description = "가입 완료 결과", allowableValues = "SIGNUP_COMPLETED") String result) {
 	}
 
+	@Schema(name = "TokenRefreshResponse")
+	public record RefreshedTokens(
+			@Schema(description = "새 액세스 토큰") String accessToken,
+			@Schema(description = "새 리프레시 토큰") String refreshToken,
+			@Schema(description = "액세스 토큰 유효기간(초)", example = "1800") long accessTokenExpiresIn
+	) {
+		@Override
+		public String toString() {
+			return "RefreshedTokens[accessTokenExpiresIn=" + accessTokenExpiresIn + "]";
+		}
+	}
+
 	public sealed interface LoginResult permits LoggedIn, SignupRequired {
 		String result();
 	}

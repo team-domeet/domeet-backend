@@ -14,6 +14,8 @@ public enum ErrorCode {
 	SOCIAL_LOGIN_NOT_IMPLEMENTED(HttpStatus.NOT_IMPLEMENTED, "아직 지원하지 않는 로그인 경로입니다."),
 	SOCIAL_LOGIN_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "소셜 로그인을 사용할 수 없습니다."),
 	INVALID_SOCIAL_TOKEN(HttpStatus.UNAUTHORIZED, "소셜 인증 토큰이 유효하지 않습니다."),
+	INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "로그인 세션을 갱신할 수 없습니다. 다시 로그인해 주세요."),
+	TOKEN_REFRESH_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "토큰 갱신을 사용할 수 없습니다."),
 	INVALID_SIGNUP_TOKEN(HttpStatus.UNAUTHORIZED, "가입 토큰이 유효하지 않습니다."),
 	INVALID_TERMS_CONSENTS(HttpStatus.BAD_REQUEST, "필수 약관 목록 또는 버전이 일치하지 않습니다."),
 	SIGNUP_STATE_CONFLICT(HttpStatus.CONFLICT, "현재 가입 단계에서 처리할 수 없습니다."),

@@ -19,6 +19,20 @@ public class UserSession {
 	private Instant revokedAt;
 	private Instant createdAt;
 
+	public UUID getId() {
+		return id;
+	}
+
+	public boolean canRefresh(Instant now) {
+		return revokedAt == null && expiresAt.isAfter(now);
+	}
+
+	public void rotateRefreshToken(String newHash, Instant now, Instant newExpiry) {
+		refreshTokenHash = newHash;
+		lastActiveAt = now;
+		expiresAt = newExpiry;
+	}
+
 	protected UserSession() {
 	}
 

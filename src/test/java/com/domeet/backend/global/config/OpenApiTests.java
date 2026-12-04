@@ -36,7 +36,7 @@ class OpenApiTests {
 	@Test
 	void documentsOnlyImplementedOperationsWithTheirActualResponses() throws Exception {
 		JsonNode document = document();
-		assertEquals(Set.of(LOGIN, TERMS, IDENTITY, IDENTITY + "/{id}/confirm", "/api/v1/terms",
+		assertEquals(Set.of(LOGIN, "/api/v1/auth/token-refreshes", TERMS, IDENTITY, IDENTITY + "/{id}/confirm", "/api/v1/terms",
 				"/api/v1/auth/signup/profile-photos", "/api/v1/auth/signup/profile", "/api/v1/auth/signup/completions"),
 				document.path("paths").propertyNames());
 		assertEquals(Set.of("200", "400", "401", "500", "501", "503"),
