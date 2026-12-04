@@ -11,5 +11,7 @@ import org.springframework.context.annotation.Configuration;
 		description = "현재 구현된 API입니다. 예정 계약은 docs/openapi의 초안을 확인하세요."))
 @SecurityScheme(name = "signupBearer", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT",
 		description = "소셜 로그인 응답의 signupToken을 입력합니다. 로그인 세션용 토큰과 구분합니다.")
+@SecurityScheme(name = "accessBearer", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT",
+		description = "로그인 또는 토큰 갱신 응답의 accessToken을 입력합니다.")
 public class OpenApiConfig {
 }

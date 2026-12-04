@@ -74,6 +74,14 @@ public class AuthService {
 		throw new CustomException(ErrorCode.SOCIAL_LOGIN_NOT_IMPLEMENTED);
 	}
 
+	public void logout(String authorization) {
+		try {
+			sessions.logout(authorization);
+		} catch (DataAccessException | JwtEncodingException | TransactionException exception) {
+			throw new CustomException(ErrorCode.LOGOUT_UNAVAILABLE, exception);
+		}
+	}
+
 	public AuthResponse.RefreshedTokens refresh(AuthRequest.Refresh request) {
 		try {
 			var issued = sessions.refresh(request.refreshToken());

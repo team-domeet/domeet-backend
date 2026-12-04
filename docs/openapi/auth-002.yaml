@@ -5,7 +5,7 @@ info:
   description: |
     AUTH-002 소셜 로그인 계약이다. 활성 Google 회원에게 로그인 세션을 발급한다.
     신규 Google 계정과 유효한 가입 진행이 있는 계정은 가입 토큰을 받는다.
-    현재 토큰 갱신을 제공한다. 로그인 시도 발급, 카카오·Apple 검증, 로그아웃은 예정 범위다.
+    현재 토큰 갱신을 제공한다. 현재 기기 로그아웃은 AUTH-003에 정의한다. 로그인 시도 발급과 카카오·Apple 검증은 예정 범위다.
     실제 인증 정보는 HTTPS로 전송한다. 현재 구현 문서는 /v3/api-docs에서 제공한다.
 paths:
   /api/v1/auth/social-login-attempts:

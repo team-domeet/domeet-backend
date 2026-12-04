@@ -27,6 +27,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | `GET /api/v1/terms` | 필수 개발용 초안의 ID·버전·필수 여부와 draft=true. 본문 제공 없음 |
 | `POST /api/v1/auth/social-logins` | 활성 Google 회원의 세션 발급과 신규·가입 중 계정의 가입 진입 및 재개 |
 | `POST /api/v1/auth/token-refreshes` | 동일 세션 토큰 갱신 및 리프레시 토큰 교체 |
+| `POST /api/v1/auth/logouts` | Access Token을 사용한 현재 세션 폐기 |
 | `POST /api/v1/auth/signup/terms-consents` | 개발용 필수 약관 동의와 가입 진행 저장 |
 | `POST /api/v1/auth/signup/identity-verifications` | 포트원 테스트 시도 발급 |
 | `POST /api/v1/auth/signup/identity-verifications/{id}/confirm` | 포트원 결과 확인. 가입 완료와 세션 발급은 포함하지 않음 |
@@ -91,4 +92,4 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 AUTH-002 세션 발급에는 `DOMEET_ACCESS_TOKEN_SECRET`이 필요하다. 가입 토큰 키와 별도로 생성한
 무작위 32바이트 이상을 표준 Base64로 인코딩해 설정한다. Access Token은 30분 동안 유효하고,
 세션의 초기 만료는 로그인 시각부터 30일이다. 로그인 요청마다 별도의 세션을 만들며
-갱신 성공 시 활동 및 만료 시각을 갱신한다. 모바일 자동 갱신, 세션 폐기와 보호 API의 세션 검증은 후속 범위다.
+갱신 성공 시 활동 및 만료 시각을 갱신한다. 현재 기기 로그아웃은 [AUTH-003 계약](auth-003.yaml)을 따른다. 보호 API 구현 시 `LoginSessionService.requireActiveMember`로 토큰, 세션, 회원 상태를 검증한다.

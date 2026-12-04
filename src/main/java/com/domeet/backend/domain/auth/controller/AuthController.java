@@ -43,6 +43,12 @@ public class AuthController implements AuthApi {
 	}
 
 	@Override
+	public ResponseEntity<Void> logout(String authorization) {
+		auth.logout(authorization);
+		return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+	}
+
+	@Override
 	public ResponseEntity<AuthResponse.RefreshedTokens> refresh(AuthRequest.Refresh request) {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(auth.refresh(request));
 	}

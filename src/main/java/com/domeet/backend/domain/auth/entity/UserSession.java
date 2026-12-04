@@ -23,8 +23,18 @@ public class UserSession {
 		return id;
 	}
 
-	public boolean canRefresh(Instant now) {
-		return revokedAt == null && expiresAt.isAfter(now);
+	public boolean isActive(Instant now) {
+		return revokedAt == null && !isExpired(now);
+	}
+
+	public boolean isExpired(Instant now) {
+		return !expiresAt.isAfter(now);
+	}
+
+	public void revoke(Instant now) {
+		if (revokedAt == null) {
+			revokedAt = now;
+		}
 	}
 
 	public void rotateRefreshToken(String newHash, Instant now, Instant newExpiry) {
