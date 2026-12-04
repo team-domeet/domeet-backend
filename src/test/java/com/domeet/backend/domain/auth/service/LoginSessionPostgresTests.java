@@ -2,13 +2,16 @@ package com.domeet.backend.domain.auth.service;
 
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
+import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jose.crypto.MACVerifier;
+import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Date;
 import java.util.HexFormat;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -39,6 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class LoginSessionPostgresTests {
 
+	private static final String LOGOUT_PATH = "/api/v1/auth/logouts";
 	private static final String REFRESH_PATH = "/api/v1/auth/token-refreshes";
 	private static final byte[] SIGNING_KEY = new byte[32];
 
@@ -195,6 +199,115 @@ class LoginSessionPostgresTests {
 		mvc.perform(refreshRequest("invalid!")).andExpect(status().isBadRequest());
 		mvc.perform(refreshRequest("A".repeat(43))).andExpect(status().isUnauthorized())
 				.andExpect(jsonPath("$.code").value("INVALID_REFRESH_TOKEN"));
+	}
+
+	@Test
+	void logsOutOnlyTheCurrentSessionAndPreservesItsRevocationTimeOnRetry() throws Exception {
+		long userId = createUser("ACTIVE");
+		try {
+			var current = loginSessions.issue(userId);
+			var other = loginSessions.issue(userId);
+			UUID currentId = verifyAccessToken(current.accessToken(), userId);
+			String authorization = "Bearer " + current.accessToken();
+			assertEquals(userId, loginSessions.requireActiveMember(authorization));
+
+			mvc.perform(post(LOGOUT_PATH).header("Authorization", authorization))
+					.andExpect(status().isNoContent())
+					.andExpect(header().string("Cache-Control", "no-store"));
+			Instant revokedAt = revocationTime(currentId);
+
+			mvc.perform(post(LOGOUT_PATH).header("Authorization", authorization))
+					.andExpect(status().isNoContent());
+			assertEquals(revokedAt, revocationTime(currentId));
+			assertEquals(ErrorCode.INVALID_ACCESS_TOKEN, assertThrows(CustomException.class,
+					() -> loginSessions.requireActiveMember(authorization)).getErrorCode());
+			mvc.perform(refreshRequest(current.refreshToken())).andExpect(status().isUnauthorized());
+			assertEquals(userId, loginSessions.requireActiveMember("Bearer " + other.accessToken()));
+			mvc.perform(refreshRequest(other.refreshToken())).andExpect(status().isOk());
+		} finally {
+			removeUserAndSessions(userId);
+		}
+	}
+
+	@Test
+	void rejectsMissingOrWrongTokenForLogout() throws Exception {
+		mvc.perform(post(LOGOUT_PATH)).andExpect(status().isUnauthorized())
+				.andExpect(header().string("WWW-Authenticate", "Bearer"))
+				.andExpect(jsonPath("$.code").value("INVALID_ACCESS_TOKEN"));
+		mvc.perform(post(LOGOUT_PATH).header("Authorization", "Bearer " + signupTokens.issueForGoogle("google-test")))
+				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void rejectsInvalidSignatureExpiredTokenAndMismatchedSessionOwner() throws Exception {
+		long userId = createUser("ACTIVE");
+		long otherUserId = createUser("ACTIVE");
+		try {
+			var issued = loginSessions.issue(userId);
+			var token = SignedJWT.parse(issued.accessToken());
+			var claims = token.getJWTClaimsSet();
+			byte[] otherKey = SIGNING_KEY.clone();
+			otherKey[0] = 1;
+			assertLogoutDenied(token, claims, otherKey);
+
+			Instant expiredAt = Instant.now().minusSeconds(60);
+			assertLogoutDenied(token, new JWTClaimsSet.Builder(claims)
+					.issueTime(Date.from(expiredAt.minus(Duration.ofMinutes(30))))
+					.expirationTime(Date.from(expiredAt)).build(), SIGNING_KEY);
+			assertLogoutDenied(token, new JWTClaimsSet.Builder(claims)
+					.subject(Long.toString(otherUserId)).build(), SIGNING_KEY);
+
+			assertEquals(userId, loginSessions.requireActiveMember("Bearer " + issued.accessToken()));
+		} finally {
+			removeUserAndSessions(otherUserId);
+			removeUserAndSessions(userId);
+		}
+	}
+
+	private void assertLogoutDenied(SignedJWT original, JWTClaimsSet claims, byte[] key) throws Exception {
+		var candidate = new SignedJWT(original.getHeader(), claims);
+		candidate.sign(new MACSigner(key));
+		mvc.perform(post(LOGOUT_PATH).header("Authorization", "Bearer " + candidate.serialize()))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("INVALID_ACCESS_TOKEN"));
+	}
+
+	@Test
+	void concurrentRefreshCannotLeaveTheSessionUsableAfterLogout() throws Exception {
+		long userId = createUser("ACTIVE");
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			var original = loginSessions.issue(userId);
+			String authorization = "Bearer " + original.accessToken();
+			var start = new CountDownLatch(1);
+			var refresh = executor.submit(() -> {
+				assertTrue(start.await(10, TimeUnit.SECONDS));
+				return mvc.perform(refreshRequest(original.refreshToken())).andReturn().getResponse();
+			});
+			var logout = executor.submit(() -> {
+				assertTrue(start.await(10, TimeUnit.SECONDS));
+				return mvc.perform(post(LOGOUT_PATH).header("Authorization", authorization))
+						.andReturn().getResponse().getStatus();
+			});
+			start.countDown();
+			assertEquals(204, logout.get(10, TimeUnit.SECONDS));
+			var response = refresh.get(10, TimeUnit.SECONDS);
+			assertTrue(response.getStatus() == 200 || response.getStatus() == 401);
+			if (response.getStatus() == 200) {
+				var rotated = JsonMapper.shared().readTree(response.getContentAsString());
+				mvc.perform(refreshRequest(rotated.get("refreshToken").asString())).andExpect(status().isUnauthorized());
+				assertThrows(CustomException.class,
+						() -> loginSessions.requireActiveMember("Bearer " + rotated.get("accessToken").asString()));
+			}
+			mvc.perform(refreshRequest(original.refreshToken())).andExpect(status().isUnauthorized());
+			assertThrows(CustomException.class, () -> loginSessions.requireActiveMember(authorization));
+		} finally {
+			removeUserAndSessions(userId);
+		}
+	}
+
+	private Instant revocationTime(UUID sessionId) {
+		return jdbc.sql("SELECT revoked_at FROM user_sessions WHERE id = :id")
+				.param("id", sessionId).query((row, index) -> row.getTimestamp("revoked_at").toInstant()).single();
 	}
 
 	private void assertRefreshDenied(String token) throws Exception {

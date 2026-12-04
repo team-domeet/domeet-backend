@@ -63,6 +63,20 @@ public interface AuthApi {
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@Valid @RequestBody AuthRequest.CompleteSignup request);
 
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "logoutCurrentSession", summary = "현재 기기 로그아웃")
+	@ApiResponse(responseCode = "204", description = "요청에 사용된 세션 폐기 완료",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content)
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰 또는 세션",
+			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "503", description = "로그아웃 서비스 사용 불가",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+	@PostMapping("/logouts")
+	ResponseEntity<Void> logout(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
+
 	@Operation(operationId = "refreshTokens", summary = "로그인 세션 토큰 갱신")
 	@ApiResponse(responseCode = "200", description = "같은 세션에 대해 토큰 한 쌍 갱신",
 			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),

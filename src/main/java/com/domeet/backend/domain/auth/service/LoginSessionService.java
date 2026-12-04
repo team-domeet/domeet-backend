@@ -12,18 +12,21 @@ import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jose.crypto.MACVerifier;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.text.ParseException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.Date;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jwt.JwtEncodingException;
@@ -34,6 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class LoginSessionService {
 
+	private static final String ACCESS_ISSUER = "domeet";
+	private static final String ACCESS_AUDIENCE = "domeet-api";
 	private static final Duration ACCESS_LIFETIME = Duration.ofMinutes(30);
 	private static final Duration SESSION_LIFETIME = Duration.ofDays(30);
 	private static final JWSHeader ACCESS_HEADER = new JWSHeader.Builder(JWSAlgorithm.HS256)
@@ -84,13 +89,78 @@ public class LoginSessionService {
 		var session = sessions.lockByRefreshTokenHash(hash)
 				.orElseThrow(() -> new CustomException(ErrorCode.INVALID_REFRESH_TOKEN));
 		Instant now = clock.statementTime();
-		if (!session.canRefresh(now)) {
+		if (!session.isActive(now)) {
 			throw new CustomException(ErrorCode.INVALID_REFRESH_TOKEN);
 		}
 
 		var issued = issueTokens(userId, session.getId(), now);
 		session.rotateRefreshToken(hashRefreshToken(issued.refreshToken()), now, now.plus(SESSION_LIFETIME));
 		return issued;
+	}
+
+	@Transactional(readOnly = true)
+	public long requireActiveMember(String authorization) {
+		Instant now = clock.statementTime();
+		var access = verifyAccessToken(authorization, now);
+		if (!sessions.existsActiveSession(access.sessionId(), access.userId(), now)) {
+			throw new CustomException(ErrorCode.INVALID_ACCESS_TOKEN);
+		}
+		return access.userId();
+	}
+
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public void logout(String authorization) {
+		var access = verifyAccessToken(authorization, clock.statementTime());
+		// Match the refresh lock order so both operations serialize for this account.
+		users.lockById(access.userId()).filter(user -> user.getStatus() == UserStatus.ACTIVE)
+				.orElseThrow(() -> new CustomException(ErrorCode.INVALID_ACCESS_TOKEN));
+		var session = sessions.findByIdAndUserId(access.sessionId(), access.userId())
+				.orElseThrow(() -> new CustomException(ErrorCode.INVALID_ACCESS_TOKEN));
+		Instant now = clock.statementTime();
+		if (!access.expiresAt().isAfter(now) || session.isExpired(now)) {
+			throw new CustomException(ErrorCode.INVALID_ACCESS_TOKEN);
+		}
+		session.revoke(now);
+	}
+
+	private VerifiedAccess verifyAccessToken(String authorization, Instant now) {
+		if (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
+			throw new CustomException(ErrorCode.INVALID_ACCESS_TOKEN);
+		}
+		if (signingKey.length == 0) {
+			throw new JwtEncodingException("Access token signing key is not configured");
+		}
+		try {
+			var token = SignedJWT.parse(authorization.substring(7));
+			if (!ACCESS_HEADER.getAlgorithm().equals(token.getHeader().getAlgorithm())
+					|| !ACCESS_HEADER.getType().equals(token.getHeader().getType())
+					|| !token.verify(new MACVerifier(signingKey))) {
+				throw new CustomException(ErrorCode.INVALID_ACCESS_TOKEN);
+			}
+			var claims = token.getJWTClaimsSet();
+			Date expiration = claims.getExpirationTime();
+			Date issuedAt = claims.getIssueTime();
+			Date notBefore = claims.getNotBeforeTime();
+			if (!ACCESS_ISSUER.equals(claims.getIssuer()) || !List.of(ACCESS_AUDIENCE).equals(claims.getAudience())
+					|| expiration == null || !expiration.toInstant().isAfter(now)
+					|| issuedAt == null || issuedAt.toInstant().isAfter(now)
+					|| !issuedAt.toInstant().plus(ACCESS_LIFETIME).equals(expiration.toInstant())
+					|| (notBefore != null && notBefore.toInstant().isAfter(now))
+					|| claims.getSubject() == null || claims.getStringClaim("sid") == null) {
+				throw new CustomException(ErrorCode.INVALID_ACCESS_TOKEN);
+			}
+			long userId = Long.parseLong(claims.getSubject());
+			UUID sessionId = UUID.fromString(claims.getStringClaim("sid"));
+			if (userId <= 0 || !sessionId.toString().equals(claims.getStringClaim("sid"))) {
+				throw new CustomException(ErrorCode.INVALID_ACCESS_TOKEN);
+			}
+			return new VerifiedAccess(userId, sessionId, expiration.toInstant());
+		} catch (ParseException | JOSEException | IllegalArgumentException exception) {
+			throw new CustomException(ErrorCode.INVALID_ACCESS_TOKEN, exception);
+		}
+	}
+
+	private record VerifiedAccess(long userId, UUID sessionId, Instant expiresAt) {
 	}
 
 	private IssuedSession issueTokens(long userId, UUID sessionId, Instant now) {
@@ -106,8 +176,8 @@ public class LoginSessionService {
 
 	private String signAccessToken(long userId, UUID sessionId, Instant now) {
 		var claims = new JWTClaimsSet.Builder()
-				.issuer("domeet")
-				.audience("domeet-api")
+				.issuer(ACCESS_ISSUER)
+				.audience(ACCESS_AUDIENCE)
 				.subject(Long.toString(userId))
 				.claim("sid", sessionId.toString())
 				.jwtID(UUID.randomUUID().toString())

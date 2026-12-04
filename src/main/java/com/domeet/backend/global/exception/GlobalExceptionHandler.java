@@ -21,7 +21,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	public ResponseEntity<ErrorResponse> handleCustomException(CustomException exception) {
 		ErrorCode errorCode = exception.getErrorCode();
 		var response = ResponseEntity.status(errorCode.getStatus());
-		if (errorCode == ErrorCode.INVALID_SIGNUP_TOKEN) {
+		if (errorCode == ErrorCode.INVALID_SIGNUP_TOKEN || errorCode == ErrorCode.INVALID_ACCESS_TOKEN) {
 			response.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
 		}
 		return response.body(ErrorResponse.from(errorCode));
