@@ -28,6 +28,7 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jwt.JwtEncodingException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -62,19 +63,44 @@ public class LoginSessionService {
 
 	@Transactional
 	public IssuedSession issue(long userId) {
-		if (signingKey.length == 0) {
-			throw new JwtEncodingException("Access token signing key is not configured");
-		}
 		users.lockById(userId).filter(user -> user.getStatus() == UserStatus.ACTIVE)
 				.orElseThrow(() -> new CustomException(ErrorCode.SOCIAL_LOGIN_NOT_IMPLEMENTED));
 		Instant now = clock.statementTime();
 		UUID sessionId = UUID.randomUUID();
 
+		var issued = issueTokens(userId, sessionId, now);
+		sessions.save(new UserSession(sessionId, userId, hashRefreshToken(issued.refreshToken()), now, now.plus(SESSION_LIFETIME)));
+		return issued;
+	}
+
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public IssuedSession refresh(String refreshToken) {
+		String hash = hashRefreshToken(refreshToken);
+		long userId = sessions.findOwnerByRefreshTokenHash(hash)
+				.orElseThrow(() -> new CustomException(ErrorCode.INVALID_REFRESH_TOKEN));
+		// Acquire the account lock first, then recheck the hash under the session lock.
+		users.lockById(userId).filter(user -> user.getStatus() == UserStatus.ACTIVE)
+				.orElseThrow(() -> new CustomException(ErrorCode.INVALID_REFRESH_TOKEN));
+		var session = sessions.lockByRefreshTokenHash(hash)
+				.orElseThrow(() -> new CustomException(ErrorCode.INVALID_REFRESH_TOKEN));
+		Instant now = clock.statementTime();
+		if (!session.canRefresh(now)) {
+			throw new CustomException(ErrorCode.INVALID_REFRESH_TOKEN);
+		}
+
+		var issued = issueTokens(userId, session.getId(), now);
+		session.rotateRefreshToken(hashRefreshToken(issued.refreshToken()), now, now.plus(SESSION_LIFETIME));
+		return issued;
+	}
+
+	private IssuedSession issueTokens(long userId, UUID sessionId, Instant now) {
+		if (signingKey.length == 0) {
+			throw new JwtEncodingException("Access token signing key is not configured");
+		}
 		byte[] secret = new byte[32];
 		random.nextBytes(secret);
 		String refreshToken = Base64.getUrlEncoder().withoutPadding().encodeToString(secret);
 		String accessToken = signAccessToken(userId, sessionId, now.truncatedTo(ChronoUnit.SECONDS));
-		sessions.save(new UserSession(sessionId, userId, hashRefreshToken(refreshToken), now, now.plus(SESSION_LIFETIME)));
 		return new IssuedSession(accessToken, refreshToken, ACCESS_LIFETIME.toSeconds());
 	}
 
@@ -84,6 +110,7 @@ public class LoginSessionService {
 				.audience("domeet-api")
 				.subject(Long.toString(userId))
 				.claim("sid", sessionId.toString())
+				.jwtID(UUID.randomUUID().toString())
 				.issueTime(Date.from(now))
 				.expirationTime(Date.from(now.plus(ACCESS_LIFETIME)))
 				.build();

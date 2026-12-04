@@ -63,6 +63,20 @@ public interface AuthApi {
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@Valid @RequestBody AuthRequest.CompleteSignup request);
 
+	@Operation(operationId = "refreshTokens", summary = "로그인 세션 토큰 갱신")
+	@ApiResponse(responseCode = "200", description = "같은 세션에 대해 토큰 한 쌍 갱신",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = AuthResponse.RefreshedTokens.class)))
+	@ApiResponse(responseCode = "400", description = "요청 본문 또는 토큰 형식 오류",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "유효한 토큰 또는 이용 가능한 세션이 없음",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "503", description = "토큰 갱신 서비스 사용 불가",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+	@PostMapping(path = "/token-refreshes", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<AuthResponse.RefreshedTokens> refresh(@Valid @RequestBody AuthRequest.Refresh request);
+
 	@Operation(operationId = "socialLogin", summary = "소셜 로그인 및 가입 진입",
 			description = "기존 활성 Google 회원은 로그인 세션을 발급받고, 신규 또는 가입 중인 Google 계정은 가입 토큰을 발급받습니다.")
 	@ApiResponse(responseCode = "200", description = "기존 활성 회원 로그인 또는 가입 진행",

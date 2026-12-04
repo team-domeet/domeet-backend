@@ -74,6 +74,15 @@ public class AuthService {
 		throw new CustomException(ErrorCode.SOCIAL_LOGIN_NOT_IMPLEMENTED);
 	}
 
+	public AuthResponse.RefreshedTokens refresh(AuthRequest.Refresh request) {
+		try {
+			var issued = sessions.refresh(request.refreshToken());
+			return new AuthResponse.RefreshedTokens(issued.accessToken(), issued.refreshToken(), issued.accessTokenExpiresIn());
+		} catch (DataAccessException | JwtEncodingException | TransactionException exception) {
+			throw new CustomException(ErrorCode.TOKEN_REFRESH_UNAVAILABLE, exception);
+		}
+	}
+
 	public SignupProgress consent(String authorization, Consent request) {
 		if (!terms.isAvailable()) {
 			throw new CustomException(ErrorCode.SIGNUP_TERMS_UNAVAILABLE);

@@ -43,6 +43,11 @@ public class AuthController implements AuthApi {
 	}
 
 	@Override
+	public ResponseEntity<AuthResponse.RefreshedTokens> refresh(AuthRequest.Refresh request) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(auth.refresh(request));
+	}
+
+	@Override
 	public ResponseEntity<LoginResult> login(SocialLogin request) {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(auth.login(request));
 	}

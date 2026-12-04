@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -13,6 +14,17 @@ import java.util.UUID;
 public final class AuthRequest {
 
 	private AuthRequest() {
+	}
+
+	@Schema(name = "TokenRefreshRequest")
+	public record Refresh(
+			@Schema(description = "현재 로그인 세션의 리프레시 토큰")
+			@NotNull @Pattern(regexp = "[A-Za-z0-9_-]{43}") String refreshToken
+	) {
+		@Override
+		public String toString() {
+			return "Refresh[redacted]";
+		}
 	}
 
 	@Schema(name = "SocialLoginRequest")
