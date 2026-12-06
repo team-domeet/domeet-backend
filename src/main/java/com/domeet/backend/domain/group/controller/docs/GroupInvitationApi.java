@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,10 +30,14 @@ public interface GroupInvitationApi {
 				description = "정식 그룹장이 7일간 유효한 일회용 초대 링크를 발급합니다. 원문 토큰은 발급 응답에만 포함됩니다.")
 		@ApiResponse(responseCode = "201", description = "초대 링크 발급",
 				headers = @Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")),
-				content = @Content(schema = @Schema(implementation = GroupInvitationResponse.Issued.class)))
-		@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-		@ApiResponse(responseCode = "403", description = "정식 그룹장이 아님", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-		@ApiResponse(responseCode = "404", description = "그룹을 찾을 수 없음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+				content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = GroupInvitationResponse.Issued.class)))
+		@ApiResponse(responseCode = "400", description = "잘못된 그룹 ID", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션",
+				headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+				content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "403", description = "정식 그룹장이 아님", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "404", description = "그룹을 찾을 수 없음", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
 		@PostMapping("/{groupId}/invitations")
 		ResponseEntity<GroupInvitationResponse.Issued> issue(
 				@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
@@ -46,10 +51,11 @@ public interface GroupInvitationApi {
 				description = "토큰을 보유한 회원에게 그룹 기본 정보만 반환합니다. 이 요청은 그룹에 가입시키지 않습니다.")
 		@ApiResponse(responseCode = "200", description = "초대 그룹 미리보기",
 				headers = @Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")),
-				content = @Content(schema = @Schema(implementation = GroupInvitationResponse.Preview.class)))
-		@ApiResponse(responseCode = "404", description = "잘못된 초대 또는 해체된 그룹", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-		@ApiResponse(responseCode = "410", description = "만료된 초대", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-		@ApiResponse(responseCode = "409", description = "사용 완료된 초대", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+				content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = GroupInvitationResponse.Preview.class)))
+		@ApiResponse(responseCode = "404", description = "GROUP_INVITATION_NOT_FOUND 또는 GROUP_NOT_FOUND", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "410", description = "GROUP_INVITATION_EXPIRED", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "409", description = "GROUP_INVITATION_ALREADY_USED", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
 		@GetMapping("/{token}")
 		ResponseEntity<GroupInvitationResponse.Preview> preview(
 				@Parameter(description = "초대 토큰", required = true) @PathVariable("token") String token);
@@ -62,13 +68,17 @@ public interface GroupInvitationApi {
 		@Operation(operationId = "acceptGroupInvitation", summary = "그룹 초대 수락",
 				description = "로그인한 회원의 명시적 요청으로 초대를 사용하고 그룹 가입을 처리합니다.")
 		@ApiResponse(responseCode = "201", description = "그룹 가입 완료",
-				content = @Content(schema = @Schema(implementation = GroupInvitationResponse.Accepted.class)))
-		@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-		@ApiResponse(responseCode = "403", description = "그룹 가입 자격 없음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-		@ApiResponse(responseCode = "404", description = "잘못된 초대 또는 해체된 그룹", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-		@ApiResponse(responseCode = "409", description = "사용 완료·중복 가입·정원·회원 소속 제한", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-		@ApiResponse(responseCode = "410", description = "만료된 초대", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-		@ApiResponse(responseCode = "503", description = "제재·채팅 연동 미연결", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+				headers = @Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")),
+				content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = GroupInvitationResponse.Accepted.class)))
+		@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션",
+				headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+				content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "403", description = "GROUP_JOIN_FORBIDDEN", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "404", description = "GROUP_INVITATION_NOT_FOUND 또는 GROUP_NOT_FOUND", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "409", description = "GROUP_INVITATION_ALREADY_USED, GROUP_ALREADY_MEMBER, GROUP_FULL, GROUP_MEMBERSHIP_LIMIT_EXCEEDED", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "410", description = "GROUP_INVITATION_EXPIRED", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "503", description = "GROUP_INTEGRATION_UNAVAILABLE", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
 		@PostMapping("/{token}/accept")
 		ResponseEntity<GroupInvitationResponse.Accepted> accept(
 				@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,

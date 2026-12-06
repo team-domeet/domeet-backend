@@ -1,0 +1,213 @@
+openapi: 3.1.0
+info:
+  title: 두밋 GROUP-004 그룹 멤버 초대
+  version: v1
+  description: >-
+    2026-12-07 구현 계약. 정식 그룹장이 7일 유효한 일회용 초대 토큰을 발급하고,
+    로그인 회원이 명시적으로 수락하면 그룹 가입과 초대 소모를 원자적으로 처리한다.
+servers:
+  - url: http://localhost:8080
+paths:
+  /api/v1/groups/{groupId}/invitations:
+    post:
+      operationId: issueGroupInvitation
+      tags: [그룹 초대]
+      summary: 그룹 초대 링크 발급
+      description: >-
+        활성 회원인 정식 그룹장만 호출할 수 있다. 임시 그룹장은 포함하지 않는다.
+        매 발급마다 새 토큰을 만들며 이전 링크는 취소되지 않는다.
+      security:
+        - accessBearer: []
+      parameters:
+        - in: path
+          name: groupId
+          required: true
+          description: 활성 그룹 ID
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '201':
+          description: 초대 링크 발급. 원문 토큰은 이 응답에서만 한 번 반환된다.
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GroupInvitationIssueResponse'}
+        '400':
+          description: 잘못된 groupId 경로 값
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: INVALID_ACCESS_TOKEN. 토큰·세션·회원 상태가 유효하지 않음
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '403':
+          description: GROUP_INVITATION_ISSUE_FORBIDDEN. 정식 그룹장이 아님
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: GROUP_NOT_FOUND. 존재하지 않거나 활성 상태가 아님
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 예상하지 못한 서버 오류
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /api/v1/group-invitations/{token}:
+    get:
+      operationId: previewGroupInvitation
+      tags: [그룹 초대]
+      summary: 그룹 초대 미리보기
+      description: >-
+        로그인 전 초대 화면을 위한 bearer-token 조회다. 그룹명·사진 키·현재 인원만 반환하고
+        멤버 개인정보를 노출하지 않는다. 가입을 자동 처리하거나 정원을 예약하지 않는다.
+        토큰은 URL에서 자격 증명처럼 취급하고 접근 로그에 기록하지 않는다.
+      parameters:
+        - in: path
+          name: token
+          required: true
+          description: 발급 응답에서 받은 32바이트 base64url 초대 토큰
+          schema: {type: string, pattern: '^[A-Za-z0-9_-]{43}$'}
+      responses:
+        '200':
+          description: 활성·미사용·미만료 초대 미리보기
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GroupInvitationPreviewResponse'}
+        '404':
+          description: GROUP_INVITATION_NOT_FOUND 또는 GROUP_NOT_FOUND
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: GROUP_INVITATION_ALREADY_USED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '410':
+          description: GROUP_INVITATION_EXPIRED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 예상하지 못한 서버 오류
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /api/v1/group-invitations/{token}/accept:
+    post:
+      operationId: acceptGroupInvitation
+      tags: [그룹 초대]
+      summary: 그룹 초대 수락
+      description: >-
+        활성 로그인 회원의 명시적 가입 동작이다. 수락 시점에 그룹 정원 6명과 회원별 활성 그룹
+        5개 한도, 중복 가입, 만료 및 이용 제한을 다시 검증한다. 토큰 사용과 가입 이력은 같은
+        트랜잭션으로 기록한다. 실패·로그인 오류는 초대를 소모하지 않는다.
+      security:
+        - accessBearer: []
+      parameters:
+        - in: path
+          name: token
+          required: true
+          description: 발급 응답에서 받은 초대 토큰
+          schema: {type: string, pattern: '^[A-Za-z0-9_-]{43}$'}
+      responses:
+        '201':
+          description: 그룹 가입 완료
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GroupInvitationAcceptedResponse'}
+        '401':
+          description: INVALID_ACCESS_TOKEN. 토큰·세션·회원 상태가 유효하지 않음
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '403':
+          description: GROUP_JOIN_FORBIDDEN. 가입 자격 또는 이용 상태 확인 실패
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: GROUP_INVITATION_NOT_FOUND 또는 GROUP_NOT_FOUND
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: >-
+            GROUP_INVITATION_ALREADY_USED, GROUP_ALREADY_MEMBER, GROUP_FULL,
+            GROUP_MEMBERSHIP_LIMIT_EXCEEDED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '410':
+          description: GROUP_INVITATION_EXPIRED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 예상하지 못한 서버 오류
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: GROUP_INTEGRATION_UNAVAILABLE. 제재 또는 채팅 연동을 확인할 수 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    GroupInvitationIssueResponse:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+          description: 32바이트 난수의 base64url 표현. DB에는 SHA-256 해시만 저장
+        expiresAt:
+          type: string
+          format: date-time
+          description: 발급 시점으로부터 정확히 7일 후
+    GroupInvitationPreviewResponse:
+      type: object
+      required: [groupId, groupName, profileImageKey, memberCount, expiresAt]
+      properties:
+        groupId: {type: integer, format: int64}
+        groupName: {type: string}
+        profileImageKey: {type: [string, 'null']}
+        memberCount: {type: integer, minimum: 1, maximum: 6}
+        expiresAt: {type: string, format: date-time}
+    GroupInvitationAcceptedResponse:
+      type: object
+      required: [groupId, joinedAt]
+      properties:
+        groupId: {type: integer, format: int64}
+        joinedAt: {type: string, format: date-time}
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}
