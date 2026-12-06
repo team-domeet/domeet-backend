@@ -3,6 +3,7 @@ package com.domeet.backend.domain.group.repository;
 import com.domeet.backend.domain.group.entity.GroupMember;
 import com.domeet.backend.domain.user.enums.UserStatus;
 import java.util.List;
+import java.time.Instant;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
@@ -19,6 +20,9 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 	long countActiveMembers(long groupId, UserStatus status);
 
 	boolean existsByGroupIdAndUserIdAndLeftAtIsNull(long groupId, long userId);
+
+	@Query("select max(m.leftAt) from GroupMember m where m.groupId = :groupId and m.userId = :userId")
+	Instant findLastLeftAt(long groupId, long userId);
 
 	@Query("""
 			select p.nickname as nickname, p.profileImageKey as profileImageKey

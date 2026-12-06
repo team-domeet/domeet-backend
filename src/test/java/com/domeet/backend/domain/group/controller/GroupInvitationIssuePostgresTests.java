@@ -37,6 +37,10 @@ class GroupInvitationIssuePostgresTests extends GroupTestSupport {
 		String expectedHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(rawToken.getBytes(StandardCharsets.UTF_8)));
 		org.junit.jupiter.api.Assertions.assertEquals(expectedHash, storedHash);
 		org.junit.jupiter.api.Assertions.assertNotEquals(rawToken, storedHash);
+		org.junit.jupiter.api.Assertions.assertFalse(new com.domeet.backend.domain.group.dto.GroupInvitationResponse.Issued(rawToken,
+				java.time.Instant.now()).toString().contains(rawToken));
+		org.junit.jupiter.api.Assertions.assertFalse(new com.domeet.backend.domain.group.service.GroupInvitationService.InviteCreated(rawToken,
+				java.time.Instant.now()).toString().contains(rawToken));
 		long lifetimeMicros = jdbc.sql("SELECT (extract(epoch from expires_at-created_at)*1000000)::bigint FROM group_invitations WHERE group_id=:groupId")
 				.param("groupId", groupId).query(Long.class).single();
 		org.junit.jupiter.api.Assertions.assertEquals(604_800_000_000L, lifetimeMicros);
@@ -47,8 +51,12 @@ class GroupInvitationIssuePostgresTests extends GroupTestSupport {
 		long groupId = seedGroup(900000001);
 		mvc.perform(post("/api/v1/groups/{groupId}/invitations", groupId)
 				.header("Authorization", "Bearer " + sessions.issue(900000002).accessToken()))
-				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("GROUP_INVITATION_ISSUE_FORBIDDEN"));
+				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("GROUP_INVITATION_ISSUE_FORBIDDEN"))
+				.andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(header().string("Referrer-Policy", "no-referrer"));
 		mvc.perform(post("/api/v1/groups/{groupId}/invitations", groupId))
-				.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_ACCESS_TOKEN"));
+				.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_ACCESS_TOKEN"))
+				.andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(header().string("Referrer-Policy", "no-referrer"));
 	}
 }

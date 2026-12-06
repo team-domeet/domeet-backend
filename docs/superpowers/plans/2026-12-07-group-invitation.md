@@ -101,7 +101,7 @@
 
 - [x] Document issue, preview, accept, public preview security, exact statuses/errors/cache headers and mock-only chat/eligibility integration.
 - [x] Validate OpenAPI YAML syntax and compare generated Swagger schemas/routes against integration tests.
-- [ ] Run full `./gradlew build --rerun-tasks` against a fresh disposable PostgreSQL; run `git diff --check`.
-- [ ] Complete one independent whole-branch review and fix material findings with red tests first.
-- [ ] Commit `docs: GROUP-004 초대 API 계약 문서화 (#38)`.
+- [x] Run full `./gradlew build --rerun-tasks` against a fresh disposable PostgreSQL; run `git diff --check`.
+- [x] Complete one independent whole-branch review and fix material findings with red tests first; see final review fixes and deferred minor items in the SDD ledger.
+- [x] Commit `docs: GROUP-004 초대 API 계약 문서화 (#38)`.
 - [ ] Push only `feat/38-group-invitation`, create review-ready PR against `develop` with closes #38; do not merge.

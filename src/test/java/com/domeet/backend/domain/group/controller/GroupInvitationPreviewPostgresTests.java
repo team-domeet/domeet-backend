@@ -18,7 +18,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
 
 @SpringBootTest
 @org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -29,7 +28,7 @@ class GroupInvitationPreviewPostgresTests extends GroupTestSupport {
 	void previewsValidInviteWithoutAuthenticationAndWithoutMemberData() throws Exception {
 		long groupId = seedGroup(900000001);
 		String token = createInvitation(groupId, "ACTIVE", "future");
-		var response = mvc.perform(get("/api/v1/group-invitations/{token}", token)).andDo(print())
+		var response = mvc.perform(get("/api/v1/group-invitations/{token}", token))
 				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
 				.andExpect(jsonPath("$.groupId").value(groupId)).andExpect(jsonPath("$.groupName").value("기존 그룹"))
 				.andExpect(jsonPath("$.memberCount").value(1)).andExpect(jsonPath("$.expiresAt").isString())
@@ -50,13 +49,34 @@ class GroupInvitationPreviewPostgresTests extends GroupTestSupport {
 				.param("id", disbandedGroup).update();
 		String disbanded = createInvitation(disbandedGroup, "DISBANDED", "future");
 		mvc.perform(get("/api/v1/group-invitations/{token}", "not-a-valid-capability"))
-				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("GROUP_INVITATION_NOT_FOUND"));
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("GROUP_INVITATION_NOT_FOUND"))
+				.andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(header().string("Referrer-Policy", "no-referrer"));
 		mvc.perform(get("/api/v1/group-invitations/{token}", expired))
-				.andExpect(status().isGone()).andExpect(jsonPath("$.code").value("GROUP_INVITATION_EXPIRED"));
+				.andExpect(status().isGone()).andExpect(jsonPath("$.code").value("GROUP_INVITATION_EXPIRED"))
+				.andExpect(header().string("Cache-Control", "no-store"));
 		mvc.perform(get("/api/v1/group-invitations/{token}", used))
 				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GROUP_INVITATION_ALREADY_USED"));
 		mvc.perform(get("/api/v1/group-invitations/{token}", disbanded))
 				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("GROUP_NOT_FOUND"));
+	}
+
+	@Test
+	void returnsGroupFullForPreviewWithoutJoiningOrReservingASeat() throws Exception {
+		long fullGroup = seedGroup(900000001);
+		for (long userId = 900000004; userId <= 900000008; userId++) {
+			jdbc.sql("INSERT INTO users (id,status) OVERRIDING SYSTEM VALUE VALUES (:id,'ACTIVE') ON CONFLICT (id) DO NOTHING")
+					.param("id", userId).update();
+			addMember(fullGroup, userId);
+		}
+		String token = createInvitation(fullGroup, "ACTIVE", "future");
+
+		mvc.perform(get("/api/v1/group-invitations/{token}", token))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GROUP_FULL"))
+				.andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(header().string("Referrer-Policy", "no-referrer"));
+		assertEquals(6, jdbc.sql("SELECT count(*) FROM group_members WHERE group_id=:groupId AND left_at IS NULL")
+				.param("groupId", fullGroup).query(Integer.class).single());
 	}
 
 	private String createInvitation(long groupId, String groupStatus, String expiry) throws Exception {

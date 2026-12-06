@@ -12,6 +12,10 @@ public final class GroupInvitationResponse {
 	public record Issued(
 			@Schema(description = "일회용 초대 토큰", requiredMode = Schema.RequiredMode.REQUIRED) String token,
 			@Schema(description = "초대 만료 시각", requiredMode = Schema.RequiredMode.REQUIRED) Instant expiresAt) {
+		@Override
+		public String toString() {
+			return "Issued[token=<redacted>, expiresAt=" + expiresAt + "]";
+		}
 	}
 
 	@Schema(name = "GroupInvitationPreviewResponse")

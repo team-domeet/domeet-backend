@@ -42,6 +42,7 @@ public enum ErrorCode {
 	GROUP_INVITATION_NOT_FOUND(HttpStatus.NOT_FOUND, "그룹 초대를 찾을 수 없습니다."),
 	GROUP_INVITATION_EXPIRED(HttpStatus.GONE, "그룹 초대 링크가 만료되었습니다."),
 	GROUP_INVITATION_ALREADY_USED(HttpStatus.CONFLICT, "이미 사용한 그룹 초대 링크입니다."),
+	GROUP_INVITATION_REISSUE_REQUIRED(HttpStatus.CONFLICT, "그룹에서 나간 뒤 발급된 새 초대 링크가 필요합니다."),
 	GROUP_ALREADY_MEMBER(HttpStatus.CONFLICT, "이미 그룹에 가입되어 있습니다."),
 	GROUP_FULL(HttpStatus.CONFLICT, "그룹 정원이 가득 찼습니다."),
 	GROUP_JOIN_FORBIDDEN(HttpStatus.FORBIDDEN, "그룹에 가입할 수 없는 회원입니다."),

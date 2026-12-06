@@ -21,7 +21,7 @@ public class GroupInvitationPreviewController implements GroupInvitationApi.Prev
 	@Override
 	public ResponseEntity<GroupInvitationResponse.Preview> preview(String token) {
 		var preview = invitations.preview(token);
-		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header("Referrer-Policy", "no-referrer")
 				.body(new GroupInvitationResponse.Preview(preview.groupId(), preview.groupName(), preview.profileImageKey(),
 						preview.memberCount(), preview.expiresAt()));
 	}

@@ -22,7 +22,7 @@ public class GroupInvitationAcceptController implements GroupInvitationApi.Accep
 	@Override
 	public ResponseEntity<GroupInvitationResponse.Accepted> accept(String authorization, String token) {
 		var accepted = invitations.accept(authorization, token);
-		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).header("Referrer-Policy", "no-referrer")
 				.body(new GroupInvitationResponse.Accepted(accepted.groupId(), accepted.joinedAt()));
 	}
 }

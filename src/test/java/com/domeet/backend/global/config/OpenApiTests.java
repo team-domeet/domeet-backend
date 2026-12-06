@@ -51,11 +51,18 @@ class OpenApiTests {
 				"/paths/~1api~1v1~1groups~1{groupId}~1invitations/post/responses/201/content/application~1json/schema/$ref").asString());
 		assertEquals(Set.of("groupId", "groupName", "profileImageKey", "memberCount", "expiresAt"),
 				document.at("/components/schemas/GroupInvitationPreviewResponse/properties").propertyNames());
+		assertTrue(document.at("/paths/~1api~1v1~1group-invitations~1{token}/get/responses/409/description").asString().contains("GROUP_FULL"));
+		assertTrue(document.at("/paths/~1api~1v1~1group-invitations~1{token}~1accept/post/responses/409/description")
+				.asString().contains("GROUP_INVITATION_REISSUE_REQUIRED"));
 		assertTrue(document.at("/paths/~1api~1v1~1groups~1{groupId}~1invitations/post/security/0").has("accessBearer"));
 		assertFalse(document.at("/paths/~1api~1v1~1group-invitations~1{token}/get").has("security"));
 		assertTrue(document.at("/paths/~1api~1v1~1group-invitations~1{token}~1accept/post/security/0").has("accessBearer"));
 		assertEquals("no-store", document.at(
 				"/paths/~1api~1v1~1group-invitations~1{token}/get/responses/200/headers/Cache-Control/schema/example").asString());
+		assertEquals("no-store", document.at(
+				"/paths/~1api~1v1~1group-invitations~1{token}/get/responses/404/headers/Cache-Control/schema/example").asString());
+		assertEquals("no-referrer", document.at(
+				"/paths/~1api~1v1~1group-invitations~1{token}/get/responses/409/headers/Referrer-Policy/schema/example").asString());
 		assertEquals("#/components/schemas/GroupInvitationAcceptedResponse", document.at(
 				"/paths/~1api~1v1~1group-invitations~1{token}~1accept/post/responses/201/content/application~1json/schema/$ref").asString());
 		assertEquals(Set.of("200", "400", "401", "500", "501", "503"),

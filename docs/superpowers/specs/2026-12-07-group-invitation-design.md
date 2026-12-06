@@ -18,7 +18,7 @@
 2. `GET /api/v1/group-invitations/{token}`은 로그인 전 화면을 위한 bearer-token 미리보기다. 활성 초대의 그룹 ID·이름·사진 키·현재 인원·만료 시각만 반환한다. 멤버 개인정보는 포함하지 않는다. 미리보기에서 그룹 참여를 자동 처리하지 않는다.
 3. `POST /api/v1/group-invitations/{token}/accept`는 로그인된 활성 회원의 명시적 수락이다. 201 응답은 `groupId`, `joinedAt`을 반환한다. 같은 토큰 재요청, 이미 가입된 회원, 정원 초과, 만료, 사용 완료는 별개 오류로 응답한다.
 
-오류 초안: 잘못된 토큰·해체 그룹 `GROUP_INVITATION_NOT_FOUND` 또는 `GROUP_NOT_FOUND` 404, 만료 `GROUP_INVITATION_EXPIRED` 410, 사용 완료 `GROUP_INVITATION_ALREADY_USED` 409, 이미 가입 `GROUP_ALREADY_MEMBER` 409, 그룹 정원 초과 `GROUP_FULL` 409, 회원 소속 한도는 기존 `GROUP_MEMBERSHIP_LIMIT_EXCEEDED` 409, 이용 제한 `GROUP_JOIN_FORBIDDEN` 403, 미연결 제재·채팅 확인 `GROUP_INTEGRATION_UNAVAILABLE` 503.
+오류 초안: 잘못된 토큰·해체 그룹 `GROUP_INVITATION_NOT_FOUND` 또는 `GROUP_NOT_FOUND` 404, 만료 `GROUP_INVITATION_EXPIRED` 410, 사용 완료 `GROUP_INVITATION_ALREADY_USED` 409, 이미 가입 `GROUP_ALREADY_MEMBER` 409, 정원 초과 `GROUP_FULL` 409, 회원당 활성 소속 한도 `GROUP_MEMBERSHIP_LIMIT_EXCEEDED` 409, 탈퇴 이후 발급된 새 링크 필요 `GROUP_INVITATION_REISSUE_REQUIRED` 409, 이용 제한 `GROUP_JOIN_FORBIDDEN` 403, 미연결 제재·채팅 확인 `GROUP_INTEGRATION_UNAVAILABLE` 503.
 
 초대 발급마다 독립 토큰을 만든다. 새 링크 발급이 이전 링크를 취소하지 않는다. 그룹장이 복수 인원을 초대할 때 한 사람이 수락하면 해당 토큰 하나만 소모한다. 탈퇴 이력이 있는 사람은 새로 발급한 초대만 사용할 수 있다.
 

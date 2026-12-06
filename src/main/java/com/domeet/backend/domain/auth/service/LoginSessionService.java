@@ -100,7 +100,11 @@ public class LoginSessionService {
 
 	@Transactional(readOnly = true)
 	public long requireActiveMember(String authorization) {
-		Instant now = clock.statementTime();
+		return requireActiveMember(authorization, clock.statementTime());
+	}
+
+	@Transactional(readOnly = true)
+	public long requireActiveMember(String authorization, Instant now) {
 		var access = verifyAccessToken(authorization, now);
 		if (!sessions.existsActiveSession(access.sessionId(), access.userId(), now)) {
 			throw new CustomException(ErrorCode.INVALID_ACCESS_TOKEN);

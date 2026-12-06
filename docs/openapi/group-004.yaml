@@ -28,13 +28,16 @@ paths:
         '201':
           description: 초대 링크 발급. 원문 토큰은 이 응답에서만 한 번 반환된다.
           headers:
-            Cache-Control:
-              schema: {type: string, example: no-store}
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/GroupInvitationIssueResponse'}
         '400':
           description: 잘못된 groupId 경로 값
+          headers:
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -43,21 +46,32 @@ paths:
           headers:
             WWW-Authenticate:
               schema: {type: string, example: Bearer}
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '403':
           description: GROUP_INVITATION_ISSUE_FORBIDDEN. 정식 그룹장이 아님
+          headers:
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '404':
           description: GROUP_NOT_FOUND. 존재하지 않거나 활성 상태가 아님
+          headers:
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
           description: 예상하지 못한 서버 오류
+          headers:
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -80,28 +94,40 @@ paths:
         '200':
           description: 활성·미사용·미만료 초대 미리보기
           headers:
-            Cache-Control:
-              schema: {type: string, example: no-store}
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/GroupInvitationPreviewResponse'}
         '404':
           description: GROUP_INVITATION_NOT_FOUND 또는 GROUP_NOT_FOUND
+          headers:
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: GROUP_INVITATION_ALREADY_USED
+          description: GROUP_INVITATION_ALREADY_USED 또는 GROUP_FULL. 미리보기 뒤 수락 전까지 좌석은 예약되지 않으므로 수락 시 다시 확인한다.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '410':
           description: GROUP_INVITATION_EXPIRED
+          headers:
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
           description: 예상하지 못한 서버 오류
+          headers:
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -126,8 +152,8 @@ paths:
         '201':
           description: 그룹 가입 완료
           headers:
-            Cache-Control:
-              schema: {type: string, example: no-store}
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/GroupInvitationAcceptedResponse'}
@@ -136,42 +162,69 @@ paths:
           headers:
             WWW-Authenticate:
               schema: {type: string, example: Bearer}
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '403':
           description: GROUP_JOIN_FORBIDDEN. 가입 자격 또는 이용 상태 확인 실패
+          headers:
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '404':
           description: GROUP_INVITATION_NOT_FOUND 또는 GROUP_NOT_FOUND
+          headers:
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
           description: >-
             GROUP_INVITATION_ALREADY_USED, GROUP_ALREADY_MEMBER, GROUP_FULL,
-            GROUP_MEMBERSHIP_LIMIT_EXCEEDED
+            GROUP_INVITATION_REISSUE_REQUIRED, GROUP_MEMBERSHIP_LIMIT_EXCEEDED
+          headers:
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '410':
           description: GROUP_INVITATION_EXPIRED
+          headers:
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
           description: 예상하지 못한 서버 오류
+          headers:
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '503':
           description: GROUP_INTEGRATION_UNAVAILABLE. 제재 또는 채팅 연동을 확인할 수 없음
+          headers:
+            Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
+            Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
 components:
+  headers:
+    InvitationCacheControl:
+      description: 초대 토큰이 캐시에 저장되지 않도록 한다.
+      schema: {type: string, example: no-store}
+    InvitationReferrerPolicy:
+      description: 초대 토큰 경로가 Referer로 전달되지 않도록 한다.
+      schema: {type: string, example: no-referrer}
   securitySchemes:
     accessBearer:
       type: http

@@ -23,6 +23,7 @@ public class GroupInvitationController implements GroupInvitationApi.Issue {
 	public ResponseEntity<GroupInvitationResponse.Issued> issue(String authorization, long groupId) {
 		var issued = invitations.issue(authorization, groupId);
 		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+				.header("Referrer-Policy", "no-referrer")
 				.body(new GroupInvitationResponse.Issued(issued.token(), issued.expiresAt()));
 	}
 }

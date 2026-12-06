@@ -56,4 +56,8 @@ public class GroupInvitation {
 	public Instant getUsedAt() {
 		return usedAt;
 	}
+
+	public Instant getCreatedAt() {
+		return createdAt;
+	}
 }

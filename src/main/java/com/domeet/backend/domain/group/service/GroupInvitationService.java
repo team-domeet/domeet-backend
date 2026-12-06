@@ -78,6 +78,9 @@ public class GroupInvitationService {
 		if (!invitation.getExpiresAt().isAfter(clock.statementTime())) {
 			throw new CustomException(ErrorCode.GROUP_INVITATION_EXPIRED);
 		}
+		if (invitation.getMemberCount() >= 6) {
+			throw new CustomException(ErrorCode.GROUP_FULL);
+		}
 		return new InvitePreview(invitation.getGroupId(), invitation.getGroupName(), invitation.getProfileImageKey(),
 				invitation.getMemberCount().intValue(), invitation.getExpiresAt());
 	}
@@ -95,15 +98,20 @@ public class GroupInvitationService {
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
 		var invitation = invitations.lockByTokenHash(tokenHash)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_INVITATION_NOT_FOUND));
+		Instant joinedAt = clock.statementTime();
+		sessions.requireActiveMember(authorization, joinedAt);
 		if (invitation.getUsedAt() != null) {
 			throw new CustomException(ErrorCode.GROUP_INVITATION_ALREADY_USED);
 		}
-		Instant joinedAt = clock.statementTime();
 		if (!invitation.getExpiresAt().isAfter(joinedAt)) {
 			throw new CustomException(ErrorCode.GROUP_INVITATION_EXPIRED);
 		}
 		if (members.existsByGroupIdAndUserIdAndLeftAtIsNull(candidate.getGroupId(), userId)) {
 			throw new CustomException(ErrorCode.GROUP_ALREADY_MEMBER);
+		}
+		Instant lastLeftAt = members.findLastLeftAt(candidate.getGroupId(), userId);
+		if (lastLeftAt != null && !invitation.getCreatedAt().isAfter(lastLeftAt)) {
+			throw new CustomException(ErrorCode.GROUP_INVITATION_REISSUE_REQUIRED);
 		}
 		eligibility.requireEligible(userId);
 		if (members.countActiveMembers(candidate.getGroupId(), UserStatus.ACTIVE) >= 6) {
@@ -149,6 +157,10 @@ public class GroupInvitationService {
 	}
 
 	public record InviteCreated(String token, Instant expiresAt) {
+		@Override
+		public String toString() {
+			return "InviteCreated[token=<redacted>, expiresAt=" + expiresAt + "]";
+		}
 	}
 
 	public record InvitePreview(long groupId, String groupName, String profileImageKey, int memberCount, Instant expiresAt) {

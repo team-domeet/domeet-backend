@@ -16,7 +16,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "domeet.group.mock.allowed-user-ids=900000001,900000002,900000007")
+@SpringBootTest(properties = "domeet.group.mock.allowed-user-ids=900000001,900000002,900000003,900000007")
 @AutoConfigureMockMvc
 @ActiveProfiles("group-mock")
 class GroupInvitationAcceptPostgresTests extends GroupTestSupport {
@@ -50,7 +50,8 @@ class GroupInvitationAcceptPostgresTests extends GroupTestSupport {
 
 		String used = issue(groupId);
 		accept(used, 900000002).andExpect(status().isCreated());
-		accept(used, 900000003).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GROUP_INVITATION_ALREADY_USED"));
+		accept(used, 900000003).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GROUP_INVITATION_ALREADY_USED"))
+				.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Cache-Control", "no-store"));
 
 		String expired = issue(groupId);
 		jdbc.sql("UPDATE group_invitations SET created_at=statement_timestamp()-interval '8 days', expires_at=statement_timestamp()-interval '1 second' WHERE token_hash=:hash")
@@ -76,12 +77,19 @@ class GroupInvitationAcceptPostgresTests extends GroupTestSupport {
 
 		long freshGroup = seedGroup(900000001);
 		String oldInvitation = issue(freshGroup);
+		String oldUnusedInvitation = issue(freshGroup);
+		String anotherOldInvitation = issue(freshGroup);
 		accept(oldInvitation, 900000002).andExpect(status().isCreated());
 		jdbc.sql("UPDATE group_members SET left_at=statement_timestamp(), leave_reason='LEFT' WHERE group_id=:groupId AND user_id=900000002")
 				.param("groupId", freshGroup).update();
 		accept(oldInvitation, 900000002).andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("GROUP_INVITATION_ALREADY_USED"));
+		accept(oldUnusedInvitation, 900000002).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("GROUP_INVITATION_REISSUE_REQUIRED"));
+		accept(oldUnusedInvitation, 900000003).andExpect(status().isCreated());
 		accept(issue(freshGroup), 900000002).andExpect(status().isCreated());
+		accept(anotherOldInvitation, 900000002).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("GROUP_ALREADY_MEMBER"));
 		assertEquals(2, jdbc.sql("SELECT count(*) FROM group_members WHERE group_id=:groupId AND user_id=900000002")
 				.param("groupId", freshGroup).query(Integer.class).single());
 	}
