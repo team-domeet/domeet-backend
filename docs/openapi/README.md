@@ -25,6 +25,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | API | 현재 구현 범위 |
 | --- | --- |
 | `POST /api/v1/groups` | 그룹·최초 가입·관심사 실제 저장. 정재 담당 연동은 명시적 group-mock fixture에서 검증하며 일반 환경은 503 |
+| `GET /api/v1/groups/{groupId}` | 활성 회원의 활성 그룹 상세 조회. 비멤버도 조회 가능하며 해체 그룹은 동일 404. 멤버는 닉네임·사진 키만 반환 |
 | `GET /api/v1/terms` | 필수 개발용 초안의 ID·버전·필수 여부와 draft=true. 본문 제공 없음 |
 | `POST /api/v1/auth/social-logins` | 활성 Google 회원의 세션 발급과 신규·가입 중 계정의 가입 진입 및 재개 |
 | `POST /api/v1/auth/token-refreshes` | 동일 세션 토큰 갱신 및 리프레시 토큰 교체 |
@@ -37,6 +38,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | `POST /api/v1/auth/signup/completions` | 관심사 제출 및 가입 완료 |
 
 - [group-001.yaml](group-001.yaml)은 GROUP-001의 승인·구현 계약이다. 채팅·사진·제재의 실제 연동은 아직이며 [연동 안내](../integration/group-creation.md)의 교체 지점을 따른다.
+- [group-002.yaml](group-002.yaml)은 GROUP-002 상세 조회의 경로·접근·응답 계약이다. 그룹과 멤버 정보는 기존 DB에서 읽으며 새 테이블이나 외부 연동은 추가하지 않는다.
 - [auth-002.yaml](auth-002.yaml)은 현재 Google 로그인 세션 발급·갱신·가입 재개와 카카오·Apple 예정 계약을 포함한다. `social-login-attempts`는 아직 서버에 구현되지 않았다.
 - [auth-001.yaml](auth-001.yaml)은 현재 가입 검증 API의 계약이다. 관심사 제출 성공 시 회원을 활성화한다. 세션 발급은 기존 회원의 AUTH-002 로그인에서 수행한다.
 - [terms.yaml](terms.yaml)은 COMMON-005에서 추가한 초안 목록 조회 계약이다. 정식 약관 본문·상세 조회·독립 동의 이력 계약은 후속 협의 범위다. 기존 Notion API 명세의 가입 네 API 경로·응답은 변경하지 않는다.

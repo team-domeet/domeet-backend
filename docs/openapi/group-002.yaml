@@ -1,0 +1,111 @@
+openapi: 3.1.0
+info:
+  title: 두밋 GROUP-002 그룹 상세 조회
+  version: v1
+  description: >-
+    2026-12-07 승인 계약 초안. 그룹 ID·활성 로그인 검증 후 현재 ACTIVE 그룹 상세를 반환한다.
+    비멤버도 조회할 수 있고, 존재하지 않거나 해체된 그룹은 같은 404로 응답한다.
+paths:
+  /api/v1/groups/{groupId}:
+    get:
+      operationId: getGroupDetail
+      tags: [그룹]
+      summary: 그룹 상세 조회
+      description: >-
+        그룹명·사진 키·소개·지역·관심사·활성 멤버와 인원 수를 현재 저장값으로 반환한다.
+        멤버는 활성 소속이며 ACTIVE 회원인 경우에만 포함한다. 멤버의 닉네임·프로필 사진 키만 노출하며
+        성별·출생연도·소개·개인 지역·개인 관심사는 반환하지 않는다.
+        관심 등록·매칭 신청·초대 수락은 각각 DISCOVER-003·MATCH·GROUP-004에서 처리한다.
+      security:
+        - accessBearer: []
+      parameters:
+        - in: path
+          name: groupId
+          required: true
+          description: 조회할 그룹 ID
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: 활성 그룹 상세
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GroupDetailResponse'}
+        '400':
+          description: 그룹 ID 경로 값이 올바르지 않음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: INVALID_ACCESS_TOKEN. 유효하지 않은 토큰·세션·회원 상태
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: GROUP_NOT_FOUND. 존재하지 않거나 해체된 그룹
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 예상하지 못한 서버 오류
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    GroupDetailResponse:
+      type: object
+      required: [id, name, profileImageKey, description, region, interests, members, memberCount]
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        profileImageKey: {type: [string, 'null']}
+        description: {type: [string, 'null']}
+        region: {$ref: '#/components/schemas/GroupRegionResponse'}
+        interests:
+          type: array
+          items: {$ref: '#/components/schemas/GroupInterestResponse'}
+        members:
+          type: array
+          maxItems: 6
+          items: {$ref: '#/components/schemas/GroupMemberDetailResponse'}
+        memberCount:
+          type: integer
+          minimum: 0
+          maximum: 6
+          description: 공개된 멤버 배열의 길이
+    GroupRegionResponse:
+      type: object
+      required: [code, name]
+      properties:
+        code: {type: string}
+        name: {type: string}
+    GroupInterestResponse:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: integer, format: int32}
+        name: {type: string}
+    GroupMemberDetailResponse:
+      type: object
+      required: [userId, nickname, profileImageKey]
+      properties:
+        userId: {type: integer, format: int64}
+        nickname: {type: string}
+        profileImageKey: {type: string}
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}
