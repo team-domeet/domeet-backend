@@ -1,0 +1,47 @@
+package com.domeet.backend.domain.group.controller.docs;
+
+import com.domeet.backend.domain.group.dto.GroupRequest;
+import com.domeet.backend.domain.group.dto.GroupResponse;
+import com.domeet.backend.global.exception.ErrorResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+@Tag(name = "그룹")
+@RequestMapping("/api/v1/groups")
+public interface GroupApi {
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "createGroup", summary = "그룹 생성",
+			description = "같은 회원·생성 키·본문 재시도는 최초 ID와 시각을 반환합니다. 현재 채팅·사진·제재는 group-mock 프로필의 명시적 fixture로만 검증하며 실제 채팅방은 생성하지 않습니다. 일반 환경은 미연결 503입니다.")
+	@ApiResponse(responseCode = "201", description = "최초 생성 또는 동일 요청 재시도",
+			content = @Content(schema = @Schema(implementation = GroupResponse.Created.class)))
+	@ApiResponse(responseCode = "400", description = "입력·생성 키·지역·관심사·사진 오류",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "403", description = "그룹 생성 자격 없음",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "409", description = "소속·그룹장 한도 또는 생성 키 재사용 충돌",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "503", description = "필수 연동 미연결",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<GroupResponse.Created> create(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Parameter(description = "한 생성 동작에서 재사용할 UUID", required = true)
+			@RequestHeader(value = "Idempotency-Key", required = false) String requestKey,
+			@Valid @RequestBody GroupRequest.Create request);
+}
