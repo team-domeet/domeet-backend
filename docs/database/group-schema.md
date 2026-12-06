@@ -1,0 +1,42 @@
+# 그룹 생성 스키마 대조
+
+GROUP-001 · [이슈 #34](https://github.com/team-domeet/domeet-backend/issues/34) · [승인 설계](../superpowers/specs/2026-12-06-group-creation-design.md)
+
+V7은 기존 V1~V6 이후 그룹 생성에 필요한 세 테이블을 추가한다. regions·interests·users는 기존 테이블을 참조한다. 기존 마이그레이션·인증 테이블은 수정하지 않는다. 운영 마스터 데이터나 채팅 테이블은 생성하지 않는다.
+
+| 테이블 | 매핑·제약 |
+| --- | --- |
+| groups | 논리 설계의 그룹명·소개·선택 사진·지역·정식/임시 그룹장·ACTIVE/DISBANDED·생성/수정/해체 시각. Group은 BaseTimeEntity 사용 |
+| group_members | 독립 가입 이력 ID·그룹/회원 FK·가입/탈퇴/생성 시각·탈퇴 사유. 활성 (group_id,user_id) 부분 UNIQUE |
+| group_interests | (group_id,interest_id) 복합 PK. 그룹·관심사 FK. Group의 ElementCollection으로 저장 |
+
+## 승인된 논리 설계 확장
+
+2026-12-07 사용자가 그룹 생성 API·중복 방지 컬럼 2개·목 연동 설계를 승인했다.
+
+- `groups.creation_request_id UUID NOT NULL`: 전역 UNIQUE `uq_groups_creation_request`.
+- `groups.creation_request_hash CHAR(64) NOT NULL`: 소문자 16진수 64자리 CHECK. JPA는 `@JdbcTypeCode(SqlTypes.CHAR)`로 고정 길이 타입을 일치시킨다.
+- 두 컬럼은 JPA에서 `updatable=false`다. 그룹장 변경에 종속시키지 않는다.
+- 해시는 서버에서 검증한 최초 회원 ID와 이름·소개·사진 키·지역·정렬된 관심사 ID를 JSON 배열로 직렬화한 SHA-256이다. NULL과 빈 문자열을 구별하며 그룹 정보 수정으로 다시 계산하지 않는다.
+- 생성 키와 해시는 외부 응답에 노출하지 않는다. 응답은 id·DB created_at만 반환하므로 위임·수정·해체 이후에도 최초 결과를 재현한다.
+
+기존 Notion 테이블 상세에 없던 위 두 컬럼은 이 승인 문서와 V7에 명시한다. 원격 Notion·ERD Cloud는 자동 수정하지 않았다. PR 리뷰에서 팀 공유와 마이그레이션 번호 중복을 확인한다.
+
+## DB와 서비스의 책임
+
+DB는 이름 길이, 그룹 상태/해체 시각 일치, 가입/탈퇴 시각 순서, 탈퇴 사유 일치, FK·PK·생성 키 UNIQUE·활성 소속 부분 UNIQUE를 검증한다. 무조건적인 CASCADE는 사용하지 않는다.
+
+그룹장 자격·회원별 소속 5개·그룹장 3개·그룹 정원 6명·관심사 1~5개와 활성 마스터 여부는 서비스가 판정한다. 현재 API는 생성자 한 명으로 그룹을 생성한다. 후속 가입 API에서도 사용자 → 그룹 순으로 잠그고 정원을 재검증해야 한다. 임시 그룹장 승계·탈퇴·해체 로직은 이번 범위에 없다.
+
+GroupService는 사용자 잠금을 얻은 후 활성 회원·세션을 다시 검사하고 제재 계약을 호출한다. 같은 생성 키의 재시도는 한도·마스터·사진 재검사 전에 처리한다. 신규 생성은 그룹·최초 소속·관심사와 같은 트랜잭션에 참여하는 채팅 계약이 모두 성공해야 커밋한다. 생성 키 경합의 지정된 UNIQUE 위반만 409로 변환하며 다른 DB 오류를 일괄 충돌로 바꾸지 않는다.
+
+서버 시각은 TIMESTAMPTZ·Instant를 유지한다. 생성 응답은 SQL 스칼라 projection으로 DB에 저장된 시각을 읽어 JVM과 PostgreSQL의 정밀도 차이가 재시도 응답에 나타나지 않게 한다.
+
+## 검증
+
+- 빈 PostgreSQL 17에서 V1~V7 적용·Hibernate validate·전체 테스트.
+- 별도 V1~V6 DB에 V7 적용한 뒤 기존 회원 데이터 보존·그룹 생성 검증.
+- 실제 DB에서 FK·관심사 PK·생성 키 UNIQUE·활성 소속 부분 UNIQUE와 과거 가입 이력 공존 검증.
+- 같은 키·다른 회원·한도 경합, 로그아웃 경합, 연동 실패 전체 롤백 검증.
+
+현재 개발용 채팅 어댑터는 호출만 기록한다. 실제 채팅 테이블의 유일 제약·참여 이력과 채팅 저장의 원자성은 정재의 실제 어댑터 병합 후 추가 통합 검증이 필요하다.

@@ -1,0 +1,138 @@
+openapi: 3.0.3
+info:
+  title: 두밋 GROUP-001 그룹 생성
+  version: v1
+  description: >-
+    2026-12-07 승인 계약. 그룹 데이터는 실제 PostgreSQL에 저장한다.
+    현재 정재 담당 채팅·사진·제재는 group-mock 프로필의 명시적 fixture로만 검증하며
+    실제 채팅방은 생성하지 않는다. 일반 프로필에서는 미연결 503으로 중단한다.
+paths:
+  /api/v1/groups:
+    post:
+      operationId: createGroup
+      tags: [그룹]
+      summary: 그룹 생성
+      description: >-
+        그룹·그룹장 최초 가입·관심사를 같은 트랜잭션에서 저장한다.
+        동일 회원·생성 키·정규화 본문의 재시도는 최초 id·createdAt을 반환하며
+        이후 그룹 수정·위임·탈퇴·해체를 되돌리지 않는다.
+        정규화는 이름 앞뒤 공백 제거와 관심사 정렬이다.
+        다른 본문이나 다른 회원의 동일 키 사용은 409다.
+        재시도도 현재 활성 회원·세션과 그룹 생성 자격 검증을 통과해야 한다.
+      security:
+        - accessBearer: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          description: 한 생성 동작에서 재사용할 표준 36자리 UUID. 대문자도 허용한다.
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateGroupRequest'}
+            example:
+              name: 우리 그룹
+              regionCode: fixture-dong
+              interestIds: [32001, 32002]
+      responses:
+        '201':
+          description: 최초 생성 또는 동일 요청 재시도. 상세 상태는 후속 GROUP-002에서 제공한다.
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CreatedGroupResponse'}
+        '400':
+          description: >-
+            본문 바인딩·JSON 오류는 HTTP_400. 생성 키·일반 입력 오류는 INVALID_REQUEST.
+            지역은 INVALID_GROUP_REGION, 관심사는 INVALID_GROUP_INTERESTS,
+            사진은 INVALID_GROUP_PHOTO. 오류 응답에는 내부 SQL이나 입력 원문을 포함하지 않는다.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example: {code: INVALID_REQUEST, message: 잘못된 요청입니다.}
+        '401':
+          description: INVALID_ACCESS_TOKEN. 토큰·세션·회원 상태 검증 실패.
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '403':
+          description: GROUP_CREATION_FORBIDDEN. 명시적 목 허용 회원이 아니거나 실제 자격 검증 거절.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: >-
+            GROUP_MEMBERSHIP_LIMIT_EXCEEDED(현재 소속 5개),
+            GROUP_LEADERSHIP_LIMIT_EXCEEDED(현재 정식 그룹장 3개),
+            GROUP_CREATION_REQUEST_CONFLICT(생성 키를 다른 본문·회원으로 사용).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: INTERNAL_SERVER_ERROR. 예상하지 못한 내부 오류.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: GROUP_INTEGRATION_UNAVAILABLE. 필수 연동 미연결 또는 연동 사용 불가.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    CreateGroupRequest:
+      type: object
+      required: [name, regionCode, interestIds]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 20
+          description: 앞뒤 공백 제거 후 Unicode 코드 포인트 기준 2~20자.
+        description:
+          type: string
+          nullable: true
+          maxLength: 200
+          description: 선택 소개. Unicode 코드 포인트 기준 200자 이내.
+        profileImageKey:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: >-
+            선택 사진 키. URL·절대 경로·상위 경로·빈 문자열은 거절한다.
+            현재 회원이 사용할 수 있는 자산인지 어댑터가 검증한다.
+        regionCode:
+          type: string
+          maxLength: 20
+          description: 활성 EUPMYEONDONG 코드. 지역·관심사는 실제 마스터 또는 명시적 로컬 fixture를 사용한다.
+        interestIds:
+          type: array
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          items: {type: integer, minimum: 1, maximum: 32767}
+          description: 서로 다른 활성 관심사 ID.
+    CreatedGroupResponse:
+      type: object
+      required: [id, createdAt]
+      properties:
+        id: {type: integer, format: int64, description: 생성된 그룹 ID}
+        createdAt: {type: string, format: date-time, description: DB에 저장된 최초 생성 시각}
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}

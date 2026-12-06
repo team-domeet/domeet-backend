@@ -82,9 +82,9 @@
 - Consumes: actual implemented request/response/error/configuration contracts.
 - Produces: reviewer-ready PR with exact fixture setup, three replacement contracts and actual validation evidence.
 
-- [ ] Document API fields·security·statuses·UUID retry semantics and current mock-only integration status.
-- [ ] Document DDL expansion and join/leave/transfer locking obligations without implementing those features.
-- [ ] Document actual mock property format, no automatic production fixtures, and transaction/idempotency requirements for Jaengjae's adapters.
-- [ ] Validate YAML syntax, compare Swagger against endpoint tests, run clean full build and migration upgrade V1~V6→V7 against disposable DB.
+- [x] Document API fields·security·statuses·UUID retry semantics and current mock-only integration status.
+- [x] Document DDL expansion and join/leave/transfer locking obligations without implementing those features.
+- [x] Document actual mock property format, no automatic production fixtures, and transaction/idempotency requirements for Jaengjae's adapters.
+- [x] Validate YAML syntax, compare Swagger against endpoint tests, run clean full build and migration upgrade V1~V6→V7 against disposable DB.
 - [ ] Apply `requesting-code-review` with one independent whole-branch reviewer; fix material findings with failing tests first.
 - [ ] Run final relevant checks, commit docs, push only feature branch, rewrite PR #35 as implementation with Closes #34 and mark ready. Do not merge.
