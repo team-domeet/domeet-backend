@@ -62,15 +62,15 @@
 - Consumes: Task 1 API and integration contracts. Test-only adapters can throw after DB writes; production code gets no test cleanup methods.
 - Produces: regression coverage proving the approved transaction and disclosure contract.
 
-- [ ] Write failing tests for missing/invalid UUID; Unicode 2/20/21 boundaries; description 200/201; 0/6/null/duplicate/inactive interests; invalid/inactive/non-leaf region; unowned photo.
-- [ ] Write failing tests for missing/tampered/expired/revoked token, non-ACTIVE member, eligibility rejection and normal-profile unavailability.
-- [ ] Write failing tests for 4→5 membership, 2→3 leadership, existing max rejection, inactive history exclusion.
-- [ ] Write failing tests for same-key sequential/concurrent replay, changed payload conflict, cross-user key race and different-key limit races. Expected group count never exceeds limit and creation hook executes once per committed creation.
-- [ ] Write replay tests after direct fixture changes to leader/name/interests/status and verify immutable response and no new rows.
-- [ ] Write rollback test with transaction-participating test chat adapter: persist marker, throw, assert no group/member/interest/marker, allow retry then one creation.
-- [ ] Write DB constraint tests for membership partial uniqueness, history coexistence, FK and malformed names/status/request hashes.
-- [ ] Run each added test before its fix, inspect failure, implement only missing behavior, rerun to green.
-- [ ] Run whole suite and `git diff --check`, commit `test: 그룹 생성 경계와 동시성 및 롤백 검증 (#34)` (include fixes if needed).
+- [x] Write failing tests for missing/invalid UUID; Unicode 2/20/21 boundaries; description 200/201; 0/6/null/duplicate/inactive interests; invalid/inactive/non-leaf region; unowned photo.
+- [x] Write failing tests for missing/tampered/expired/revoked token, non-ACTIVE member, eligibility rejection and normal-profile unavailability.
+- [x] Write failing tests for 4→5 membership, 2→3 leadership, existing max rejection, inactive history exclusion.
+- [x] Write failing tests for same-key sequential/concurrent replay, changed payload conflict, cross-user key race and different-key limit races. Expected group count never exceeds limit and creation hook executes once per committed creation.
+- [x] Write replay tests after direct fixture changes to leader/name/interests/status and verify immutable response and no new rows.
+- [x] Write rollback test with transaction-participating test chat adapter: persist marker, throw, assert no group/member/interest/marker, allow retry then one creation.
+- [x] Write DB constraint tests for membership partial uniqueness, history coexistence, FK and malformed names/status/request hashes.
+- [x] Run each added test before its fix, inspect failure, implement only missing behavior, rerun to green.
+- [x] Run whole suite and `git diff --check`, commit `test: 그룹 생성 경계와 동시성 및 롤백 검증 (#34)` (include fixes if needed).
 
 ### Task 3: 계약·통합 안내와 최종 검증
 

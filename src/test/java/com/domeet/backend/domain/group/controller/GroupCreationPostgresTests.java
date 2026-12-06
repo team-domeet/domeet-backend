@@ -1,25 +1,16 @@
 package com.domeet.backend.domain.group.controller;
 
-import com.domeet.backend.domain.auth.service.LoginSessionService;
-import java.util.Base64;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import java.util.UUID;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -34,36 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @AutoConfigureMockMvc
 @ActiveProfiles("group-mock")
-class GroupCreationPostgresTests {
-
-	@Autowired
-	private MockMvc mvc;
-	@Autowired
-	private JdbcClient jdbc;
-	@Autowired
-	private LoginSessionService sessions;
-
-	@DynamicPropertySource
-	static void signingKey(DynamicPropertyRegistry registry) {
-		registry.add("DOMEET_ACCESS_TOKEN_SECRET", () -> Base64.getEncoder().encodeToString(new byte[32]));
-	}
-
-	@BeforeEach
-	void fixtures() {
-		boolean groupsExist = jdbc.sql("SELECT to_regclass('groups') IS NOT NULL").query(Boolean.class).single();
-		if (groupsExist) {
-			jdbc.sql("DELETE FROM group_interests WHERE group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-g34%')").update();
-			jdbc.sql("DELETE FROM group_members WHERE group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-g34%')").update();
-			jdbc.sql("DELETE FROM groups WHERE region_code LIKE 'test-g34%'").update();
-		}
-		jdbc.sql("DELETE FROM user_sessions WHERE user_id BETWEEN 900000001 AND 900000003").update();
-		jdbc.sql("DELETE FROM users WHERE id BETWEEN 900000001 AND 900000003").update();
-		for (long id = 900000001; id <= 900000003; id++) {
-			jdbc.sql("INSERT INTO users (id, status) OVERRIDING SYSTEM VALUE VALUES (:id, 'ACTIVE')").param("id", id).update();
-		}
-		jdbc.sql("INSERT INTO regions (code,name,level,is_active) VALUES ('test-g34-dong','테스트동','EUPMYEONDONG',true) ON CONFLICT (code) DO UPDATE SET is_active=true").update();
-		jdbc.sql("INSERT INTO interests (id,name,display_order,is_active) VALUES (31001,'관심1',1,true),(31002,'관심2',2,true) ON CONFLICT (id) DO UPDATE SET is_active=true").update();
-	}
+class GroupCreationPostgresTests extends GroupTestSupport {
 
 	@Test
 	void createsGroupWithCreatorAndInterests() throws Exception {
@@ -150,29 +112,18 @@ class GroupCreationPostgresTests {
 		assertEquals(1, groupCount());
 	}
 
-	private int groupCount() {
-		return jdbc.sql("SELECT count(*) FROM groups WHERE region_code='test-g34-dong'").query(Integer.class).single();
+
+	@Test
+	void acceptsOneAndFiveActiveInterests() throws Exception {
+		jdbc.sql("INSERT INTO interests (id,name,display_order,is_active) VALUES (31003,'관심3',3,true),(31004,'관심4',4,true),(31005,'관심5',5,true)").update();
+		request(900000001, UUID.randomUUID().toString(), changed("interestIds", List.of(31001))).andExpect(status().isCreated());
+		request(900000001, UUID.randomUUID().toString(), changed("interestIds", List.of(31001,31002,31003,31004,31005))).andExpect(status().isCreated());
 	}
 
-	private org.springframework.test.web.servlet.ResultActions request(long userId, String key, Map<String, Object> payload) throws Exception {
-		return mvc.perform(post("/api/v1/groups").header("Authorization", "Bearer " + sessions.issue(userId).accessToken())
-				.header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON)
-				.content(JsonMapper.shared().writeValueAsString(payload)));
-	}
-
-	private static Map<String, Object> payload() {
-		var body = new LinkedHashMap<String, Object>();
-		body.put("name", "우리 그룹");
-		body.put("description", "소개");
-		body.put("regionCode", "test-g34-dong");
-		body.put("interestIds", List.of(31001, 31002));
-		return body;
-	}
-
-	private static Map<String, Object> changed(String field, Object value) {
-		var body = payload();
-		body.put(field, value);
-		return body;
+	@Test
+	void rejectsAnotherMembersOwnedPhoto() throws Exception {
+		request(900000002, UUID.randomUUID().toString(), changed("profileImageKey", "group-fixture/first.jpg"))
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_GROUP_PHOTO"));
 	}
 
 }

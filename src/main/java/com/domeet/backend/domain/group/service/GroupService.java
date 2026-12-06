@@ -68,7 +68,7 @@ public class GroupService {
 		var normalized = normalize(command);
 		String hash = fingerprint(userId, normalized);
 		try {
-			return transaction.execute(status -> createLocked(userId, key, hash, normalized));
+			return transaction.execute(status -> createLocked(authorization, userId, key, hash, normalized));
 		} catch (DataIntegrityViolationException exception) {
 			if (isRequestKeyConflict(exception)) {
 				throw new CustomException(ErrorCode.GROUP_CREATION_REQUEST_CONFLICT);
@@ -77,10 +77,11 @@ public class GroupService {
 		}
 	}
 
-	private CreatedGroup createLocked(long userId, UUID key, String hash, CreateCommand command) {
+	private CreatedGroup createLocked(String authorization, long userId, UUID key, String hash, CreateCommand command) {
 		// Keep the user lock first so creation, future joins and leadership transfers share the same limit boundary.
 		users.lockById(userId).filter(user -> user.getStatus() == UserStatus.ACTIVE)
 				.orElseThrow(() -> new CustomException(ErrorCode.INVALID_ACCESS_TOKEN));
+		sessions.requireActiveMember(authorization);
 		eligibility.requireEligible(userId);
 		var existing = groups.findReceiptByRequestId(key);
 		if (existing.isPresent()) {
@@ -121,6 +122,9 @@ public class GroupService {
 		if (command == null || command.name() == null || command.regionCode() == null || command.interestIds() == null) {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
+		for (String text : Arrays.asList(command.name(), command.description(), command.regionCode(), command.profileImageKey())) {
+			requireValidText(text);
+		}
 		String name = command.name().strip();
 		if (length(name) < 2 || length(name) > 20 || length(command.description()) > 200
 				|| command.regionCode().isBlank() || length(command.regionCode()) > 20
@@ -135,6 +139,13 @@ public class GroupService {
 			throw new CustomException(ErrorCode.INVALID_GROUP_PHOTO);
 		}
 		return new CreateCommand(name, command.description(), photo, command.regionCode(), command.interestIds().stream().sorted().toList());
+	}
+
+	private void requireValidText(String value) {
+		if (value != null && value.codePoints().anyMatch(point -> point == 0
+				|| (point >= Character.MIN_SURROGATE && point <= Character.MAX_SURROGATE))) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
 	}
 
 	private int length(String value) {

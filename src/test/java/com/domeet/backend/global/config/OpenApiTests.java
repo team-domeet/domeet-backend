@@ -126,6 +126,21 @@ class OpenApiTests {
 				.andExpect(jsonPath("$.validatorUrl").value("none"));
 	}
 
+
+	@Test
+	void documentsGroupSecurityRetryHeaderAndActualErrorStatuses() throws Exception {
+		JsonNode document = document();
+		JsonNode operation = document.at("/paths/~1api~1v1~1groups/post");
+		assertTrue(operation.path("security").get(0).has("accessBearer"));
+		assertEquals(Set.of("201", "400", "401", "403", "409", "500", "503"), operation.path("responses").propertyNames());
+		assertEquals("Bearer", operation.at("/responses/401/headers/WWW-Authenticate/schema/example").asString());
+		assertEquals("no-store", operation.at("/responses/201/headers/Cache-Control/schema/example").asString());
+		assertEquals(1, operation.path("parameters").size());
+		assertEquals("Idempotency-Key", operation.path("parameters").get(0).path("name").asString());
+		assertTrue(operation.path("parameters").get(0).path("required").asBoolean());
+		assertEquals(Set.of("id", "createdAt"), document.at("/components/schemas/CreatedGroupResponse/properties").propertyNames());
+	}
+
 	private JsonNode document() throws Exception {
 		String body = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString();
