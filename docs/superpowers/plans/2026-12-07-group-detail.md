@@ -71,7 +71,7 @@
 
 - [x] Document GET path, active bearer requirement, fields, 200/400/401/404/500 and no-store response.
 - [x] Validate YAML syntax and compare documented fields/statuses against MockMvc and OpenAPI tests.
-- [ ] Run full `./gradlew build --rerun-tasks` against a fresh disposable PostgreSQL and `git diff --check`.
-- [ ] Complete independent code review and address material findings with failing tests first.
-- [ ] Commit `docs: GROUP-002 상세 조회 계약 문서화 (#36)`.
-- [ ] Push only `feat/36-group-detail`, update issue #36, create a review-ready PR targeting `develop`; do not merge.
+- [x] Run full `./gradlew build --rerun-tasks` against a fresh disposable PostgreSQL and `git diff --check`.
+- [x] Complete independent code review and address material findings with failing tests first.
+- [x] Commit `docs: GROUP-002 상세 조회 계약 문서화 (#36)`.
+- [x] Push only `feat/36-group-detail`, update issue #36, create a review-ready PR targeting `develop`; do not merge.
