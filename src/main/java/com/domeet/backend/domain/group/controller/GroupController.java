@@ -25,4 +25,15 @@ public class GroupController implements GroupApi {
 		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
 				.body(new GroupResponse.Created(created.id(), created.createdAt()));
 	}
+
+	@Override
+	public ResponseEntity<GroupResponse.Detail> getDetail(String authorization, long groupId) {
+		var detail = groups.getDetail(authorization, groupId);
+		var region = new GroupResponse.Region(detail.region().code(), detail.region().name());
+		var interests = detail.interests().stream().map(item -> new GroupResponse.Interest(item.id(), item.name())).toList();
+		var members = detail.members().stream()
+				.map(item -> new GroupResponse.Member(item.userId(), item.nickname(), item.profileImageKey())).toList();
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new GroupResponse.Detail(detail.id(), detail.name(),
+				detail.profileImageKey(), detail.description(), region, interests, members, detail.memberCount()));
+	}
 }

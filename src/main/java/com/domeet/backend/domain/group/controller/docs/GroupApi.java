@@ -15,6 +15,8 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -49,4 +51,21 @@ public interface GroupApi {
 			@Parameter(description = "한 생성 동작에서 재사용할 UUID", required = true, schema = @Schema(type = "string", format = "uuid"))
 			@RequestHeader(value = "Idempotency-Key", required = false) String requestKey,
 			@Valid @RequestBody GroupRequest.Create request);
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "getGroupDetail", summary = "그룹 상세 조회",
+			description = "활성 세션 회원은 그룹 소속과 관계없이 활성 그룹 상세를 조회합니다. 해체된 그룹은 찾을 수 없음으로 응답합니다.")
+	@ApiResponse(responseCode = "200", description = "그룹 상세",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(schema = @Schema(implementation = GroupResponse.Detail.class)))
+	@ApiResponse(responseCode = "400", description = "잘못된 그룹 ID", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션",
+			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "존재하지 않거나 해체된 그룹", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping("/{groupId}")
+	ResponseEntity<GroupResponse.Detail> getDetail(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Parameter(description = "그룹 ID", required = true) @PathVariable("groupId") long groupId);
 }

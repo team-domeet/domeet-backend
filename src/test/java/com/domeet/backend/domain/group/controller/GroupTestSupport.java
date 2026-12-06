@@ -44,11 +44,12 @@ abstract class GroupTestSupport {
 		}
 		jdbc.sql("DELETE FROM interests WHERE id BETWEEN 31003 AND 31006").update();
 		jdbc.sql("DELETE FROM user_sessions WHERE user_id BETWEEN 900000001 AND 900000003").update();
+		jdbc.sql("DELETE FROM user_profiles WHERE user_id BETWEEN 900000001 AND 900000003").update();
 		jdbc.sql("DELETE FROM users WHERE id BETWEEN 900000001 AND 900000003").update();
 		for (long id = 900000001; id <= 900000003; id++) {
 			jdbc.sql("INSERT INTO users (id, status) OVERRIDING SYSTEM VALUE VALUES (:id, 'ACTIVE')").param("id", id).update();
 		}
-		jdbc.sql("INSERT INTO regions (code,name,level,is_active) VALUES ('test-g34-dong','테스트동','EUPMYEONDONG',true) ON CONFLICT (code) DO UPDATE SET is_active=true").update();
+		jdbc.sql("INSERT INTO regions (code,name,level,is_active) VALUES ('test-g34-dong','테스트동','EUPMYEONDONG',true) ON CONFLICT (code) DO UPDATE SET name='테스트동',is_active=true").update();
 		jdbc.sql("INSERT INTO interests (id,name,display_order,is_active) VALUES (31001,'관심1',1,true),(31002,'관심2',2,true) ON CONFLICT (id) DO UPDATE SET is_active=true").update();
 	}
 

@@ -33,6 +33,7 @@ public enum ErrorCode {
 	SIGNUP_IDENTITY_DUPLICATE(HttpStatus.CONFLICT, "이미 가입한 계정이 있습니다. 기존 계정으로 로그인해 주세요."),
 
 	// Group
+	GROUP_NOT_FOUND(HttpStatus.NOT_FOUND, "그룹을 찾을 수 없습니다."),
 	GROUP_CREATION_REQUEST_CONFLICT(HttpStatus.CONFLICT, "이미 다른 그룹 생성 요청에 사용된 키입니다."),
 	GROUP_MEMBERSHIP_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "소속 그룹은 최대 5개입니다."),
 	GROUP_LEADERSHIP_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "그룹장은 최대 3개 그룹에서 맡을 수 있습니다."),

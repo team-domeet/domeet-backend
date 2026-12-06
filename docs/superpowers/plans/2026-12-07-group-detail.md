@@ -37,6 +37,7 @@
 - Modify: `src/main/java/com/domeet/backend/domain/group/repository/GroupRepository.java`
 - Modify: `src/main/java/com/domeet/backend/domain/group/repository/GroupMemberRepository.java`
 - Modify: `src/main/java/com/domeet/backend/domain/interest/repository/InterestRepository.java`
+- Modify: `src/main/java/com/domeet/backend/domain/region/entity/Region.java` (map the existing `name` column)
 - Modify: `src/main/java/com/domeet/backend/global/exception/ErrorCode.java`
 - Modify: `src/test/java/com/domeet/backend/domain/group/controller/GroupTestSupport.java`
 - Test: `src/test/java/com/domeet/backend/domain/group/controller/GroupDetailPostgresTests.java`
@@ -46,16 +47,16 @@
 - Consumes: `LoginSessionService.requireActiveMember(String): long`, GROUP-001 `GroupStatus.ACTIVE`, JPA mappings for `Group`, `GroupMember`, `Region`, `Interest`, `User`, `UserProfile`.
 - Produces: `GroupService.getDetail(String authorization, long groupId): GroupDetail`; `GroupRepository.findActiveDetailById(long): Optional<GroupDetailRow>`; `GroupMemberRepository.findActiveDetailByGroupId(long): List<MemberRow>`; `InterestRepository.findDetailsByGroupId(long): List<InterestRow>`; `GroupResponse.Detail` with nested `Region`, `Interest`, `Member` records.
 
-- [ ] Write `returnsLatestActiveGroupDetailToAuthenticatedNonMember`: update persisted group fields after creation, add two ordered ACTIVE profiles, call as a nonmember, assert the current fields, two members and count, exact top-level/member JSON field sets, no gender/birthYear/bio/private profile data, and `Cache-Control: no-store`.
-- [ ] Write `rejectsGroupDetailWithoutActiveSession`: missing bearer returns 401 `INVALID_ACCESS_TOKEN`.
-- [ ] Write `returnsSameNotFoundForUnknownAndDisbandedGroups`: both IDs return 404 `GROUP_NOT_FOUND` with the same error body.
-- [ ] Write `excludesLeftAndWithdrawnMembersFromMembersAndMemberCount`: left memberships and WITHDRAWN accounts are absent and count equals the remaining list length.
-- [ ] Run `./gradlew test --tests '*GroupDetailPostgresTests'`; expect the valid detail request to fail with 404 before the GET route exists.
-- [ ] Implement repository scalar projections; do not return JPA entities from the service or controller.
-- [ ] Implement service auth, ACTIVE-only lookup, detail mapping, and `GROUP_NOT_FOUND` central error.
-- [ ] Implement Docs GET contract and thin controller, returning `Cache-Control: no-store`.
-- [ ] Run targeted tests and OpenAPI test; expect all four named detail tests and the updated OpenAPI path assertion to pass.
-- [ ] Commit `feat: 그룹 상세 조회 API 구현 (#36)`.
+- [x] Write `returnsLatestActiveGroupDetailToAuthenticatedNonMember`: update persisted group fields after creation, add two ordered ACTIVE profiles, call as a nonmember, assert the current fields, two members and count, exact top-level/member JSON field sets, no gender/birthYear/bio/private profile data, and `Cache-Control: no-store`.
+- [x] Write `rejectsGroupDetailWithoutActiveSession`: missing bearer returns 401 `INVALID_ACCESS_TOKEN`.
+- [x] Write `returnsSameNotFoundForUnknownAndDisbandedGroups`: both IDs return 404 `GROUP_NOT_FOUND` with the same error body.
+- [x] Write `excludesLeftAndWithdrawnMembersFromMembersAndMemberCount`: left memberships and WITHDRAWN accounts are absent and count equals the remaining list length.
+- [x] Run `./gradlew test --tests '*GroupDetailPostgresTests'`; observed all four tests fail because the GET route is absent (404/HTTP_404).
+- [x] Implement repository scalar projections; do not return JPA entities from the service or controller.
+- [x] Implement service auth, ACTIVE-only lookup, detail mapping, and `GROUP_NOT_FOUND` central error.
+- [x] Implement Docs GET contract and thin controller, returning `Cache-Control: no-store`.
+- [x] Run targeted detail and OpenAPI tests; all pass, including privacy, nullable schema, path and cache assertions.
+- [x] Commit `feat: 그룹 상세 조회 API 구현 (#36)`.
 
 ### Task 2: OpenAPI and completion verification
 
@@ -68,8 +69,8 @@
 - Consumes: Task 1 HTTP, DTO, error, authentication and cache contracts.
 - Produces: OpenAPI contract matching tests and PR-ready implementation evidence.
 
-- [ ] Document GET path, active bearer requirement, fields, 200/400/401/404/500 and no-store response.
-- [ ] Validate YAML syntax and compare documented fields/statuses against MockMvc and OpenAPI tests.
+- [x] Document GET path, active bearer requirement, fields, 200/400/401/404/500 and no-store response.
+- [x] Validate YAML syntax and compare documented fields/statuses against MockMvc and OpenAPI tests.
 - [ ] Run full `./gradlew build --rerun-tasks` against a fresh disposable PostgreSQL and `git diff --check`.
 - [ ] Complete independent code review and address material findings with failing tests first.
 - [ ] Commit `docs: GROUP-002 상세 조회 계약 문서화 (#36)`.

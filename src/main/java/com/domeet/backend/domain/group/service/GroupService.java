@@ -26,6 +26,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -75,6 +76,19 @@ public class GroupService {
 			}
 			throw exception;
 		}
+	}
+
+	@Transactional(readOnly = true)
+	public GroupDetail getDetail(String authorization, long groupId) {
+		sessions.requireActiveMember(authorization);
+		var group = groups.findDetailByIdAndStatus(groupId, GroupStatus.ACTIVE)
+				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
+		var members = this.members.findActiveDetailByGroupId(groupId, UserStatus.ACTIVE).stream()
+				.map(member -> new MemberDetail(member.getUserId(), member.getNickname(), member.getProfileImageKey())).toList();
+		var groupInterests = interests.findDetailsByGroupId(groupId).stream()
+				.map(interest -> new InterestDetail(interest.getId(), interest.getName())).toList();
+		return new GroupDetail(group.getId(), group.getName(), group.getProfileImageKey(), group.getDescription(),
+				new RegionDetail(group.getRegionCode(), group.getRegionName()), groupInterests, members, members.size());
 	}
 
 	private CreatedGroup createLocked(String authorization, long userId, UUID key, String hash, CreateCommand command) {
@@ -209,5 +223,18 @@ public class GroupService {
 	}
 
 	public record CreatedGroup(long id, Instant createdAt) {
+	}
+
+	public record GroupDetail(long id, String name, String profileImageKey, String description, RegionDetail region,
+			List<InterestDetail> interests, List<MemberDetail> members, int memberCount) {
+	}
+
+	public record RegionDetail(String code, String name) {
+	}
+
+	public record InterestDetail(short id, String name) {
+	}
+
+	public record MemberDetail(long userId, String nickname, String profileImageKey) {
 	}
 }

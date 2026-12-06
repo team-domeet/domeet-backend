@@ -37,7 +37,8 @@ class OpenApiTests {
 	void documentsOnlyImplementedOperationsWithTheirActualResponses() throws Exception {
 		JsonNode document = document();
 		assertEquals(Set.of(LOGIN, "/api/v1/auth/token-refreshes", "/api/v1/auth/logouts", TERMS, IDENTITY, IDENTITY + "/{id}/confirm", "/api/v1/terms",
-				"/api/v1/auth/signup/profile-photos", "/api/v1/auth/signup/profile", "/api/v1/auth/signup/completions", "/api/v1/groups"),
+				"/api/v1/auth/signup/profile-photos", "/api/v1/auth/signup/profile", "/api/v1/auth/signup/completions", "/api/v1/groups",
+				"/api/v1/groups/{groupId}"),
 				document.path("paths").propertyNames());
 		assertEquals(Set.of("200", "400", "401", "500", "501", "503"),
 				document.at("/paths/" + pointer(LOGIN) + "/post/responses").propertyNames());
@@ -139,6 +140,28 @@ class OpenApiTests {
 		assertEquals("Idempotency-Key", operation.path("parameters").get(0).path("name").asString());
 		assertTrue(operation.path("parameters").get(0).path("required").asBoolean());
 		assertEquals(Set.of("id", "createdAt"), document.at("/components/schemas/CreatedGroupResponse/properties").propertyNames());
+	}
+
+	@Test
+	void documentsGroupDetailSecurityPrivacyAndCachePolicy() throws Exception {
+		JsonNode document = document();
+		JsonNode operation = document.at("/paths/" + pointer("/api/v1/groups/{groupId}") + "/get");
+		assertTrue(operation.path("security").get(0).has("accessBearer"));
+		assertEquals(Set.of("200", "400", "401", "404", "500"), operation.path("responses").propertyNames());
+		assertEquals("no-store", operation.at("/responses/200/headers/Cache-Control/schema/example").asString());
+		assertEquals(Set.of("id", "name", "profileImageKey", "description", "region", "interests", "members", "memberCount"),
+				document.at("/components/schemas/GroupDetailResponse/properties").propertyNames());
+		assertEquals(Set.of("userId", "nickname", "profileImageKey"),
+				document.at("/components/schemas/GroupMemberDetailResponse/properties").propertyNames());
+	}
+
+	@Test
+	void documentsNullableGroupFieldsAsPresentAndAllowsNull() throws Exception {
+		JsonNode schema = document().at("/components/schemas/GroupDetailResponse");
+		assertEquals(Set.of("id", "name", "profileImageKey", "description", "region", "interests", "members", "memberCount"),
+				strings(schema.path("required")));
+		assertEquals(Set.of("string", "null"), strings(schema.at("/properties/profileImageKey/type")));
+		assertEquals(Set.of("string", "null"), strings(schema.at("/properties/description/type")));
 	}
 
 	private JsonNode document() throws Exception {
