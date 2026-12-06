@@ -32,6 +32,16 @@ public enum ErrorCode {
 	IDENTITY_CI_MISSING(HttpStatus.UNPROCESSABLE_CONTENT, "중복 가입을 확인할 수 없습니다. 다른 인증 수단으로 다시 시도해 주세요."),
 	SIGNUP_IDENTITY_DUPLICATE(HttpStatus.CONFLICT, "이미 가입한 계정이 있습니다. 기존 계정으로 로그인해 주세요."),
 
+	// Group
+	GROUP_CREATION_REQUEST_CONFLICT(HttpStatus.CONFLICT, "이미 다른 그룹 생성 요청에 사용된 키입니다."),
+	GROUP_MEMBERSHIP_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "소속 그룹은 최대 5개입니다."),
+	GROUP_LEADERSHIP_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "그룹장은 최대 3개 그룹에서 맡을 수 있습니다."),
+	GROUP_CREATION_FORBIDDEN(HttpStatus.FORBIDDEN, "그룹을 생성할 수 없는 회원입니다."),
+	GROUP_INTEGRATION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "그룹 생성에 필요한 연동을 사용할 수 없습니다."),
+	INVALID_GROUP_REGION(HttpStatus.BAD_REQUEST, "활성 동 단위 지역을 선택해 주세요."),
+	INVALID_GROUP_INTERESTS(HttpStatus.BAD_REQUEST, "활성 관심사를 선택해 주세요."),
+	INVALID_GROUP_PHOTO(HttpStatus.BAD_REQUEST, "사용할 수 없는 그룹 사진입니다."),
+
 	// Terms
 	TERMS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "약관 정보를 사용할 수 없습니다.");
 

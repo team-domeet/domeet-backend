@@ -37,7 +37,7 @@ class OpenApiTests {
 	void documentsOnlyImplementedOperationsWithTheirActualResponses() throws Exception {
 		JsonNode document = document();
 		assertEquals(Set.of(LOGIN, "/api/v1/auth/token-refreshes", "/api/v1/auth/logouts", TERMS, IDENTITY, IDENTITY + "/{id}/confirm", "/api/v1/terms",
-				"/api/v1/auth/signup/profile-photos", "/api/v1/auth/signup/profile", "/api/v1/auth/signup/completions"),
+				"/api/v1/auth/signup/profile-photos", "/api/v1/auth/signup/profile", "/api/v1/auth/signup/completions", "/api/v1/groups"),
 				document.path("paths").propertyNames());
 		assertEquals(Set.of("200", "400", "401", "500", "501", "503"),
 				document.at("/paths/" + pointer(LOGIN) + "/post/responses").propertyNames());
@@ -124,6 +124,21 @@ class OpenApiTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.persistAuthorization").value(false))
 				.andExpect(jsonPath("$.validatorUrl").value("none"));
+	}
+
+
+	@Test
+	void documentsGroupSecurityRetryHeaderAndActualErrorStatuses() throws Exception {
+		JsonNode document = document();
+		JsonNode operation = document.at("/paths/~1api~1v1~1groups/post");
+		assertTrue(operation.path("security").get(0).has("accessBearer"));
+		assertEquals(Set.of("201", "400", "401", "403", "409", "500", "503"), operation.path("responses").propertyNames());
+		assertEquals("Bearer", operation.at("/responses/401/headers/WWW-Authenticate/schema/example").asString());
+		assertEquals("no-store", operation.at("/responses/201/headers/Cache-Control/schema/example").asString());
+		assertEquals(1, operation.path("parameters").size());
+		assertEquals("Idempotency-Key", operation.path("parameters").get(0).path("name").asString());
+		assertTrue(operation.path("parameters").get(0).path("required").asBoolean());
+		assertEquals(Set.of("id", "createdAt"), document.at("/components/schemas/CreatedGroupResponse/properties").propertyNames());
 	}
 
 	private JsonNode document() throws Exception {
