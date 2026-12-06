@@ -107,4 +107,38 @@ class GroupCreationBoundaryPostgresTests extends GroupTestSupport {
 		assertEquals(first, replay);
 		assertEquals(1, groupCount());
 	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"{\"name\":true,\"regionCode\":\"test-g34-dong\",\"interestIds\":[31001]}",
+			"{\"name\":\"우리 그룹\",\"regionCode\":\"test-g34-dong\",\"interestIds\":[31001.9]}",
+			"{\"name\":\"우리 그룹\",\"regionCode\":\"test-g34-dong\",\"interestIds\":[\"31001\"]}",
+			"{\"name\":\"우리 그룹\",\"description\":123,\"regionCode\":\"test-g34-dong\",\"interestIds\":[31001]}"
+	})
+	void rejectsScalarCoercionInsteadOfSilentlyChangingSubmittedData(String json) throws Exception {
+		mvc.perform(post("/api/v1/groups").header("Authorization", "Bearer " + sessions.issue(900000001).accessToken())
+				.header("Idempotency-Key", UUID.randomUUID().toString())
+				.contentType(MediaType.APPLICATION_JSON).content(json))
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("HTTP_400"));
+		assertEquals(0, groupCount());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"\u00a0\u00a0", "\u2007\u2007", "\u202f\u202f", "\u0085\u0085"})
+	void rejectsNamesContainingOnlyUnicodeSpaces(String name) throws Exception {
+		request(900000001, UUID.randomUUID().toString(), changed("name", name)).andExpect(status().isBadRequest());
+		assertEquals(0, groupCount());
+	}
+
+	@Test
+	void unicodeEdgeSpacesShareTheSameNormalizedCreationReceipt() throws Exception {
+		String key = UUID.randomUUID().toString();
+		String first = request(900000001, key, changed("name", "\u00a0\u2007우리 그룹\u202f"))
+				.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+		String replay = request(900000001, key, payload()).andExpect(status().isCreated())
+				.andReturn().getResponse().getContentAsString();
+		assertEquals(first, replay);
+		assertEquals(1, groupCount());
+	}
+
 }

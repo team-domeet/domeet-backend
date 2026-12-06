@@ -86,5 +86,5 @@
 - [x] Document DDL expansion and join/leave/transfer locking obligations without implementing those features.
 - [x] Document actual mock property format, no automatic production fixtures, and transaction/idempotency requirements for Jaengjae's adapters.
 - [x] Validate YAML syntax, compare Swagger against endpoint tests, run clean full build and migration upgrade V1~V6→V7 against disposable DB.
-- [ ] Apply `requesting-code-review` with one independent whole-branch reviewer; fix material findings with failing tests first.
-- [ ] Run final relevant checks, commit docs, push only feature branch, rewrite PR #35 as implementation with Closes #34 and mark ready. Do not merge.
+- [x] Apply `requesting-code-review` with one independent whole-branch reviewer; fix material findings with failing tests first.
+- [x] Run final full build (210 tests / 32 classes), HTTP smoke, `git diff --check`, commit docs, push only feature branch, rewrite PR #35 as implementation with Closes #34 and mark ready. Do not merge.

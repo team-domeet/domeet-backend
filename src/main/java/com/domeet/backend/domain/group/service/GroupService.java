@@ -125,7 +125,7 @@ public class GroupService {
 		for (String text : Arrays.asList(command.name(), command.description(), command.regionCode(), command.profileImageKey())) {
 			requireValidText(text);
 		}
-		String name = command.name().strip();
+		String name = trimName(command.name());
 		if (length(name) < 2 || length(name) > 20 || length(command.description()) > 200
 				|| command.regionCode().isBlank() || length(command.regionCode()) > 20
 				|| command.interestIds().isEmpty() || command.interestIds().size() > 5
@@ -146,6 +146,22 @@ public class GroupService {
 				|| (point >= Character.MIN_SURROGATE && point <= Character.MAX_SURROGATE))) {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
+	}
+
+	private String trimName(String value) {
+		int start = 0;
+		int end = value.length();
+		while (start < end && isNameEdgeSpace(value.charAt(start))) {
+			start++;
+		}
+		while (end > start && isNameEdgeSpace(value.charAt(end - 1))) {
+			end--;
+		}
+		return value.substring(start, end);
+	}
+
+	private boolean isNameEdgeSpace(char value) {
+		return Character.isWhitespace(value) || Character.isSpaceChar(value) || value == '\u0085';
 	}
 
 	private int length(String value) {
