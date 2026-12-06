@@ -43,4 +43,17 @@ public class GroupInvitation {
 		this.expiresAt = expiresAt;
 		this.createdAt = createdAt;
 	}
+
+	public void consume(long userId, Instant consumedAt) {
+		this.usedBy = userId;
+		this.usedAt = consumedAt;
+	}
+
+	public Instant getExpiresAt() {
+		return expiresAt;
+	}
+
+	public Instant getUsedAt() {
+		return usedAt;
+	}
 }

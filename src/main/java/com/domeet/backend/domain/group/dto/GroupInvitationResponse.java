@@ -22,4 +22,10 @@ public final class GroupInvitationResponse {
 			@Schema(description = "현재 활성 인원", requiredMode = Schema.RequiredMode.REQUIRED) int memberCount,
 			@Schema(description = "초대 만료 시각", requiredMode = Schema.RequiredMode.REQUIRED) Instant expiresAt) {
 	}
+
+	@Schema(name = "GroupInvitationAcceptedResponse")
+	public record Accepted(
+			@Schema(description = "가입한 그룹 ID", requiredMode = Schema.RequiredMode.REQUIRED) long groupId,
+			@Schema(description = "가입 시각", requiredMode = Schema.RequiredMode.REQUIRED) Instant joinedAt) {
+	}
 }

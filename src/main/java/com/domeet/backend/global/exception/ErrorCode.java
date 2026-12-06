@@ -38,7 +38,7 @@ public enum ErrorCode {
 	GROUP_MEMBERSHIP_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "소속 그룹은 최대 5개입니다."),
 	GROUP_LEADERSHIP_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "그룹장은 최대 3개 그룹에서 맡을 수 있습니다."),
 	GROUP_CREATION_FORBIDDEN(HttpStatus.FORBIDDEN, "그룹을 생성할 수 없는 회원입니다."),
-	GROUP_INTEGRATION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "그룹 생성에 필요한 연동을 사용할 수 없습니다."),
+	GROUP_INTEGRATION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "그룹 기능에 필요한 연동을 사용할 수 없습니다."),
 	GROUP_INVITATION_NOT_FOUND(HttpStatus.NOT_FOUND, "그룹 초대를 찾을 수 없습니다."),
 	GROUP_INVITATION_EXPIRED(HttpStatus.GONE, "그룹 초대 링크가 만료되었습니다."),
 	GROUP_INVITATION_ALREADY_USED(HttpStatus.CONFLICT, "이미 사용한 그룹 초대 링크입니다."),

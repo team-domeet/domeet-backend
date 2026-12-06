@@ -54,4 +54,24 @@ public interface GroupInvitationApi {
 		ResponseEntity<GroupInvitationResponse.Preview> preview(
 				@Parameter(description = "초대 토큰", required = true) @PathVariable("token") String token);
 	}
+
+	@RequestMapping("/api/v1/group-invitations")
+	interface Accept {
+
+		@SecurityRequirement(name = "accessBearer")
+		@Operation(operationId = "acceptGroupInvitation", summary = "그룹 초대 수락",
+				description = "로그인한 회원의 명시적 요청으로 초대를 사용하고 그룹 가입을 처리합니다.")
+		@ApiResponse(responseCode = "201", description = "그룹 가입 완료",
+				content = @Content(schema = @Schema(implementation = GroupInvitationResponse.Accepted.class)))
+		@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "403", description = "그룹 가입 자격 없음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "404", description = "잘못된 초대 또는 해체된 그룹", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "409", description = "사용 완료·중복 가입·정원·회원 소속 제한", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "410", description = "만료된 초대", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+		@ApiResponse(responseCode = "503", description = "제재·채팅 연동 미연결", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+		@PostMapping("/{token}/accept")
+		ResponseEntity<GroupInvitationResponse.Accepted> accept(
+				@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+				@Parameter(description = "초대 토큰", required = true) @PathVariable("token") String token);
+	}
 }

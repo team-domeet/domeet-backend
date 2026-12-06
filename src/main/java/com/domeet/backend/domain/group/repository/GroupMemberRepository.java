@@ -15,6 +15,11 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 			""")
 	long countActiveMemberships(long userId);
 
+	@Query("select count(m) from GroupMember m, User u where m.groupId = :groupId and m.leftAt is null and u.id = m.userId and u.status = :status")
+	long countActiveMembers(long groupId, UserStatus status);
+
+	boolean existsByGroupIdAndUserIdAndLeftAtIsNull(long groupId, long userId);
+
 	@Query("""
 			select p.nickname as nickname, p.profileImageKey as profileImageKey
 			from GroupMember m, User u, UserProfile p

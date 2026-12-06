@@ -66,9 +66,9 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
 	interface GroupInvitationRow {
 		Long getId();
 		Long getGroupId();
-		Instant getExpiresAt();
 		Long getUsedBy();
 		Instant getUsedAt();
+		Instant getExpiresAt();
 		String getGroupName();
 		String getProfileImageKey();
 		Long getMemberCount();

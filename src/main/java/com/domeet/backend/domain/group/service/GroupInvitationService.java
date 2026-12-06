@@ -2,9 +2,13 @@ package com.domeet.backend.domain.group.service;
 
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.group.entity.GroupInvitation;
+import com.domeet.backend.domain.group.entity.GroupMember;
 import com.domeet.backend.domain.group.enums.GroupStatus;
 import com.domeet.backend.domain.group.repository.GroupInvitationRepository;
+import com.domeet.backend.domain.group.repository.GroupMemberRepository;
 import com.domeet.backend.domain.group.repository.GroupRepository;
+import com.domeet.backend.domain.user.enums.UserStatus;
+import com.domeet.backend.domain.user.repository.UserRepository;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
@@ -28,13 +32,22 @@ public class GroupInvitationService {
 	private final GroupRepository groups;
 	private final GroupInvitationRepository invitations;
 	private final DatabaseClock clock;
+	private final UserRepository users;
+	private final GroupMemberRepository members;
+	private final GroupMembershipEligibility eligibility;
+	private final GroupChatMemberAdder chats;
 
 	public GroupInvitationService(LoginSessionService sessions, GroupRepository groups,
-			GroupInvitationRepository invitations, DatabaseClock clock) {
+			GroupInvitationRepository invitations, DatabaseClock clock, UserRepository users, GroupMemberRepository members,
+			GroupMembershipEligibility eligibility, GroupChatMemberAdder chats) {
 		this.sessions = sessions;
 		this.groups = groups;
 		this.invitations = invitations;
 		this.clock = clock;
+		this.users = users;
+		this.members = members;
+		this.eligibility = eligibility;
+		this.chats = chats;
 	}
 
 	@Transactional
@@ -67,6 +80,43 @@ public class GroupInvitationService {
 		}
 		return new InvitePreview(invitation.getGroupId(), invitation.getGroupName(), invitation.getProfileImageKey(),
 				invitation.getMemberCount().intValue(), invitation.getExpiresAt());
+	}
+
+	@Transactional
+	public InviteAccepted accept(String authorization, String token) {
+		long userId = sessions.requireActiveMember(authorization);
+		String tokenHash = hashToken(token);
+		var candidate = groups.findInvitationByTokenHash(tokenHash)
+				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_INVITATION_NOT_FOUND));
+		users.lockById(userId).filter(user -> user.getStatus() == UserStatus.ACTIVE)
+				.orElseThrow(() -> new CustomException(ErrorCode.INVALID_ACCESS_TOKEN));
+		sessions.requireActiveMember(authorization);
+		groups.lockByIdAndStatus(candidate.getGroupId(), GroupStatus.ACTIVE)
+				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
+		var invitation = invitations.lockByTokenHash(tokenHash)
+				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_INVITATION_NOT_FOUND));
+		if (invitation.getUsedAt() != null) {
+			throw new CustomException(ErrorCode.GROUP_INVITATION_ALREADY_USED);
+		}
+		Instant joinedAt = clock.statementTime();
+		if (!invitation.getExpiresAt().isAfter(joinedAt)) {
+			throw new CustomException(ErrorCode.GROUP_INVITATION_EXPIRED);
+		}
+		if (members.existsByGroupIdAndUserIdAndLeftAtIsNull(candidate.getGroupId(), userId)) {
+			throw new CustomException(ErrorCode.GROUP_ALREADY_MEMBER);
+		}
+		eligibility.requireEligible(userId);
+		if (members.countActiveMembers(candidate.getGroupId(), UserStatus.ACTIVE) >= 6) {
+			throw new CustomException(ErrorCode.GROUP_FULL);
+		}
+		if (members.countActiveMemberships(userId) >= 5) {
+			throw new CustomException(ErrorCode.GROUP_MEMBERSHIP_LIMIT_EXCEEDED);
+		}
+		members.saveAndFlush(new GroupMember(candidate.getGroupId(), userId, joinedAt));
+		invitation.consume(userId, joinedAt);
+		invitations.saveAndFlush(invitation);
+		chats.addMember(candidate.getGroupId(), userId);
+		return new InviteAccepted(candidate.getGroupId(), joinedAt);
 	}
 
 	private String newToken() {
@@ -102,5 +152,8 @@ public class GroupInvitationService {
 	}
 
 	public record InvitePreview(long groupId, String groupName, String profileImageKey, int memberCount, Instant expiresAt) {
+	}
+
+	public record InviteAccepted(long groupId, Instant joinedAt) {
 	}
 }

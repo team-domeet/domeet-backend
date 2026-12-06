@@ -38,12 +38,15 @@ class OpenApiTests {
 		JsonNode document = document();
 		assertEquals(Set.of(LOGIN, "/api/v1/auth/token-refreshes", "/api/v1/auth/logouts", TERMS, IDENTITY, IDENTITY + "/{id}/confirm", "/api/v1/terms",
 				"/api/v1/auth/signup/profile-photos", "/api/v1/auth/signup/profile", "/api/v1/auth/signup/completions", "/api/v1/groups",
-				"/api/v1/groups/{groupId}", "/api/v1/groups/{groupId}/invitations", "/api/v1/group-invitations/{token}"),
+				"/api/v1/groups/{groupId}", "/api/v1/groups/{groupId}/invitations", "/api/v1/group-invitations/{token}",
+				"/api/v1/group-invitations/{token}/accept"),
 				document.path("paths").propertyNames());
 		assertEquals(Set.of("201", "401", "403", "404"),
 				document.at("/paths/~1api~1v1~1groups~1{groupId}~1invitations/post/responses").propertyNames());
 		assertEquals(Set.of("200", "404", "409", "410"),
 				document.at("/paths/~1api~1v1~1group-invitations~1{token}/get/responses").propertyNames());
+		assertEquals(Set.of("201", "401", "403", "404", "409", "410", "503"),
+				document.at("/paths/~1api~1v1~1group-invitations~1{token}~1accept/post/responses").propertyNames());
 		assertEquals("#/components/schemas/GroupInvitationIssueResponse", document.at(
 				"/paths/~1api~1v1~1groups~1{groupId}~1invitations/post/responses/201/content/*~1*/schema/$ref").asString());
 		assertEquals(Set.of("groupId", "groupName", "profileImageKey", "memberCount", "expiresAt"),
