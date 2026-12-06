@@ -2,15 +2,37 @@ package com.domeet.backend.domain.group.repository;
 
 import com.domeet.backend.domain.group.entity.Group;
 import com.domeet.backend.domain.group.enums.GroupStatus;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 public interface GroupRepository extends JpaRepository<Group, Long> {
 
 	long countByLeaderUserIdAndStatus(long userId, GroupStatus status);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select g from Group g where g.id = :groupId and g.status = :status")
+	Optional<Group> lockByIdAndStatus(long groupId, GroupStatus status);
+
+	@Query("select g.leaderUserId from Group g where g.id = :groupId and g.status = :status")
+	Optional<Long> findLeaderIdByIdAndStatus(long groupId, GroupStatus status);
+
+	@Query(value = """
+			select i.id as id, i.group_id as groupId, i.expires_at as expiresAt, i.used_by as usedBy,
+				i.used_at as usedAt, g.name as groupName, g.profile_image_key as profileImageKey,
+				count(u.id) as memberCount, g.status as groupStatus
+			from group_invitations i
+			join groups g on g.id = i.group_id
+			left join group_members m on m.group_id = g.id and m.left_at is null
+			left join users u on u.id = m.user_id and u.status = 'ACTIVE'
+			where i.token_hash = :tokenHash
+			group by i.id, g.id
+			""", nativeQuery = true)
+	Optional<GroupInvitationRow> findInvitationByTokenHash(String tokenHash);
 
 	@Query("""
 			select g.id as id, g.name as name, g.profileImageKey as profileImageKey, g.description as description,
@@ -39,5 +61,17 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
 		String getDescription();
 		String getRegionCode();
 		String getRegionName();
+	}
+
+	interface GroupInvitationRow {
+		Long getId();
+		Long getGroupId();
+		Instant getExpiresAt();
+		Long getUsedBy();
+		Instant getUsedAt();
+		String getGroupName();
+		String getProfileImageKey();
+		Long getMemberCount();
+		String getGroupStatus();
 	}
 }
