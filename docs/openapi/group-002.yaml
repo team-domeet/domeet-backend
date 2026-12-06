@@ -23,7 +23,7 @@ paths:
           name: groupId
           required: true
           description: 조회할 그룹 ID
-          schema: {type: integer, format: int64, minimum: 1}
+          schema: {type: integer, format: int64}
       responses:
         '200':
           description: 활성 그룹 상세
@@ -98,9 +98,8 @@ components:
         name: {type: string}
     GroupMemberDetailResponse:
       type: object
-      required: [userId, nickname, profileImageKey]
+      required: [nickname, profileImageKey]
       properties:
-        userId: {type: integer, format: int64}
         nickname: {type: string}
         profileImageKey: {type: string}
     ErrorResponse:

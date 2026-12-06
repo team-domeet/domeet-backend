@@ -34,7 +34,7 @@
   "description": "주말에 만나요",
   "region": {"code": "...", "name": "..."},
   "interests": [{"id": 1, "name": "..."}],
-  "members": [{"userId": 7, "nickname": "...", "profileImageKey": "profile/7.jpg"}],
+  "members": [{"nickname": "...", "profileImageKey": "profile/7.jpg"}],
   "memberCount": 1
 }
 ```

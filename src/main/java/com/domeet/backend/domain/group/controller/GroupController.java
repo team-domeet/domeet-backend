@@ -32,7 +32,7 @@ public class GroupController implements GroupApi {
 		var region = new GroupResponse.Region(detail.region().code(), detail.region().name());
 		var interests = detail.interests().stream().map(item -> new GroupResponse.Interest(item.id(), item.name())).toList();
 		var members = detail.members().stream()
-				.map(item -> new GroupResponse.Member(item.userId(), item.nickname(), item.profileImageKey())).toList();
+				.map(item -> new GroupResponse.Member(item.nickname(), item.profileImageKey())).toList();
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new GroupResponse.Detail(detail.id(), detail.name(),
 				detail.profileImageKey(), detail.description(), region, interests, members, detail.memberCount()));
 	}

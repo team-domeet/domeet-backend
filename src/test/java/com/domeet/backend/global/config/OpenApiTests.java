@@ -151,7 +151,7 @@ class OpenApiTests {
 		assertEquals("no-store", operation.at("/responses/200/headers/Cache-Control/schema/example").asString());
 		assertEquals(Set.of("id", "name", "profileImageKey", "description", "region", "interests", "members", "memberCount"),
 				document.at("/components/schemas/GroupDetailResponse/properties").propertyNames());
-		assertEquals(Set.of("userId", "nickname", "profileImageKey"),
+		assertEquals(Set.of("nickname", "profileImageKey"),
 				document.at("/components/schemas/GroupMemberDetailResponse/properties").propertyNames());
 	}
 

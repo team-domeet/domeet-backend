@@ -6,7 +6,6 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -15,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = "domeet.group.mock.allowed-user-ids=900000001,900000002")
@@ -51,10 +49,10 @@ class GroupDetailPostgresTests extends GroupTestSupport {
 				.andExpect(jsonPath("$.interests[1].id").value(31001))
 				.andExpect(jsonPath("$.interests[1].name").value("최신 관심1"))
 				.andExpect(jsonPath("$.members.length()").value(2))
-				.andExpect(jsonPath("$.members[0].userId").value(900000001))
+				.andExpect(jsonPath("$.members[0].userId").doesNotExist())
 				.andExpect(jsonPath("$.members[0].nickname").value("그룹장닉"))
 				.andExpect(jsonPath("$.members[0].profileImageKey").value("profile/leader.jpg"))
-				.andExpect(jsonPath("$.members[1].userId").value(900000002))
+				.andExpect(jsonPath("$.members[1].userId").doesNotExist())
 				.andExpect(jsonPath("$.members[1].nickname").value("멤버닉"))
 				.andExpect(jsonPath("$.memberCount").value(2))
 				.andExpect(jsonPath("$.members[0].gender").doesNotExist())
@@ -67,7 +65,7 @@ class GroupDetailPostgresTests extends GroupTestSupport {
 		JsonNode body = JsonMapper.shared().readTree(response.getContentAsString());
 		assertEquals(Set.of("id", "name", "profileImageKey", "description", "region", "interests", "members", "memberCount"),
 				fieldNames(body));
-		assertEquals(Set.of("userId", "nickname", "profileImageKey"), fieldNames(body.path("members").get(0)));
+		assertEquals(Set.of("nickname", "profileImageKey"), fieldNames(body.path("members").get(0)));
 	}
 
 	@Test
@@ -109,7 +107,7 @@ class GroupDetailPostgresTests extends GroupTestSupport {
 				.header("Authorization", "Bearer " + sessions.issue(900000001).accessToken()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.members.length()").value(1))
-				.andExpect(jsonPath("$.members[0].userId").value(900000001))
+				.andExpect(jsonPath("$.members[0].userId").doesNotExist())
 				.andExpect(jsonPath("$.memberCount").value(1));
 	}
 

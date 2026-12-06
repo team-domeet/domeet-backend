@@ -16,7 +16,7 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 	long countActiveMemberships(long userId);
 
 	@Query("""
-			select m.userId as userId, p.nickname as nickname, p.profileImageKey as profileImageKey
+			select p.nickname as nickname, p.profileImageKey as profileImageKey
 			from GroupMember m, User u, UserProfile p
 			where m.groupId = :groupId and m.leftAt is null
 				and u.id = m.userId and u.status = :status and p.userId = m.userId
@@ -25,7 +25,6 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 	List<MemberDetailRow> findActiveDetailByGroupId(long groupId, UserStatus status);
 
 	interface MemberDetailRow {
-		Long getUserId();
 		String getNickname();
 		String getProfileImageKey();
 	}

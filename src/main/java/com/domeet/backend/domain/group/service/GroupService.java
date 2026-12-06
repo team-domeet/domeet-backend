@@ -26,6 +26,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -78,13 +79,13 @@ public class GroupService {
 		}
 	}
 
-	@Transactional(readOnly = true)
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public GroupDetail getDetail(String authorization, long groupId) {
 		sessions.requireActiveMember(authorization);
 		var group = groups.findDetailByIdAndStatus(groupId, GroupStatus.ACTIVE)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
 		var members = this.members.findActiveDetailByGroupId(groupId, UserStatus.ACTIVE).stream()
-				.map(member -> new MemberDetail(member.getUserId(), member.getNickname(), member.getProfileImageKey())).toList();
+				.map(member -> new MemberDetail(member.getNickname(), member.getProfileImageKey())).toList();
 		var groupInterests = interests.findDetailsByGroupId(groupId).stream()
 				.map(interest -> new InterestDetail(interest.getId(), interest.getName())).toList();
 		return new GroupDetail(group.getId(), group.getName(), group.getProfileImageKey(), group.getDescription(),
@@ -235,6 +236,6 @@ public class GroupService {
 	public record InterestDetail(short id, String name) {
 	}
 
-	public record MemberDetail(long userId, String nickname, String profileImageKey) {
+	public record MemberDetail(String nickname, String profileImageKey) {
 	}
 }

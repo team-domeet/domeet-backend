@@ -41,7 +41,6 @@ public final class GroupResponse {
 
 	@Schema(name = "GroupMemberDetailResponse")
 	public record Member(
-			@Schema(description = "멤버 ID", requiredMode = Schema.RequiredMode.REQUIRED) long userId,
 			@Schema(description = "공개 닉네임", requiredMode = Schema.RequiredMode.REQUIRED) String nickname,
 			@Schema(description = "프로필 사진 키", requiredMode = Schema.RequiredMode.REQUIRED) String profileImageKey) {
 	}
