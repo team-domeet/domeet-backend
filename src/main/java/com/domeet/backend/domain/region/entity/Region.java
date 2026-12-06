@@ -12,6 +12,8 @@ public class Region {
 	@Id
 	@Column(length = 20)
 	private String code;
+	@Column(nullable = false, length = 100)
+	private String name;
 	@Column(nullable = false, length = 20)
 	private String level;
 	@Column(name = "is_active", nullable = false)

@@ -2,6 +2,7 @@ package com.domeet.backend.domain.group.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.List;
 
 public final class GroupResponse {
 
@@ -12,5 +13,35 @@ public final class GroupResponse {
 	public record Created(
 			@Schema(description = "생성된 그룹 ID") long id,
 			@Schema(description = "최초 생성 시각. 재시도에도 같은 값") Instant createdAt) {
+	}
+
+	@Schema(name = "GroupDetailResponse")
+	public record Detail(
+			@Schema(description = "그룹 ID", requiredMode = Schema.RequiredMode.REQUIRED) long id,
+			@Schema(description = "그룹명", requiredMode = Schema.RequiredMode.REQUIRED) String name,
+			@Schema(description = "그룹 사진 키", requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String profileImageKey,
+			@Schema(description = "그룹 소개", requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String description,
+			@Schema(description = "그룹 지역", requiredMode = Schema.RequiredMode.REQUIRED) Region region,
+			@Schema(description = "관심사", requiredMode = Schema.RequiredMode.REQUIRED) List<Interest> interests,
+			@Schema(description = "활성 그룹 멤버", requiredMode = Schema.RequiredMode.REQUIRED) List<Member> members,
+			@Schema(description = "응답 멤버 수", requiredMode = Schema.RequiredMode.REQUIRED) int memberCount) {
+	}
+
+	@Schema(name = "GroupRegionResponse")
+	public record Region(
+			@Schema(description = "지역 코드", requiredMode = Schema.RequiredMode.REQUIRED) String code,
+			@Schema(description = "지역명", requiredMode = Schema.RequiredMode.REQUIRED) String name) {
+	}
+
+	@Schema(name = "GroupInterestResponse")
+	public record Interest(
+			@Schema(description = "관심사 ID", requiredMode = Schema.RequiredMode.REQUIRED) short id,
+			@Schema(description = "관심사명", requiredMode = Schema.RequiredMode.REQUIRED) String name) {
+	}
+
+	@Schema(name = "GroupMemberDetailResponse")
+	public record Member(
+			@Schema(description = "공개 닉네임", requiredMode = Schema.RequiredMode.REQUIRED) String nickname,
+			@Schema(description = "프로필 사진 키", requiredMode = Schema.RequiredMode.REQUIRED) String profileImageKey) {
 	}
 }
