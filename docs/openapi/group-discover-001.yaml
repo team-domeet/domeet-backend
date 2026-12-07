@@ -29,7 +29,7 @@ paths:
         - in: query
           name: regionCode
           description: 활성 행정구역 코드. 여러 코드는 반복 파라미터로 전달
-          schema: {type: array, uniqueItems: true, items: {type: string, maxLength: 20}}
+          schema: {type: array, maxItems: 20, uniqueItems: true, items: {type: string, maxLength: 20}}
           style: form
           explode: true
         - in: query

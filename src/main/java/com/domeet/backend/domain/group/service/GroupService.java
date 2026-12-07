@@ -106,6 +106,9 @@ public class GroupService {
 			List<Short> interestIds, String cursorValue) {
 		sessions.requireActiveMember(authorization);
 		discoveryVisibility.requireAvailable();
+		if (regionCodes != null && regionCodes.size() > 20) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
 		regionCodes = regionCodes == null ? List.of() : regionCodes.stream().distinct().toList();
 		interestIds = interestIds == null ? List.of() : interestIds.stream().distinct().toList();
 		if (name != null && (name.isBlank() || name.codePointCount(0, name.length()) > 100

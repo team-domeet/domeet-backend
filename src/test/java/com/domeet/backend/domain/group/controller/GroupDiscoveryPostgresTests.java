@@ -58,6 +58,16 @@ class GroupDiscoveryPostgresTests extends GroupTestSupport {
 	}
 
 	@Test
+	void rejectsMoreThanTwentyRegionCodes() throws Exception {
+		String authorization = "Bearer " + sessions.issue(900000001).accessToken();
+		var request = get("/api/v1/groups").header("Authorization", authorization);
+		for (int index = 0; index < 21; index++) {
+			request.param("regionCode", "test-g34-dong");
+		}
+		mvc.perform(request).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+	}
+
+	@Test
 	void excludesDisbandedGroupsAndKeepsGroupsWithInactiveRegions() throws Exception {
 		long visible = seedGroup(900000001);
 		long disbanded = seedGroup(900000002);
