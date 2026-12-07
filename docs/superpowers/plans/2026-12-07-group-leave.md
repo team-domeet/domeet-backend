@@ -23,7 +23,7 @@ Java 21, Spring Boot 4.1.2, Spring MVC, Spring Data JPA, PostgreSQL, Flyway, JUn
 - 인증 세션에서 사용자 ID를 얻고 본인 멤버십만 변경한다.
 - 잠금 순서는 사용자 ID 오름차순 → 그룹 → 위임이다.
 - API 계약은 Notion에 없으므로 신규 제안 계약임을 OpenAPI와 PR에서 표시한다.
-- 채팅/매칭 테이블 및 정재 소유 코드는 수정하지 않는다.
+- 채팅/매칭 테이블 및 다른 도메인 소유 코드는 수정하지 않는다.
 - 주석은 필요한 경우만 추가한다.
 
 ## Review Focus

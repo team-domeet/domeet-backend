@@ -24,7 +24,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 
 | API | 현재 구현 범위 |
 | --- | --- |
-| `POST /api/v1/groups` | 그룹·최초 가입·관심사 실제 저장. 정재 담당 연동은 명시적 group-mock fixture에서 검증하며 일반 환경은 503 |
+| `POST /api/v1/groups` | 그룹·최초 가입·관심사 실제 저장. 별도 도메인 연동은 명시적 group-mock fixture에서 검증하며 일반 환경은 503 |
 | `GET /api/v1/groups/{groupId}` | 활성 회원의 활성 그룹 상세 조회. 비멤버도 조회 가능하며 해체 그룹은 동일 404. 멤버는 닉네임·사진 키만 반환 |
 | `DELETE /api/v1/groups/{groupId}/members/me` | 일반 멤버 그룹 탈퇴. 그룹장 위임 수락은 기존 그룹장 탈퇴까지 원자 처리 |
 | `/api/v1/groups/{groupId}/leadership-delegations/**` | 그룹장 위임 생성·대상 조회·수락·거절. 제안 API 계약으로 명세와 구현을 동기화 |
