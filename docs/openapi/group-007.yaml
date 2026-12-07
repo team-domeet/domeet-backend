@@ -1,0 +1,179 @@
+openapi: 3.1.0
+info:
+  title: 두밋 GROUP-007 그룹 탈퇴 및 그룹장 위임
+  version: v1
+  description: >-
+    Notion API 명세에 GROUP-007 계약이 없어 이 문서는 구현을 위한 제안 계약이다.
+    실제 채팅 접근과 투표 자격 갱신은 별도 도메인 adapter 연결 전까지 group-mock에서만 목 처리된다.
+servers:
+  - url: http://localhost:8080
+paths:
+  /api/v1/groups/{groupId}/members/me:
+    delete:
+      operationId: leaveGroup
+      tags: [그룹]
+      summary: 그룹 탈퇴
+      description: 일반 멤버가 자신의 소속을 종료한다. 그룹장은 위임 수락을 통해 탈퇴한다. 마지막 멤버 탈퇴는 GROUP-008에서 처리한다.
+      security: [{accessBearer: []}]
+      parameters: [{$ref: '#/components/parameters/groupId'}]
+      responses:
+        '204': {description: 탈퇴 완료}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: GROUP_LEADER_DELEGATION_REQUIRED 또는 GROUP_LAST_MEMBER_CANNOT_LEAVE
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/groups/{groupId}/leadership-delegations:
+    post:
+      operationId: createGroupLeadershipDelegation
+      tags: [그룹]
+      summary: 그룹장 위임 요청
+      description: 현재 그룹장이 동일 그룹의 다른 활성 멤버를 지정한다. 유효기간은 24시간이며 기존 대기 요청은 취소된다.
+      security: [{accessBearer: []}]
+      parameters: [{$ref: '#/components/parameters/groupId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetUserId]
+              properties:
+                targetUserId: {type: integer, format: int64, minimum: 1}
+      responses:
+        '201':
+          description: 위임 요청 생성
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DelegationCreated'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: GROUP_DELEGATION_CONFLICT, GROUP_LAST_MEMBER_CANNOT_LEAVE 또는 GROUP_LEADERSHIP_LIMIT_EXCEEDED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /api/v1/groups/{groupId}/leadership-delegations/pending:
+    get:
+      operationId: getPendingGroupLeadershipDelegations
+      tags: [그룹]
+      summary: 받은 그룹장 위임 요청 조회
+      description: 현재 회원에게 지정된 만료 전 대기 요청만 반환한다.
+      security: [{accessBearer: []}]
+      parameters: [{$ref: '#/components/parameters/groupId'}]
+      responses:
+        '200':
+          description: 대기 요청 목록
+          headers:
+            Cache-Control: {schema: {type: string, example: no-store}}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [delegations]
+                properties:
+                  delegations:
+                    type: array
+                    items: {$ref: '#/components/schemas/PendingDelegation'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/groups/{groupId}/leadership-delegations/{delegationId}/accept:
+    post:
+      operationId: acceptGroupLeadershipDelegation
+      tags: [그룹]
+      summary: 그룹장 위임 수락
+      description: 지정 대상의 수락으로 그룹장을 변경하고 기존 그룹장을 탈퇴시킨다. 같은 트랜잭션에서 처리한다.
+      security: [{accessBearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/groupId'}
+        - {$ref: '#/components/parameters/delegationId'}
+      responses:
+        '204': {description: 그룹장 변경 및 요청자 탈퇴 완료}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: GROUP_DELEGATION_CONFLICT, GROUP_LAST_MEMBER_CANNOT_LEAVE, GROUP_LEADERSHIP_LIMIT_EXCEEDED 또는 만료
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/groups/{groupId}/leadership-delegations/{delegationId}/reject:
+    post:
+      operationId: rejectGroupLeadershipDelegation
+      tags: [그룹]
+      summary: 그룹장 위임 거절
+      description: 지정 대상이 요청을 거절한다. 기존 그룹장과 멤버십은 유지된다.
+      security: [{accessBearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/groupId'}
+        - {$ref: '#/components/parameters/delegationId'}
+      responses:
+        '204': {description: 위임 요청 거절}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: GROUP_DELEGATION_CONFLICT 또는 만료
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+components:
+  securitySchemes:
+    accessBearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    groupId:
+      in: path
+      name: groupId
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
+    delegationId:
+      in: path
+      name: delegationId
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
+  responses:
+    Unauthorized:
+      description: INVALID_ACCESS_TOKEN
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    Forbidden:
+      description: 요청 권한 없음 또는 GROUP_DELEGATION_TARGET_ONLY
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    NotFound:
+      description: GROUP_NOT_FOUND 또는 GROUP_DELEGATION_NOT_FOUND
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    Unavailable:
+      description: GROUP_INTEGRATION_UNAVAILABLE. 채팅/투표 연동을 사용할 수 없음
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+  schemas:
+    DelegationCreated:
+      type: object
+      required: [delegationId, expiresAt]
+      properties:
+        delegationId: {type: integer, format: int64}
+        expiresAt: {type: string, format: date-time}
+    PendingDelegation:
+      type: object
+      required: [delegationId, requesterUserId, expiresAt]
+      properties:
+        delegationId: {type: integer, format: int64}
+        requesterUserId: {type: integer, format: int64}
+        expiresAt: {type: string, format: date-time}
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}

@@ -37,4 +37,10 @@ public class GroupMember {
 		this.joinedAt = joinedAt;
 		this.createdAt = joinedAt;
 	}
+
+	public void leave(Instant leftAt, String reason) {
+		if (this.leftAt != null) throw new IllegalStateException("Membership already ended");
+		this.leftAt = leftAt;
+		this.leaveReason = reason;
+	}
 }

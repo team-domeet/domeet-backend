@@ -34,7 +34,7 @@ GROUP-001 · 선우 소유 API·서비스·그룹 테이블. 정재는 기존 �
 
 응답은 `201`과 `id`·`createdAt`이다. 동일 요청 재시도는 생성 당시의 두 값을 반환한다. 이후 그룹장·이름·관심사·소속·해체 상태를 원복하지 않는다. 상세 API·초대·선택 그룹 기능은 후속 PR이다.
 
-## 정재 코드와 연결할 세 계약
+## 정재 코드와 연결할 계약
 
 계약은 `domain/group/service`에 있다. HTTP DTO를 인자로 넘기거나 정재 도메인 테이블을 그룹에서 직접 수정하지 않는다.
 
@@ -43,6 +43,10 @@ GROUP-001 · 선우 소유 API·서비스·그룹 테이블. 정재는 기존 �
 | GroupCreationEligibility.requireEligible | userId. 현재 제재·계정 이용 범위에서 그룹 생성 허용 여부를 확인한다. users.status의 ACTIVE 검사와 별도 책임 | GROUP_CREATION_FORBIDDEN / GROUP_INTEGRATION_UNAVAILABLE |
 | GroupPhotoAccess.requireOwned | userId·imageKey. 업로드 완료·소유권·사용 가능한 이미지 자산 여부 확인 | INVALID_GROUP_PHOTO / GROUP_INTEGRATION_UNAVAILABLE |
 | GroupChatCreator.create | groupId·leaderUserId. 우리 그룹 방과 그룹장 최초 참여 기록 생성 | GROUP_INTEGRATION_UNAVAILABLE 또는 원자적 롤백 가능한 예외 |
+| GroupDepartureEffects.removeChatAccess | groupId·userId. 탈퇴 회원의 우리 그룹 채팅 접근 제거 | GROUP_INTEGRATION_UNAVAILABLE |
+| GroupDepartureEffects.removeVotingEligibility | groupId·userId·leftAt. 진행 중 투표의 유효 투표자 자격 제거. 기존 선택 이력은 보존 | GROUP_INTEGRATION_UNAVAILABLE |
+
+GROUP-007의 위임 수락은 대상 수락, 그룹장 교체, 요청 그룹장의 멤버십 종료를 하나의 트랜잭션으로 처리한다. 탈퇴 효과도 같은 DB 트랜잭션에 참여해야 한다. group-mock은 요청만 로그에 남기며 실제 채팅/투표 권한이나 집계를 수정하지 않는다. 일반 프로필은 실제 adapter가 없으면 멤버십과 위임 상태를 커밋하지 않고 503을 반환한다.
 
 자격 거절은 GROUP_CREATION_FORBIDDEN, 사진 부적합은 INVALID_GROUP_PHOTO, 연동 미연결·사용 불가는 GROUP_INTEGRATION_UNAVAILABLE로 변환한다. 서비스 예외에는 외부 응답·토큰·파일 경로를 노출하지 않는다.
 

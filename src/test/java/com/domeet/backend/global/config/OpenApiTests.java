@@ -39,7 +39,10 @@ class OpenApiTests {
 		assertEquals(Set.of(LOGIN, "/api/v1/auth/token-refreshes", "/api/v1/auth/logouts", TERMS, IDENTITY, IDENTITY + "/{id}/confirm", "/api/v1/terms",
 				"/api/v1/auth/signup/profile-photos", "/api/v1/auth/signup/profile", "/api/v1/auth/signup/completions", "/api/v1/groups",
 				"/api/v1/groups/{groupId}", "/api/v1/groups/{groupId}/invitations", "/api/v1/group-invitations/{token}",
-				"/api/v1/group-invitations/{token}/accept"),
+				"/api/v1/group-invitations/{token}/accept", "/api/v1/groups/{groupId}/members/me",
+				"/api/v1/groups/{groupId}/leadership-delegations", "/api/v1/groups/{groupId}/leadership-delegations/pending",
+				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/accept",
+				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/reject"),
 				document.path("paths").propertyNames());
 		assertEquals(Set.of("201", "400", "401", "403", "404", "500"),
 				document.at("/paths/~1api~1v1~1groups~1{groupId}~1invitations/post/responses").propertyNames());
