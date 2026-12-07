@@ -6,4 +6,4 @@
 - [x] PostgreSQL TDD 테스트 작성 및 실패 확인.
 - [x] 자동 해체와 효과 port 구현.
 - [x] OpenAPI·연동·스키마 문서 동기화.
-- [x] 전체 PostgreSQL 빌드 및 diff 검증. 코드 리뷰·커밋·PR은 진행 중.
+- [x] 전체 PostgreSQL 빌드, OpenAPI YAML 파싱, diff 검증 및 읽기 전용 코드 리뷰 완료. 커밋·PR 생성 완료.
