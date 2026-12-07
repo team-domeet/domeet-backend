@@ -48,11 +48,14 @@ class GroupDiscoveryPostgresTests extends GroupTestSupport {
 	void excludesDisbandedGroupsAndFiltersRegions() throws Exception {
 		long visible = seedGroup(900000001);
 		long disbanded = seedGroup(900000002);
+		jdbc.sql("UPDATE regions SET is_active=false WHERE code='test-g34-dong'").update();
 		jdbc.sql("UPDATE groups SET status='DISBANDED',disbanded_at=statement_timestamp() WHERE id=:id").param("id", disbanded).update();
 		String authorization = "Bearer " + sessions.issue(900000003).accessToken();
 		mvc.perform(get("/api/v1/groups").param("regionCode", "test-g34-dong").header("Authorization", authorization))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
 				.andExpect(jsonPath("$.groups[0].id").value(visible));
+		mvc.perform(get("/api/v1/groups").header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups[0].id").value(visible));
 	}
 
 	@Test
@@ -76,25 +79,33 @@ class GroupDiscoveryPostgresTests extends GroupTestSupport {
 				.param("id", groupIds.getLast()).query(Integer.class).single());
 		jdbc.sql("INSERT INTO recent_group_views(user_id,group_id,viewed_at) VALUES (900000003,:id,statement_timestamp()-interval '31 days') ON CONFLICT (user_id,group_id) DO UPDATE SET viewed_at=excluded.viewed_at")
 				.param("id", groupIds.getFirst()).update();
+		jdbc.sql("INSERT INTO recent_group_views(user_id,group_id,viewed_at) VALUES (900000004,:id,statement_timestamp()-interval '31 days')")
+				.param("id", groupIds.getFirst()).update();
 		mvc.perform(get("/api/v1/groups/{groupId}", groupIds.getLast()).header("Authorization", authorization))
 				.andExpect(status().isOk());
 		assertEquals(0, jdbc.sql("SELECT count(*) FROM recent_group_views WHERE user_id=900000003 AND group_id=:id")
+				.param("id", groupIds.getFirst()).query(Integer.class).single());
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM recent_group_views WHERE user_id=900000004 AND group_id=:id")
 				.param("id", groupIds.getFirst()).query(Integer.class).single());
 	}
 
 	@Test
 	void returnsAtMostTwentyGroupsAndProvidesNextCursor() throws Exception {
+		var groupIds = new java.util.ArrayList<Long>();
 		for (int i = 0; i < 21; i++) {
-			seedGroup(900000001 + (i % 2));
+			groupIds.add(seedGroup(900000001 + (i % 2)));
 		}
+		jdbc.sql("UPDATE groups SET created_at='2026-01-03T00:00:00Z' WHERE id IN (:ids)").param("ids", groupIds).update();
 		String authorization = "Bearer " + sessions.issue(900000003).accessToken();
 		var page = mvc.perform(get("/api/v1/groups").header("Authorization", authorization))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(20))
+				.andExpect(jsonPath("$.groups[0].id").value(groupIds.getLast()))
 				.andExpect(jsonPath("$.nextCursor").isNotEmpty()).andReturn();
 		String cursor = tools.jackson.databind.json.JsonMapper.shared().readTree(page.getResponse().getContentAsString())
 				.path("nextCursor").asText();
 		mvc.perform(get("/api/v1/groups").param("cursor", cursor).header("Authorization", authorization))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
+				.andExpect(jsonPath("$.groups[0].id").value(groupIds.getFirst()))
 				.andExpect(jsonPath("$.nextCursor").doesNotExist());
 	}
 }
