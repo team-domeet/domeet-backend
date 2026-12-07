@@ -20,10 +20,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestMapping;
 
 @Tag(name = "그룹")
-@RequestMapping("/api/v1/groups")
 public interface GroupApi {
 
 	@SecurityRequirement(name = "accessBearer")
@@ -45,7 +43,7 @@ public interface GroupApi {
 			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "503", description = "필수 연동 미연결",
 			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+	@PostMapping(value = "/api/v1/groups", consumes = MediaType.APPLICATION_JSON_VALUE)
 	ResponseEntity<GroupResponse.Created> create(
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@Parameter(description = "한 생성 동작에서 재사용할 UUID", required = true, schema = @Schema(type = "string", format = "uuid"))
@@ -64,7 +62,7 @@ public interface GroupApi {
 			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "404", description = "존재하지 않거나 해체된 그룹", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@GetMapping("/{groupId}")
+	@GetMapping("/api/v1/groups/{groupId}")
 	ResponseEntity<GroupResponse.Detail> getDetail(
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@Parameter(description = "그룹 ID", required = true) @PathVariable("groupId") long groupId);
