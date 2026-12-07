@@ -57,7 +57,7 @@
 - Test: `src/test/java/com/domeet/backend/domain/group/controller/GroupUpdatePostgresTests.java`
 
 - [x] Add tests for invalid region/interests/name/photo ownership and nullable photo/description clearing.
-- [x] Run tests and observe expected bad behavior; initial failure was the nullable JDBC test assertion, then the corrected test passed.
+- [x] Run tests and observe expected bad behavior; initial failure was the nullable JDBC test assertion, then the corrected test passed. Review later caught omitted nullable fields clearing data; regression tests confirmed and the DTO now requires these fields while allowing explicit null.
 - [x] Implement shared field normalization/reference validation and a 403 update error.
 - [x] Verify updated detail reflects current values and old interests are replaced.
 - [x] Commit: included in final GROUP-006 implementation commit after integration tests.
@@ -89,4 +89,5 @@
 - [x] Document the proposed API contract and effect boundary.
 - [x] Parse OpenAPI YAML and run `./gradlew build` against the configured PostgreSQL test database.
 - [x] Run `git diff --check` and ensure no personal names were added.
-- [ ] Request read-only code review, resolve required findings, commit, push and create PR closing #45.
+- [x] Request read-only code review; require nullable fields in PUT while preserving explicit-null clearing; rerun tests and full build.
+- [ ] Re-review the fix, commit, push and create PR closing #45.

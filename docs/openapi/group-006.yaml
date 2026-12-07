@@ -15,7 +15,8 @@ paths:
       summary: 그룹 정보 수정
       description: >-
         활성 그룹의 정식 그룹장만 수정할 수 있다. 요청은 전체 수정 필드이며 관심사는 전체 교체한다.
-        description과 profileImageKey는 null로 지울 수 있다. 실제 내용이 바뀌면 투표 도메인에 반영 경계를 요청한다.
+        description과 profileImageKey는 필수 필드이며, 기존 값을 유지하려면 현재 값을 전달하고 지우려면 명시적으로 null을 전달한다.
+        실제 내용이 바뀌면 투표 도메인에 반영 경계를 요청한다.
         이 요청은 투표 대상·선택·마감 시각을 수정하지 않는다. effect 실패 시 그룹 수정도 롤백한다.
       security: [{accessBearer: []}]
       parameters:
@@ -29,7 +30,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [name, regionCode, interestIds]
+              required: [name, description, profileImageKey, regionCode, interestIds]
               properties:
                 name: {type: string, minLength: 2, maxLength: 20}
                 description: {type: [string, 'null'], maxLength: 200}

@@ -42,7 +42,7 @@ class GroupUpdatePostgresTests extends GroupTestSupport {
 	void groupLeaderReplacesGroupInformation() throws Exception {
 		long groupId = seedGroup(900000001);
 		jdbc.sql("INSERT INTO group_interests (group_id,interest_id) VALUES (:groupId,31002)").param("groupId", groupId).update();
-		var request = Map.of("name", "새 그룹", "description", "새 소개", "regionCode", "test-g34-dong", "interestIds", List.of(31001));
+		var request = updateRequest("새 그룹", "새 소개", null, "test-g34-dong", List.of(31001));
 
 		mvc.perform(put("/api/v1/groups/{groupId}", groupId)
 				.header("Authorization", "Bearer " + sessions.issue(900000001).accessToken())
@@ -98,10 +98,10 @@ class GroupUpdatePostgresTests extends GroupTestSupport {
 
 	static Stream<org.junit.jupiter.params.provider.Arguments> invalidUpdates() {
 		return Stream.of(
-				org.junit.jupiter.params.provider.Arguments.of(Map.of("name", " ", "regionCode", "test-g34-dong", "interestIds", List.of(31001)), "INVALID_REQUEST"),
-				org.junit.jupiter.params.provider.Arguments.of(Map.of("name", "새 그룹", "regionCode", "unknown-dong", "interestIds", List.of(31001)), "INVALID_GROUP_REGION"),
-				org.junit.jupiter.params.provider.Arguments.of(Map.of("name", "새 그룹", "regionCode", "test-g34-dong", "interestIds", List.of(31003)), "INVALID_GROUP_INTERESTS"),
-				org.junit.jupiter.params.provider.Arguments.of(Map.of("name", "새 그룹", "regionCode", "test-g34-dong", "interestIds", List.of(31001), "profileImageKey", "group-fixture/unowned.jpg"), "INVALID_GROUP_PHOTO"));
+				org.junit.jupiter.params.provider.Arguments.of(updateRequest(" ", null, null, "test-g34-dong", List.of(31001)), "INVALID_REQUEST"),
+				org.junit.jupiter.params.provider.Arguments.of(updateRequest("새 그룹", null, null, "unknown-dong", List.of(31001)), "INVALID_GROUP_REGION"),
+				org.junit.jupiter.params.provider.Arguments.of(updateRequest("새 그룹", null, null, "test-g34-dong", List.of(31003)), "INVALID_GROUP_INTERESTS"),
+				org.junit.jupiter.params.provider.Arguments.of(updateRequest("새 그룹", null, "group-fixture/unowned.jpg", "test-g34-dong", List.of(31001)), "INVALID_GROUP_PHOTO"));
 	}
 
 	private org.springframework.test.web.servlet.ResultActions update(long groupId, long userId, Map<String, Object> request) throws Exception {
@@ -111,11 +111,22 @@ class GroupUpdatePostgresTests extends GroupTestSupport {
 				.content(JsonMapper.shared().writeValueAsString(request)));
 	}
 
+	private static Map<String, Object> updateRequest(String name, String description, String profileImageKey,
+			String regionCode, List<Integer> interestIds) {
+		var request = new LinkedHashMap<String, Object>();
+		request.put("name", name);
+		request.put("description", description);
+		request.put("profileImageKey", profileImageKey);
+		request.put("regionCode", regionCode);
+		request.put("interestIds", interestIds);
+		return request;
+	}
+
 	@Test
 	void nonLeaderCannotUpdateGroupInformation() throws Exception {
 		long groupId = seedGroup(900000001);
 		addMember(groupId, 900000002);
-		var request = Map.of("name", "새 그룹", "regionCode", "test-g34-dong", "interestIds", List.of(31001));
+		var request = updateRequest("새 그룹", null, null, "test-g34-dong", List.of(31001));
 
 		mvc.perform(put("/api/v1/groups/{groupId}", groupId)
 				.header("Authorization", "Bearer " + sessions.issue(900000002).accessToken())
@@ -130,7 +141,7 @@ class GroupUpdatePostgresTests extends GroupTestSupport {
 	@Test
 	void changedInformationRequestsVoteUpdateEffect() throws Exception {
 		long groupId = seedGroup(900000001);
-		var request = Map.of("name", "새 그룹", "regionCode", "test-g34-dong", "interestIds", List.of(31001));
+		var request = updateRequest("새 그룹", null, null, "test-g34-dong", List.of(31001));
 
 		update(groupId, 900000001, request).andExpect(status().isOk());
 
@@ -141,7 +152,7 @@ class GroupUpdatePostgresTests extends GroupTestSupport {
 	void unchangedInformationDoesNotRequestVoteUpdateEffect() throws Exception {
 		long groupId = seedGroup(900000001);
 		jdbc.sql("INSERT INTO group_interests (group_id,interest_id) VALUES (:groupId,31001)").param("groupId", groupId).update();
-		var request = Map.of("name", "기존 그룹", "regionCode", "test-g34-dong", "interestIds", List.of(31001));
+		var request = updateRequest("기존 그룹", null, null, "test-g34-dong", List.of(31001));
 
 		update(groupId, 900000001, request).andExpect(status().isOk());
 
@@ -154,12 +165,31 @@ class GroupUpdatePostgresTests extends GroupTestSupport {
 		jdbc.sql("INSERT INTO group_interests (group_id,interest_id) VALUES (:groupId,31002)").param("groupId", groupId).update();
 		doThrow(new CustomException(ErrorCode.GROUP_INTEGRATION_UNAVAILABLE))
 				.when(effects).notifyActiveVoteParticipants(eq(groupId), any(Instant.class));
-		var request = Map.of("name", "새 그룹", "regionCode", "test-g34-dong", "interestIds", List.of(31001));
+		var request = updateRequest("새 그룹", null, null, "test-g34-dong", List.of(31001));
 
 		update(groupId, 900000001, request).andExpect(status().isServiceUnavailable());
 
 		assertEquals("기존 그룹", jdbc.sql("SELECT name FROM groups WHERE id=:id").param("id", groupId).query(String.class).single());
 		assertEquals(List.of((short) 31002), jdbc.sql("SELECT interest_id FROM group_interests WHERE group_id=:id")
 				.param("id", groupId).query(Short.class).list());
+	}
+
+	@ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"description", "profileImageKey"})
+	void rejectsOmittedNullableFields(String omittedField) throws Exception {
+		long groupId = seedGroup(900000001);
+		jdbc.sql("UPDATE groups SET description='기존 소개',profile_image_key='group-fixture/first.jpg' WHERE id=:id").param("id", groupId).update();
+		var request = new LinkedHashMap<String, Object>();
+		request.put("name", "새 그룹");
+		request.put("description", "새 소개");
+		request.put("profileImageKey", "group-fixture/first.jpg");
+		request.put("regionCode", "test-g34-dong");
+		request.put("interestIds", List.of(31001));
+		request.remove(omittedField);
+
+		update(groupId, 900000001, request).andExpect(status().isBadRequest());
+
+		assertEquals("기존 소개", jdbc.sql("SELECT description FROM groups WHERE id=:id").param("id", groupId).query(String.class).single());
+		assertEquals("group-fixture/first.jpg", jdbc.sql("SELECT profile_image_key FROM groups WHERE id=:id").param("id", groupId).query(String.class).single());
 	}
 }

@@ -1,6 +1,7 @@
 package com.domeet.backend.domain.group.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import tools.jackson.core.JsonParser;
@@ -33,8 +34,10 @@ public final class GroupRequest {
 			@JsonDeserialize(using = StrictString.class)
 			@NotNull @Schema(description = "앞뒤 공백 제거 후 2~20 코드 포인트인 그룹명") String name,
 			@JsonDeserialize(using = StrictString.class)
+			@JsonProperty(required = true)
 			@Schema(description = "200 코드 포인트 이내 소개. null은 기존 소개를 지움") String description,
 			@JsonDeserialize(using = StrictString.class)
+			@JsonProperty(required = true)
 			@Schema(description = "사용 가능한 사진 키. null은 기존 사진을 지움") String profileImageKey,
 			@JsonDeserialize(using = StrictString.class)
 			@NotNull @Schema(description = "활성 동 단위 지역 코드") String regionCode,

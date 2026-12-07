@@ -21,3 +21,4 @@ Task 1: RED confirmed: both PostgreSQL integration cases failed on unregistered 
 Task 2: invalid input, nullable clearing, interest replacement tests added. Focused suite passes; corrected a test-only nullable JDBC assertion after observing failure.
 Task 3: changed content invokes the effects port; no-op update does not; effect failure rolls back fields and interests. Both `group-mock` and default-profile focused PostgreSQL suites pass.
 Task 4 verification: `./gradlew build` → BUILD SUCCESSFUL; Ruby YAML parser accepted `docs/openapi/group-006.yaml`; `git diff --check` clean; added diff contains no personal names.
+Review finding resolved: OpenAPI omitted nullable fields from `required` while the DTO treated omission like null and cleared existing data. The DTO now requires both fields but accepts explicit null; tests reject omitted fields and preserve stored values. Focused PostgreSQL tests and the full build pass after the fix.
