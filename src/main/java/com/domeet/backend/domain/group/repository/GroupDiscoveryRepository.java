@@ -62,7 +62,14 @@ public class GroupDiscoveryRepository {
 				ON CONFLICT (user_id, group_id) DO UPDATE SET viewed_at=excluded.viewed_at
 			""").param("userId", userId).param("groupId", groupId).param("viewedAt", java.sql.Timestamp.from(viewedAt)).update();
 		var cutoff = java.sql.Timestamp.from(viewedAt.minusSeconds(30L * 24 * 60 * 60));
-		jdbc.sql("DELETE FROM recent_group_views WHERE viewed_at < :cutoff").param("cutoff", cutoff).update();
+		jdbc.sql("""
+				WITH expired AS (
+					SELECT user_id, group_id FROM recent_group_views WHERE viewed_at < :cutoff
+					ORDER BY viewed_at LIMIT 100
+				)
+				DELETE FROM recent_group_views views USING expired
+				WHERE views.user_id=expired.user_id AND views.group_id=expired.group_id
+				""").param("cutoff", cutoff).update();
 		jdbc.sql("""
 				DELETE FROM recent_group_views WHERE user_id=:userId
 				AND group_id IN (SELECT group_id FROM recent_group_views WHERE user_id=:userId
