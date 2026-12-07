@@ -16,6 +16,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -24,6 +25,19 @@ import org.springframework.web.bind.annotation.RequestHeader;
 
 @Tag(name = "그룹")
 public interface GroupApi {
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "getGroups", summary = "홈 그룹 목록 조회", description = "활성 그룹 카드를 최신순으로 조회합니다. 이름은 대소문자를 구분하지 않는 부분 검색이며 페이지 크기는 20입니다. API 명세가 확정되지 않아 제안 계약입니다.")
+	@ApiResponse(responseCode = "200", description = "그룹 카드 페이지", content = @Content(schema = @Schema(implementation = GroupResponse.Page.class)))
+	@ApiResponse(responseCode = "400", description = "잘못된 검색 조건 또는 커서", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "503", description = "그룹 제한 상태 연동 미연결", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping("/api/v1/groups")
+	ResponseEntity<GroupResponse.Page> list(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Parameter(description = "그룹 이름 부분 검색") @RequestParam(value = "name", required = false) String name,
+			@Parameter(description = "읍면동 지역 코드. 여러 지역은 반복 입력") @RequestParam(value = "regionCode", required = false) java.util.List<String> regionCodes,
+			@Parameter(description = "다음 페이지 커서") @RequestParam(value = "cursor", required = false) String cursor);
 
 	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "createGroup", summary = "그룹 생성",

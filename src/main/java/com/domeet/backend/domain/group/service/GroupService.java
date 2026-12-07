@@ -4,6 +4,7 @@ import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.group.entity.Group;
 import com.domeet.backend.domain.group.entity.GroupMember;
 import com.domeet.backend.domain.group.enums.GroupStatus;
+import com.domeet.backend.domain.group.repository.GroupDiscoveryRepository;
 import com.domeet.backend.domain.group.repository.GroupMemberRepository;
 import com.domeet.backend.domain.group.repository.GroupRepository;
 import com.domeet.backend.domain.interest.repository.InterestRepository;
@@ -16,6 +17,7 @@ import com.domeet.backend.global.persistence.DatabaseClock;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -37,6 +39,8 @@ public class GroupService {
 	private final LoginSessionService sessions;
 	private final UserRepository users;
 	private final GroupRepository groups;
+	private final GroupDiscoveryRepository discovery;
+	private final GroupDiscoveryVisibility discoveryVisibility;
 	private final GroupMemberRepository members;
 	private final RegionRepository regions;
 	private final InterestRepository interests;
@@ -48,12 +52,15 @@ public class GroupService {
 	private final TransactionTemplate transaction;
 
 	public GroupService(LoginSessionService sessions, UserRepository users, GroupRepository groups,
-			GroupMemberRepository members, RegionRepository regions, InterestRepository interests,
+			GroupDiscoveryRepository discovery, GroupDiscoveryVisibility discoveryVisibility, GroupMemberRepository members,
+			RegionRepository regions, InterestRepository interests,
 			GroupCreationEligibility eligibility, GroupPhotoAccess photos, GroupChatCreator chats,
 			GroupInformationUpdateEffects informationUpdates, DatabaseClock clock, PlatformTransactionManager transactionManager) {
 		this.sessions = sessions;
 		this.users = users;
 		this.groups = groups;
+		this.discovery = discovery;
+		this.discoveryVisibility = discoveryVisibility;
 		this.members = members;
 		this.regions = regions;
 		this.interests = interests;
@@ -81,10 +88,76 @@ public class GroupService {
 		}
 	}
 
-	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	@Transactional(isolation = Isolation.REPEATABLE_READ)
 	public GroupDetail getDetail(String authorization, long groupId) {
+		long userId = sessions.requireActiveMember(authorization);
+		var result = detail(groupId);
+		discovery.recordView(userId, groupId, clock.statementTime());
+		return result;
+	}
+
+	@Transactional(readOnly = true)
+	public GroupPage list(String authorization, String name, List<String> regionCodes, String cursorValue) {
 		sessions.requireActiveMember(authorization);
-		return detail(groupId);
+		discoveryVisibility.requireAvailable();
+		regionCodes = regionCodes == null ? List.of() : regionCodes;
+		if (name != null && (name.isBlank() || name.codePointCount(0, name.length()) > 100
+				|| name.codePoints().anyMatch(point -> point == 0))
+				|| regionCodes.size() > 20
+				|| regionCodes.stream().anyMatch(code -> code == null || code.isBlank() || code.length() > 20)
+				|| new HashSet<>(regionCodes).size() != regionCodes.size()) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		var cursor = decodeCursor(cursorValue);
+		var rows = discovery.findCards(name, regionCodes, cursor);
+		boolean hasNext = rows.size() > 20;
+		var visible = rows.stream().limit(20).toList();
+		var cards = visible.stream().map(row -> new GroupCard(row.id(), row.name(), row.profileImageKey(),
+				new RegionDetail(row.regionCode(), row.regionName()), row.memberCount(), parseInterests(row.interests()))).toList();
+		String next = hasNext ? encodeCursor(visible.getLast()) : null;
+		return new GroupPage(cards, next);
+	}
+
+	private GroupDiscoveryRepository.Cursor decodeCursor(String value) {
+		if (value == null) {
+			return null;
+		}
+		try {
+			if (value.length() > 256) {
+				throw new IllegalArgumentException();
+			}
+			String decoded = new String(Base64.getUrlDecoder().decode(value), java.nio.charset.StandardCharsets.UTF_8);
+			String[] fields = decoded.split("\\|", -1);
+			if (fields.length != 2) {
+				throw new IllegalArgumentException();
+			}
+			var cursor = new GroupDiscoveryRepository.Cursor(Instant.parse(fields[0]), Long.parseLong(fields[1]));
+			if (cursor.id() <= 0 || !encodeCursor(cursor.createdAt(), cursor.id()).equals(value)) {
+				throw new IllegalArgumentException();
+			}
+			return cursor;
+		} catch (RuntimeException exception) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+	}
+
+	private String encodeCursor(GroupDiscoveryRepository.GroupCardRow row) {
+		return encodeCursor(row.createdAt(), row.id());
+	}
+
+	private String encodeCursor(Instant createdAt, long id) {
+		return Base64.getUrlEncoder().withoutPadding().encodeToString((createdAt + "|" + id)
+				.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+	}
+
+	private List<InterestDetail> parseInterests(String value) {
+		if (value == null || value.isEmpty()) {
+			return List.of();
+		}
+		var interests = tools.jackson.databind.json.JsonMapper.shared().readTree(value);
+		var result = new java.util.ArrayList<InterestDetail>();
+		interests.forEach(item -> result.add(new InterestDetail((short) item.path("id").asInt(), item.path("name").asString())));
+		return List.copyOf(result);
 	}
 
 	@Transactional
@@ -254,6 +327,13 @@ public class GroupService {
 
 	public record GroupDetail(long id, String name, String profileImageKey, String description, RegionDetail region,
 			List<InterestDetail> interests, List<MemberDetail> members, int memberCount) {
+	}
+
+	public record GroupCard(long id, String name, String profileImageKey, RegionDetail region, int memberCount,
+			List<InterestDetail> interests) {
+	}
+
+	public record GroupPage(List<GroupCard> groups, String nextCursor) {
 	}
 
 	public record RegionDetail(String code, String name) {

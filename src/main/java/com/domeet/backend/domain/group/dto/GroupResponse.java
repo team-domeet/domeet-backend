@@ -44,4 +44,20 @@ public final class GroupResponse {
 			@Schema(description = "공개 닉네임", requiredMode = Schema.RequiredMode.REQUIRED) String nickname,
 			@Schema(description = "프로필 사진 키", requiredMode = Schema.RequiredMode.REQUIRED) String profileImageKey) {
 	}
+
+	@Schema(name = "GroupCardPageResponse")
+	public record Page(
+			@Schema(description = "홈 그룹 카드") List<Card> groups,
+			@Schema(description = "다음 페이지 커서", nullable = true) String nextCursor) {
+	}
+
+	@Schema(name = "GroupCardResponse")
+	public record Card(
+			@Schema(description = "그룹 ID") long id,
+			@Schema(description = "그룹명") String name,
+			@Schema(description = "그룹 사진 키", nullable = true) String profileImageKey,
+			@Schema(description = "지역") Region region,
+			@Schema(description = "활성 멤버 수") int memberCount,
+			@Schema(description = "관심사") List<Interest> interests) {
+	}
 }
