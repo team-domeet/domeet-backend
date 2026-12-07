@@ -26,7 +26,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | --- | --- |
 | `POST /api/v1/groups` | 그룹·최초 가입·관심사 실제 저장. 별도 도메인 연동은 명시적 group-mock fixture에서 검증하며 일반 환경은 503 |
 | `GET /api/v1/groups/{groupId}` | 활성 회원의 활성 그룹 상세 조회. 비멤버도 조회 가능하며 해체 그룹은 동일 404. 멤버는 닉네임·사진 키만 반환 |
-| `GET /api/v1/groups` | DISCOVER-001 홈 그룹 카드 20개 커서 조회. 이름·지역 필터, 최근 조회 기록은 상세 조회 성공 시 갱신. 제한 상태 연동이 없는 일반 프로필은 503으로 실패 처리 |
+| `GET /api/v1/groups` | DISCOVER-001·002 홈 그룹 카드 20개 커서 조회. 이름·지역 계층·성별 구성·관심사 필터. 상세 조회 성공 시 최근 기록 갱신. 제한 상태 연동이 없는 일반 프로필은 503으로 실패 처리 |
 | `PUT /api/v1/groups/{groupId}` | GROUP-006 정식 그룹장의 전체 정보 수정. 투표 반영 adapter 연결 전에는 일반 환경 503 |
 | `DELETE /api/v1/groups/{groupId}/members/me` | GROUP-007 일반 탈퇴·위임 및 GROUP-008 마지막 멤버 탈퇴 시 자동 해체 |
 | `/api/v1/groups/{groupId}/leadership-delegations/**` | 그룹장 위임 생성·대상 조회·수락·거절. 제안 API 계약으로 명세와 구현을 동기화 |
@@ -46,7 +46,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 
 - [group-001.yaml](group-001.yaml)은 GROUP-001의 승인·구현 계약이다. 채팅·사진·제재의 실제 연동은 아직이며 [연동 안내](../integration/group-creation.md)의 교체 지점을 따른다.
 - [group-002.yaml](group-002.yaml)은 GROUP-002 상세 조회의 경로·접근·응답 계약이다. 그룹과 멤버 정보는 기존 DB에서 읽으며 성공 시 사용자별 최근 조회 기록을 갱신한다.
-- [group-discover-001.yaml](group-discover-001.yaml)은 DISCOVER-001 홈 목록의 제안 계약이다. 20개 커서 조회와 활성 그룹 검색을 제공하고 상세 조회 성공 시 사용자별 최근 기록을 최대 30개·30일로 유지한다. Notion API 계약은 미확정이며 지역 인접 데이터가 없다. 제한 그룹 상태는 연동 포트로 분리했으며 현재 일반 프로필은 연동 미연결로 실패 처리한다. `group-mock`에서는 `domeet.group.mock.discovery-allow-all=true`를 지정한 경우에만 목록 노출 fixture를 허용한다.
+- [group-discover-001.yaml](group-discover-001.yaml)은 DISCOVER-001·002 목록과 필터의 제안 계약이다. 20개 커서 조회, 행정구역 하위 확장, 단일 동 인접 우선 정렬, 실제 멤버 성별 구성, 관심사 OR 필터를 제공한다. 평균 연령은 출생 연도 API/저장 계약이 없어 제외했다. 지역 인접 및 제한 그룹 상태가 없는 일반 프로필은 실패 폐쇄한다. `group-mock`은 `domeet.group.mock.discovery-allow-all=true`와 `domeet.group.mock.adjacency-fixtures=선택동=인접동1,인접동2` 같은 명시 fixture 설정에서만 목록을 허용한다.
 - [group-006.yaml](group-006.yaml)은 GROUP-006의 미정 API 경로·본문·응답을 제안한 계약이다. 투표 대상·표·마감은 변경하지 않으며 실제 알림 연동은 아직 없다.
 - [group-007.yaml](group-007.yaml)은 GROUP-007·008의 Notion API 계약이 없어 본인 탈퇴 API와 마지막 멤버 자동 해체 동작을 제안한 계약이다. 채팅·투표·탐색 실제 adapter는 아직 연결되지 않으며 일반 프로필은 503으로 실패 폐쇄한다.
 - [group-004.yaml](group-004.yaml)은 초대 발급·공개 미리보기·명시적 수락의 실제 구현 계약이다. 초대 토큰은 URL에서 자격 증명처럼 보호하고 접근 로그에 남기지 않는다. 실제 제재·채팅 연동은 아직이며 group-mock 프로필에서만 allowlist와 no-op fixture를 제공하고 일반 프로필은 503으로 실패 처리한다.

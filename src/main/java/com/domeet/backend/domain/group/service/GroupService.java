@@ -3,6 +3,7 @@ package com.domeet.backend.domain.group.service;
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.group.entity.Group;
 import com.domeet.backend.domain.group.entity.GroupMember;
+import com.domeet.backend.domain.group.enums.GroupGenderFilter;
 import com.domeet.backend.domain.group.enums.GroupStatus;
 import com.domeet.backend.domain.group.repository.GroupDiscoveryRepository;
 import com.domeet.backend.domain.group.repository.GroupMemberRepository;
@@ -17,11 +18,12 @@ import com.domeet.backend.global.persistence.DatabaseClock;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -41,6 +43,7 @@ public class GroupService {
 	private final GroupRepository groups;
 	private final GroupDiscoveryRepository discovery;
 	private final GroupDiscoveryVisibility discoveryVisibility;
+	private final RegionAdjacencyProvider regionAdjacency;
 	private final GroupMemberRepository members;
 	private final RegionRepository regions;
 	private final InterestRepository interests;
@@ -52,7 +55,8 @@ public class GroupService {
 	private final TransactionTemplate transaction;
 
 	public GroupService(LoginSessionService sessions, UserRepository users, GroupRepository groups,
-			GroupDiscoveryRepository discovery, GroupDiscoveryVisibility discoveryVisibility, GroupMemberRepository members,
+			GroupDiscoveryRepository discovery, GroupDiscoveryVisibility discoveryVisibility,
+			RegionAdjacencyProvider regionAdjacency, GroupMemberRepository members,
 			RegionRepository regions, InterestRepository interests,
 			GroupCreationEligibility eligibility, GroupPhotoAccess photos, GroupChatCreator chats,
 			GroupInformationUpdateEffects informationUpdates, DatabaseClock clock, PlatformTransactionManager transactionManager) {
@@ -61,6 +65,7 @@ public class GroupService {
 		this.groups = groups;
 		this.discovery = discovery;
 		this.discoveryVisibility = discoveryVisibility;
+		this.regionAdjacency = regionAdjacency;
 		this.members = members;
 		this.regions = regions;
 		this.interests = interests;
@@ -97,19 +102,53 @@ public class GroupService {
 	}
 
 	@Transactional(readOnly = true)
-	public GroupPage list(String authorization, String name, List<String> regionCodes, String cursorValue) {
+	public GroupPage list(String authorization, String name, List<String> regionCodes, String gender,
+			List<Short> interestIds, String cursorValue) {
 		sessions.requireActiveMember(authorization);
 		discoveryVisibility.requireAvailable();
-		regionCodes = regionCodes == null ? List.of() : regionCodes;
-		if (name != null && (name.isBlank() || name.codePointCount(0, name.length()) > 100
-				|| name.codePoints().anyMatch(point -> point == 0))
-				|| regionCodes.size() > 20
-				|| regionCodes.stream().anyMatch(code -> code == null || code.isBlank() || code.length() > 20)
-				|| new HashSet<>(regionCodes).size() != regionCodes.size()) {
+		if (regionCodes != null && regionCodes.size() > 20) {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
+		regionCodes = regionCodes == null ? List.of() : regionCodes.stream().distinct().toList();
+		interestIds = interestIds == null ? List.of() : interestIds.stream().distinct().toList();
+		if (name != null && (name.isBlank() || name.codePointCount(0, name.length()) > 100
+				|| name.codePoints().anyMatch(point -> point == 0))
+				|| regionCodes.stream().anyMatch(code -> code == null || code.isBlank() || code.length() > 20)
+				|| interestIds.stream().anyMatch(id -> id == null || id <= 0)) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		GroupGenderFilter genderFilter;
+		try {
+			genderFilter = gender == null ? GroupGenderFilter.ALL
+					: GroupGenderFilter.valueOf(gender.toUpperCase(Locale.ROOT));
+		} catch (IllegalArgumentException exception) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		if (!interestIds.isEmpty() && interests.countActiveInterests(new HashSet<>(interestIds)) != interestIds.size()) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		var regionSelection = discovery.resolveRegionSelection(regionCodes);
+		if (!regionSelection.valid()) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		String preferredRegionCode = regionSelection.singleDongCode();
+		if (preferredRegionCode != null) {
+			var configuredAdjacent = regionAdjacency.adjacentRegionCodes(preferredRegionCode);
+			if (configuredAdjacent == null || configuredAdjacent.stream()
+					.anyMatch(code -> code == null || code.isBlank() || code.length() > 20)) {
+				throw new CustomException(ErrorCode.GROUP_INTEGRATION_UNAVAILABLE);
+			}
+			var adjacent = configuredAdjacent.stream()
+					.filter(code -> !code.equals(preferredRegionCode)).distinct().toList();
+			var activeAdjacent = discovery.findActiveDongCodes(adjacent);
+			if (activeAdjacent.size() != adjacent.size()) {
+				throw new CustomException(ErrorCode.GROUP_INTEGRATION_UNAVAILABLE);
+			}
+			regionCodes = java.util.stream.Stream.concat(java.util.stream.Stream.of(preferredRegionCode), adjacent.stream())
+					.distinct().toList();
+		}
 		var cursor = decodeCursor(cursorValue);
-		var rows = discovery.findCards(name, regionCodes, cursor);
+		var rows = discovery.findCards(name, regionCodes, preferredRegionCode, genderFilter, interestIds, cursor);
 		boolean hasNext = rows.size() > 20;
 		var visible = rows.stream().limit(20).toList();
 		var cards = visible.stream().map(row -> new GroupCard(row.id(), row.name(), row.profileImageKey(),
@@ -128,11 +167,16 @@ public class GroupService {
 			}
 			String decoded = new String(Base64.getUrlDecoder().decode(value), java.nio.charset.StandardCharsets.UTF_8);
 			String[] fields = decoded.split("\\|", -1);
-			if (fields.length != 2) {
+			if (fields.length != 2 && fields.length != 3) {
 				throw new IllegalArgumentException();
 			}
-			var cursor = new GroupDiscoveryRepository.Cursor(Instant.parse(fields[0]), Long.parseLong(fields[1]));
-			if (cursor.id() <= 0 || !encodeCursor(cursor.createdAt(), cursor.id()).equals(value)) {
+			int regionPriority = fields.length == 3 ? Integer.parseInt(fields[2]) : 0;
+			var cursor = new GroupDiscoveryRepository.Cursor(Instant.parse(fields[0]), Long.parseLong(fields[1]),
+					regionPriority);
+			String canonical = fields.length == 2 ? encodeLegacyCursor(cursor.createdAt(), cursor.id())
+					: encodeCursor(cursor.createdAt(), cursor.id(), regionPriority);
+			if (cursor.id() <= 0 || regionPriority < 0 || regionPriority > 1
+					|| !canonical.equals(value)) {
 				throw new IllegalArgumentException();
 			}
 			return cursor;
@@ -142,10 +186,15 @@ public class GroupService {
 	}
 
 	private String encodeCursor(GroupDiscoveryRepository.GroupCardRow row) {
-		return encodeCursor(row.createdAt(), row.id());
+		return encodeCursor(row.createdAt(), row.id(), row.regionPriority());
 	}
 
-	private String encodeCursor(Instant createdAt, long id) {
+	private String encodeCursor(Instant createdAt, long id, int regionPriority) {
+		return Base64.getUrlEncoder().withoutPadding().encodeToString((createdAt + "|" + id + "|" + regionPriority)
+				.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+	}
+
+	private String encodeLegacyCursor(Instant createdAt, long id) {
 		return Base64.getUrlEncoder().withoutPadding().encodeToString((createdAt + "|" + id)
 				.getBytes(java.nio.charset.StandardCharsets.UTF_8));
 	}

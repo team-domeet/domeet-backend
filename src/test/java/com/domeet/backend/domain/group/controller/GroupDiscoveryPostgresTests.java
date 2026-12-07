@@ -1,6 +1,10 @@
 package com.domeet.backend.domain.group.controller;
 
+import com.domeet.backend.domain.group.service.RegionAdjacencyProvider;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
@@ -11,10 +15,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {"domeet.group.mock.allowed-user-ids=900000001,900000002", "domeet.group.mock.discovery-allow-all=true"})
+@SpringBootTest(properties = {"domeet.group.mock.allowed-user-ids=900000001,900000002", "domeet.group.mock.discovery-allow-all=true",
+		"domeet.group.mock.adjacency-fixtures=test-g34-dong=test-g34-neighbor"})
 @AutoConfigureMockMvc
 @ActiveProfiles("group-mock")
 class GroupDiscoveryPostgresTests extends GroupTestSupport {
+
+	@Autowired
+	RegionAdjacencyProvider adjacency;
+
+	@BeforeEach
+	void adjacencyFixtureRegions() {
+		jdbc.sql("INSERT INTO regions(code,name,level,is_active) VALUES ('test-g34-neighbor','인접동','EUPMYEONDONG',true) ON CONFLICT(code) DO UPDATE SET is_active=true").update();
+	}
 
 	@Test
 	void returnsActiveGroupCardsNewestFirstAndPagesWithStableCursor() throws Exception {
@@ -45,13 +58,23 @@ class GroupDiscoveryPostgresTests extends GroupTestSupport {
 	}
 
 	@Test
-	void excludesDisbandedGroupsAndFiltersRegions() throws Exception {
+	void rejectsMoreThanTwentyRegionCodes() throws Exception {
+		String authorization = "Bearer " + sessions.issue(900000001).accessToken();
+		var request = get("/api/v1/groups").header("Authorization", authorization);
+		for (int index = 0; index < 21; index++) {
+			request.param("regionCode", "test-g34-dong");
+		}
+		mvc.perform(request).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+	}
+
+	@Test
+	void excludesDisbandedGroupsAndKeepsGroupsWithInactiveRegions() throws Exception {
 		long visible = seedGroup(900000001);
 		long disbanded = seedGroup(900000002);
 		jdbc.sql("UPDATE regions SET is_active=false WHERE code='test-g34-dong'").update();
 		jdbc.sql("UPDATE groups SET status='DISBANDED',disbanded_at=statement_timestamp() WHERE id=:id").param("id", disbanded).update();
 		String authorization = "Bearer " + sessions.issue(900000003).accessToken();
-		mvc.perform(get("/api/v1/groups").param("regionCode", "test-g34-dong").header("Authorization", authorization))
+		mvc.perform(get("/api/v1/groups").header("Authorization", authorization))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
 				.andExpect(jsonPath("$.groups[0].id").value(visible));
 		mvc.perform(get("/api/v1/groups").header("Authorization", authorization))
@@ -107,5 +130,149 @@ class GroupDiscoveryPostgresTests extends GroupTestSupport {
 				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
 				.andExpect(jsonPath("$.groups[0].id").value(groupIds.getFirst()))
 				.andExpect(jsonPath("$.nextCursor").doesNotExist());
+		String legacyCursor = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
+				("2026-01-03T00:00:00Z|" + groupIds.get(1)).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+		mvc.perform(get("/api/v1/groups").param("cursor", legacyCursor).header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
+				.andExpect(jsonPath("$.groups[0].id").value(groupIds.getFirst()));
+	}
+
+	@Test
+	void expandsParentRegionAndDeduplicatesSelectedParentAndChild() throws Exception {
+		long groupId = seedGroup(900000001);
+		seedRegionHierarchy();
+		String authorization = "Bearer " + sessions.issue(900000003).accessToken();
+		mvc.perform(get("/api/v1/groups").param("regionCode", "test-g34-sido")
+				.header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
+				.andExpect(jsonPath("$.groups[0].id").value(groupId));
+		mvc.perform(get("/api/v1/groups").param("regionCode", "test-g34-sido", "test-g34-dong")
+				.header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
+				.andExpect(jsonPath("$.groups[0].id").value(groupId));
+	}
+
+	@Test
+	void singleDongKeepsSelectedGroupsBeforeNewerAdjacentGroupsAcrossCursor() throws Exception {
+		seedRegionHierarchy();
+		var selectedGroups = new java.util.ArrayList<Long>();
+		for (int i = 0; i < 21; i++) {
+			selectedGroups.add(seedGroup(900000001));
+		}
+		long adjacent = seedGroupAtRegion(900000002, "test-g34-neighbor");
+		jdbc.sql("UPDATE groups SET created_at='2026-01-01T00:00:00Z' WHERE id IN (:ids)").param("ids", selectedGroups).update();
+		jdbc.sql("UPDATE groups SET created_at='2026-01-02T00:00:00Z' WHERE id=:id").param("id", adjacent).update();
+		jdbc.sql("INSERT INTO regions(code,name,parent_code,level,is_active) VALUES ('test-g34-neighbor','인접동','test-g34-sigungu','EUPMYEONDONG',true) ON CONFLICT(code) DO UPDATE SET parent_code=excluded.parent_code,is_active=true")
+				.update();
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM groups WHERE id=:id AND region_code='test-g34-neighbor' AND status='ACTIVE'")
+				.param("id", adjacent).query(Integer.class).single());
+		assertEquals(List.of("test-g34-neighbor"), adjacency.adjacentRegionCodes("test-g34-dong"));
+		String authorization = "Bearer " + sessions.issue(900000003).accessToken();
+		var firstPage = mvc.perform(get("/api/v1/groups").param("regionCode", "test-g34-dong")
+				.header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(20))
+				.andExpect(jsonPath("$.groups[0].id").value(selectedGroups.getLast()))
+				.andExpect(jsonPath("$.nextCursor").isNotEmpty()).andReturn();
+		String cursor = tools.jackson.databind.json.JsonMapper.shared().readTree(firstPage.getResponse().getContentAsString())
+				.path("nextCursor").asText();
+		mvc.perform(get("/api/v1/groups").param("regionCode", "test-g34-dong").param("cursor", cursor)
+				.header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(2))
+				.andExpect(jsonPath("$.groups[0].id").value(selectedGroups.getFirst()))
+				.andExpect(jsonPath("$.groups[1].id").value(adjacent));
+	}
+
+	@Test
+	void multipleSelectedRegionsDoNotAddUnselectedAdjacentRegions() throws Exception {
+		seedRegionHierarchy();
+		long selected = seedGroup(900000001);
+		long additional = seedGroupAtRegion(900000002, "test-g34-other-dong");
+		long unselectedAdjacent = seedGroupAtRegion(900000003, "test-g34-neighbor");
+		String authorization = "Bearer " + sessions.issue(900000004).accessToken();
+		mvc.perform(get("/api/v1/groups").param("regionCode", "test-g34-dong", "test-g34-other-dong")
+				.header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(2))
+				.andExpect(jsonPath("$.groups[*].id").value(org.hamcrest.Matchers.containsInAnyOrder(
+						Math.toIntExact(selected), Math.toIntExact(additional))))
+				.andExpect(jsonPath("$.groups[*].id").value(org.hamcrest.Matchers.not(
+						org.hamcrest.Matchers.hasItem(Math.toIntExact(unselectedAdjacent)))));
+	}
+
+	@Test
+	void filtersByActualGroupGenderAndKeepsUnknownGenderGroupsOnlyInAllResults() throws Exception {
+		long male = seedGroup(900000001);
+		long female = seedGroup(900000002);
+		long mixed = seedGroup(900000003);
+		seedGroup(900000005);
+		seedProfile(900000001, "male", "MALE");
+		seedProfile(900000002, "female", "FEMALE");
+		seedProfile(900000003, "mixed male", "MALE");
+		seedProfile(900000004, "mixed female", "FEMALE");
+		addMember(mixed, 900000004);
+		String authorization = "Bearer " + sessions.issue(900000006).accessToken();
+		mvc.perform(get("/api/v1/groups").param("gender", "MALE").header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
+				.andExpect(jsonPath("$.groups[0].id").value(male))
+				.andExpect(jsonPath("$.groups[0].gender").doesNotExist());
+		mvc.perform(get("/api/v1/groups").param("gender", "FEMALE").header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
+				.andExpect(jsonPath("$.groups[0].id").value(female));
+		mvc.perform(get("/api/v1/groups").param("gender", "MIXED").header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
+				.andExpect(jsonPath("$.groups[0].id").value(mixed));
+		mvc.perform(get("/api/v1/groups").header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(4));
+	}
+
+	@Test
+	void filtersByAnySelectedInterestAndRejectsInvalidGender() throws Exception {
+		long first = seedGroup(900000001);
+		long second = seedGroup(900000002);
+		seedGroup(900000003);
+		jdbc.sql("INSERT INTO group_interests(group_id,interest_id) VALUES (:groupId,31001)").param("groupId", first).update();
+		jdbc.sql("INSERT INTO group_interests(group_id,interest_id) VALUES (:groupId,31002)").param("groupId", second).update();
+		String authorization = "Bearer " + sessions.issue(900000004).accessToken();
+		seedProfile(900000001, "male", "MALE");
+		seedProfile(900000002, "female", "FEMALE");
+		mvc.perform(get("/api/v1/groups").param("interestId", "31001", "31002").header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(2));
+		mvc.perform(get("/api/v1/groups").param("interestId", "31001", "31002").param("gender", "MALE")
+				.header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
+				.andExpect(jsonPath("$.groups[0].id").value(first));
+		mvc.perform(get("/api/v1/groups").param("gender", "UNKNOWN").header("Authorization", authorization))
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+		mvc.perform(get("/api/v1/groups").param("interestId", "32000").header("Authorization", authorization))
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+	}
+
+	@Test
+	void failsClosedWhenSingleDongHasNoAdjacencyFixture() throws Exception {
+		jdbc.sql("INSERT INTO regions(code,name,level,is_active) VALUES ('test-g34-other-dong','다른동','EUPMYEONDONG',true) ON CONFLICT(code) DO UPDATE SET is_active=true").update();
+		String authorization = "Bearer " + sessions.issue(900000003).accessToken();
+		mvc.perform(get("/api/v1/groups").param("regionCode", "test-g34-other-dong").header("Authorization", authorization))
+				.andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("GROUP_INTEGRATION_UNAVAILABLE"));
+	}
+
+	private long seedGroupAtRegion(long leaderId, String regionCode) {
+		jdbc.sql("INSERT INTO regions(code,name,parent_code,level,is_active) VALUES ('test-g34-sigungu','테스트구','test-g34-sido','SIGUNGU',true) ON CONFLICT(code) DO UPDATE SET is_active=true").update();
+		jdbc.sql("INSERT INTO regions(code,name,parent_code,level,is_active) VALUES (:code,'인접동','test-g34-sigungu','EUPMYEONDONG',true) ON CONFLICT(code) DO UPDATE SET is_active=true")
+				.param("code", regionCode).update();
+		long groupId = jdbc.sql("INSERT INTO groups(name,region_code,leader_user_id,status,creation_request_id,creation_request_hash) VALUES ('인접 그룹',:code,:leader,'ACTIVE',:key,:hash) RETURNING id")
+				.param("code", regionCode).param("leader", leaderId).param("key", java.util.UUID.randomUUID())
+				.param("hash", "a".repeat(64)).query(Long.class).single();
+		addMember(groupId, leaderId);
+		return groupId;
+	}
+
+	private void seedRegionHierarchy() {
+		jdbc.sql("INSERT INTO regions(code,name,level,is_active) VALUES ('test-g34-sido','테스트시','SIDO',true) ON CONFLICT(code) DO UPDATE SET is_active=true").update();
+		jdbc.sql("INSERT INTO regions(code,name,parent_code,level,is_active) VALUES ('test-g34-sigungu','테스트구','test-g34-sido','SIGUNGU',true) ON CONFLICT(code) DO UPDATE SET parent_code=excluded.parent_code,is_active=true").update();
+		jdbc.sql("UPDATE regions SET parent_code='test-g34-sigungu', is_active=true WHERE code='test-g34-dong'").update();
+	}
+
+	private void seedProfile(long userId, String nickname, String gender) {
+		jdbc.sql("INSERT INTO user_profiles(user_id,nickname,profile_image_key,gender,region_code,updated_at) VALUES (:id,:nickname,'profile/test.jpg',:gender,'test-g34-dong',statement_timestamp()) ON CONFLICT(user_id) DO UPDATE SET gender=excluded.gender")
+				.param("id", userId).param("nickname", nickname).param("gender", gender).update();
 	}
 }
