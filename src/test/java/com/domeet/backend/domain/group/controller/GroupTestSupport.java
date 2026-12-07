@@ -38,15 +38,18 @@ abstract class GroupTestSupport {
 	void fixtures() {
 		boolean groupsExist = jdbc.sql("SELECT to_regclass('groups') IS NOT NULL").query(Boolean.class).single();
 		if (groupsExist) {
+			if (jdbc.sql("SELECT to_regclass('group_invitations') IS NOT NULL").query(Boolean.class).single()) {
+				jdbc.sql("DELETE FROM group_invitations WHERE group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-g34%')").update();
+			}
 			jdbc.sql("DELETE FROM group_interests WHERE group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-g34%')").update();
 			jdbc.sql("DELETE FROM group_members WHERE group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-g34%')").update();
 			jdbc.sql("DELETE FROM groups WHERE region_code LIKE 'test-g34%'").update();
 		}
 		jdbc.sql("DELETE FROM interests WHERE id BETWEEN 31003 AND 31006").update();
-		jdbc.sql("DELETE FROM user_sessions WHERE user_id BETWEEN 900000001 AND 900000003").update();
-		jdbc.sql("DELETE FROM user_profiles WHERE user_id BETWEEN 900000001 AND 900000003").update();
-		jdbc.sql("DELETE FROM users WHERE id BETWEEN 900000001 AND 900000003").update();
-		for (long id = 900000001; id <= 900000003; id++) {
+		jdbc.sql("DELETE FROM user_sessions WHERE user_id BETWEEN 900000001 AND 900000020").update();
+		jdbc.sql("DELETE FROM user_profiles WHERE user_id BETWEEN 900000001 AND 900000020").update();
+		jdbc.sql("DELETE FROM users WHERE id BETWEEN 900000001 AND 900000020").update();
+		for (long id = 900000001; id <= 900000020; id++) {
 			jdbc.sql("INSERT INTO users (id, status) OVERRIDING SYSTEM VALUE VALUES (:id, 'ACTIVE')").param("id", id).update();
 		}
 		jdbc.sql("INSERT INTO regions (code,name,level,is_active) VALUES ('test-g34-dong','테스트동','EUPMYEONDONG',true) ON CONFLICT (code) DO UPDATE SET name='테스트동',is_active=true").update();
