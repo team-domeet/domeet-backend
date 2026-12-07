@@ -9,4 +9,4 @@
 - [x] 임시 PostgreSQL 17 기반 전체 Gradle build: 240 tests, 0 failures/errors.
 - [x] 코드 리뷰: 차단 이슈 없음. 오류 코드 문서 및 동시 수락·대기 요청 교체 테스트 반영.
 - [x] OpenAPI YAML 파싱 및 git diff --check 통과.
-- [ ] 커밋, PR 생성.
+- [x] 커밋 4d9e75c 및 PR #42 생성.
