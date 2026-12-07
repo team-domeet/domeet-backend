@@ -1,6 +1,6 @@
 # 그룹 생성 연동과 개발용 목
 
-GROUP-001 · 선우 소유 API·서비스·그룹 테이블. 정재는 기존 인증과 실제 제재·사진·채팅을 담당한다.
+GROUP-001 · 그룹 API·서비스·그룹 테이블. 인증·제재·사진·채팅은 별도 도메인에서 담당한다.
 
 [API 계약](../openapi/group-001.yaml) · [스키마](../database/group-schema.md)
 
@@ -34,26 +34,30 @@ GROUP-001 · 선우 소유 API·서비스·그룹 테이블. 정재는 기존 �
 
 응답은 `201`과 `id`·`createdAt`이다. 동일 요청 재시도는 생성 당시의 두 값을 반환한다. 이후 그룹장·이름·관심사·소속·해체 상태를 원복하지 않는다. 상세 API·초대·선택 그룹 기능은 후속 PR이다.
 
-## 정재 코드와 연결할 세 계약
+## 별도 도메인 연결 계약
 
-계약은 `domain/group/service`에 있다. HTTP DTO를 인자로 넘기거나 정재 도메인 테이블을 그룹에서 직접 수정하지 않는다.
+계약은 `domain/group/service`에 있다. HTTP DTO를 인자로 넘기거나 다른 도메인의 테이블을 그룹에서 직접 수정하지 않는다.
 
 | 계약 | 입력과 책임 | 실패 |
 | --- | --- | --- |
 | GroupCreationEligibility.requireEligible | userId. 현재 제재·계정 이용 범위에서 그룹 생성 허용 여부를 확인한다. users.status의 ACTIVE 검사와 별도 책임 | GROUP_CREATION_FORBIDDEN / GROUP_INTEGRATION_UNAVAILABLE |
 | GroupPhotoAccess.requireOwned | userId·imageKey. 업로드 완료·소유권·사용 가능한 이미지 자산 여부 확인 | INVALID_GROUP_PHOTO / GROUP_INTEGRATION_UNAVAILABLE |
 | GroupChatCreator.create | groupId·leaderUserId. 우리 그룹 방과 그룹장 최초 참여 기록 생성 | GROUP_INTEGRATION_UNAVAILABLE 또는 원자적 롤백 가능한 예외 |
+| GroupDepartureEffects.removeChatAccess | groupId·userId. 탈퇴 회원의 우리 그룹 채팅 접근 제거 | GROUP_INTEGRATION_UNAVAILABLE |
+| GroupDepartureEffects.removeVotingEligibility | groupId·userId·leftAt. 진행 중 투표의 유효 투표자 자격 제거. 기존 선택 이력은 보존 | GROUP_INTEGRATION_UNAVAILABLE |
+
+GROUP-007의 위임 수락은 대상 수락, 그룹장 교체, 요청 그룹장의 멤버십 종료를 하나의 트랜잭션으로 처리한다. 탈퇴 효과도 같은 DB 트랜잭션에 참여해야 한다. group-mock은 요청만 로그에 남기며 실제 채팅/투표 권한이나 집계를 수정하지 않는다. 일반 프로필은 실제 adapter가 없으면 멤버십과 위임 상태를 커밋하지 않고 503을 반환한다.
 
 자격 거절은 GROUP_CREATION_FORBIDDEN, 사진 부적합은 INVALID_GROUP_PHOTO, 연동 미연결·사용 불가는 GROUP_INTEGRATION_UNAVAILABLE로 변환한다. 서비스 예외에는 외부 응답·토큰·파일 경로를 노출하지 않는다.
 
-실제 구현 클래스는 정재 도메인에 두고 위 인터페이스를 구현하거나 얇은 연결 클래스로 위임한다. 실제 빈을 활성화할 때 `!group-mock`의 UnavailableGroupIntegrations를 제거하거나 실제 빈이 선택되도록 등록 조건을 바꾼다. 여러 구현을 동시에 등록해 임의 선택하게 하지 않는다. 그룹 API·입력·한도 로직을 다시 작성할 필요는 없다.
+실제 구현 클래스는 소유 도메인에 두고 위 인터페이스를 구현하거나 얇은 연결 클래스로 위임한다. 실제 빈을 활성화할 때 `!group-mock`의 UnavailableGroupIntegrations를 제거하거나 실제 빈이 선택되도록 등록 조건을 바꾼다. 여러 구현을 동시에 등록해 임의 선택하게 하지 않는다. 그룹 API·입력·한도 로직을 다시 작성할 필요는 없다.
 
 ## 트랜잭션·잠금·재시도 계약
 
 - 그룹 생성은 생성자 users 행을 먼저 잠근다. 그 뒤 세션 재검증 → 자격 → 생성 키 재사용 확인 → 한도·마스터·사진 → 저장 → 채팅 계약 순서다.
 - 제재·사진 검사는 현재 이 짧은 DB 트랜잭션 안에 있다. 실제 구현이 외부 네트워크를 호출해야 한다면 잠금을 잡은 채 호출하지 않도록 경계를 재설계하고 문서·테스트를 함께 갱신한다.
 - 실제 채팅 구현은 같은 DB·트랜잭션에 참여해야 한다. REQUIRES_NEW·비동기·외부 서버 호출로 따로 커밋하지 않는다. 별도 서버로 바뀌면 원자성 설계부터 다시 조율한다.
-- 채팅은 groupId 기준 방 하나·그룹장 최초 참여 하나를 DB 제약으로 보호한다. 이 UNIQUE·실제 채팅 FK는 정재 소유 마이그레이션에서 추가한다.
+- 채팅은 groupId 기준 방 하나·그룹장 최초 참여 하나를 DB 제약으로 보호한다. 이 UNIQUE·실제 채팅 FK는 채팅 도메인 마이그레이션에서 추가한다.
 - 동일 생성 키 재시도는 채팅 계약을 다시 호출하지 않는다. 다른 회원의 키 충돌은 그룹 저장 시점에 차단돼 채팅에 도달하지 않는다.
 - 그룹 저장이나 채팅 생성이 실패하면 같은 키로 다시 시도할 수 있다. 실패한 트랜잭션의 키는 예약되지 않는다.
 - 후속 가입·탈퇴·위임·제재는 사용자 → 그룹 잠금 순서와 현재 한도를 공유해야 한다. 여러 사용자·그룹을 잠글 때 ID 오름차순으로 맞춘다.

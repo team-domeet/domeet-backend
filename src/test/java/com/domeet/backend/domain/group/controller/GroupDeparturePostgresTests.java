@@ -1,0 +1,205 @@
+package com.domeet.backend.domain.group.controller;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.ActiveProfiles;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = "domeet.group.mock.allowed-user-ids=900000001,900000002")
+@AutoConfigureMockMvc
+@ActiveProfiles("group-mock")
+class GroupDeparturePostgresTests extends GroupTestSupport {
+
+	@Test
+	void memberLeavesAndLosesMembership() throws Exception {
+		long groupId = seedGroup(900000001);
+		addMember(groupId, 900000002);
+
+		mvc.perform(delete("/api/v1/groups/{groupId}/members/me", groupId)
+				.header("Authorization", "Bearer " + sessions.issue(900000002).accessToken()))
+			.andExpect(status().isNoContent());
+
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM group_members WHERE group_id=:groupId AND user_id=900000002 AND left_at IS NULL")
+				.param("groupId", groupId).query(Integer.class).single());
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM group_members WHERE group_id=:groupId AND user_id=900000002 AND left_at IS NOT NULL AND leave_reason='VOLUNTARY'")
+				.param("groupId", groupId).query(Integer.class).single());
+	}
+
+	@Test
+	void leaderMustDelegateBeforeLeaving() throws Exception {
+		long groupId = seedGroup(900000001);
+		addMember(groupId, 900000002);
+
+		mvc.perform(delete("/api/v1/groups/{groupId}/members/me", groupId)
+				.header("Authorization", "Bearer " + sessions.issue(900000001).accessToken()))
+			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GROUP_LEADER_DELEGATION_REQUIRED"));
+
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM group_members WHERE group_id=:groupId AND user_id=900000001 AND left_at IS NULL")
+				.param("groupId", groupId).query(Integer.class).single());
+	}
+
+	@Test
+	void rejectsStringTargetUserId() throws Exception {
+		long groupId = seedGroup(900000001);
+		addMember(groupId, 900000002);
+
+		mvc.perform(post("/api/v1/groups/{groupId}/leadership-delegations", groupId)
+				.header("Authorization", "Bearer " + sessions.issue(900000001).accessToken())
+				.contentType("application/json").content("{\"targetUserId\":\"900000002\"}"))
+			.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void delegationAcceptanceTransfersLeadershipAndLeavesRequestingLeader() throws Exception {
+		long groupId = seedGroup(900000001);
+		addMember(groupId, 900000002);
+		String auth = "Bearer " + sessions.issue(900000001).accessToken();
+		String body = "{\"targetUserId\":900000002}";
+
+		mvc.perform(post("/api/v1/groups/{groupId}/leadership-delegations", groupId)
+				.header("Authorization", auth).contentType("application/json").content(body))
+			.andExpect(status().isCreated());
+		long delegationId = jdbc.sql("SELECT id FROM group_leadership_delegations WHERE group_id=:groupId AND requester_user_id=900000001 AND target_user_id=900000002")
+				.param("groupId", groupId).query(Long.class).single();
+
+		mvc.perform(post("/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/accept", groupId, delegationId)
+				.header("Authorization", "Bearer " + sessions.issue(900000002).accessToken()))
+			.andExpect(status().isNoContent());
+
+		assertEquals(900000002L, jdbc.sql("SELECT leader_user_id FROM groups WHERE id=:groupId").param("groupId", groupId).query(Long.class).single());
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM group_members WHERE group_id=:groupId AND user_id=900000001 AND left_at IS NULL")
+				.param("groupId", groupId).query(Integer.class).single());
+		assertEquals("ACCEPTED", jdbc.sql("SELECT status FROM group_leadership_delegations WHERE id=:id")
+				.param("id", delegationId).query(String.class).single());
+	}
+
+	@Test
+	void onlyTargetCanAcceptDelegation() throws Exception {
+		long groupId = seedGroup(900000001);
+		addMember(groupId, 900000002);
+		long delegationId = jdbc.sql("INSERT INTO group_leadership_delegations (group_id,requester_user_id,target_user_id,status,expires_at,created_at) VALUES (:groupId,900000001,900000002,'PENDING',statement_timestamp()+interval '24 hours',statement_timestamp()) RETURNING id")
+				.param("groupId", groupId).query(Long.class).single();
+
+		mvc.perform(post("/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/accept", groupId, delegationId)
+				.header("Authorization", "Bearer " + sessions.issue(900000003).accessToken()))
+			.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("GROUP_DELEGATION_TARGET_ONLY"));
+		assertEquals(900000001L, jdbc.sql("SELECT leader_user_id FROM groups WHERE id=:groupId").param("groupId", groupId).query(Long.class).single());
+	}
+
+	@Test
+	void targetRejectsAndRequesterRemainsLeader() throws Exception {
+		long groupId = seedGroup(900000001);
+		addMember(groupId, 900000002);
+		long delegationId = jdbc.sql("INSERT INTO group_leadership_delegations (group_id,requester_user_id,target_user_id,status,expires_at,created_at) VALUES (:groupId,900000001,900000002,'PENDING',statement_timestamp()+interval '24 hours',statement_timestamp()) RETURNING id")
+				.param("groupId", groupId).query(Long.class).single();
+
+		mvc.perform(post("/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/reject", groupId, delegationId)
+				.header("Authorization", "Bearer " + sessions.issue(900000002).accessToken()))
+			.andExpect(status().isNoContent());
+
+		assertEquals("REJECTED", jdbc.sql("SELECT status FROM group_leadership_delegations WHERE id=:id")
+				.param("id", delegationId).query(String.class).single());
+		assertEquals(900000001L, jdbc.sql("SELECT leader_user_id FROM groups WHERE id=:groupId").param("groupId", groupId).query(Long.class).single());
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM group_members WHERE group_id=:groupId AND user_id=900000001 AND left_at IS NULL")
+				.param("groupId", groupId).query(Integer.class).single());
+	}
+
+	@Test
+	void expiredDelegationIsRecordedWithoutChangingLeader() throws Exception {
+		long groupId = seedGroup(900000001);
+		addMember(groupId, 900000002);
+		long delegationId = jdbc.sql("INSERT INTO group_leadership_delegations (group_id,requester_user_id,target_user_id,status,expires_at,created_at) VALUES (:groupId,900000001,900000002,'PENDING',statement_timestamp()-interval '1 second',statement_timestamp()-interval '1 day') RETURNING id")
+				.param("groupId", groupId).query(Long.class).single();
+
+		mvc.perform(post("/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/accept", groupId, delegationId)
+				.header("Authorization", "Bearer " + sessions.issue(900000002).accessToken()))
+			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GROUP_DELEGATION_CONFLICT"));
+
+		assertEquals("EXPIRED", jdbc.sql("SELECT status FROM group_leadership_delegations WHERE id=:id")
+				.param("id", delegationId).query(String.class).single());
+		assertEquals(900000001L, jdbc.sql("SELECT leader_user_id FROM groups WHERE id=:groupId").param("groupId", groupId).query(Long.class).single());
+	}
+
+	@Test
+	void rejectsTransferWhenTargetAlreadyLeadsThreeGroups() throws Exception {
+		long groupId = seedGroup(900000001);
+		addMember(groupId, 900000002);
+		seedGroup(900000002);
+		seedGroup(900000002);
+		seedGroup(900000002);
+
+		mvc.perform(post("/api/v1/groups/{groupId}/leadership-delegations", groupId)
+				.header("Authorization", "Bearer " + sessions.issue(900000001).accessToken())
+				.contentType("application/json").content("{\"targetUserId\":900000002}"))
+			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GROUP_LEADERSHIP_LIMIT_EXCEEDED"));
+
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM group_leadership_delegations WHERE group_id=:groupId")
+				.param("groupId", groupId).query(Integer.class).single());
+	}
+
+	@Test
+	void serializesConcurrentAcceptanceOfOneDelegation() throws Exception {
+		long groupId = seedGroup(900000001);
+		addMember(groupId, 900000002);
+		long delegationId = jdbc.sql("INSERT INTO group_leadership_delegations (group_id,requester_user_id,target_user_id,status,expires_at,created_at) VALUES (:groupId,900000001,900000002,'PENDING',statement_timestamp()+interval '24 hours',statement_timestamp()) RETURNING id")
+				.param("groupId", groupId).query(Long.class).single();
+		String access = "Bearer " + sessions.issue(900000002).accessToken();
+		var ready = new CountDownLatch(2);
+		var start = new CountDownLatch(1);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<Integer> first = executor.submit(() -> acceptAfterStart(groupId, delegationId, access, ready, start));
+			Future<Integer> second = executor.submit(() -> acceptAfterStart(groupId, delegationId, access, ready, start));
+			assertTrue(ready.await(2, TimeUnit.SECONDS));
+			start.countDown();
+			var results = java.util.List.of(first.get(5, TimeUnit.SECONDS), second.get(5, TimeUnit.SECONDS));
+			assertEquals(1, results.stream().filter(code -> code == 204).count());
+			assertEquals(1, results.stream().filter(code -> code == 409).count());
+			assertEquals(1, jdbc.sql("SELECT count(*) FROM group_members WHERE group_id=:groupId AND user_id=900000001 AND left_at IS NOT NULL")
+					.param("groupId", groupId).query(Integer.class).single());
+		} finally {
+			start.countDown();
+			executor.shutdownNow();
+		}
+	}
+
+	@Test
+	void newDelegationCancelsPreviousPendingRequest() throws Exception {
+		long groupId = seedGroup(900000001);
+		addMember(groupId, 900000002);
+		addMember(groupId, 900000003);
+		String auth = "Bearer " + sessions.issue(900000001).accessToken();
+
+		mvc.perform(post("/api/v1/groups/{groupId}/leadership-delegations", groupId)
+				.header("Authorization", auth).contentType("application/json").content("{\"targetUserId\":900000002}"))
+			.andExpect(status().isCreated());
+		mvc.perform(post("/api/v1/groups/{groupId}/leadership-delegations", groupId)
+				.header("Authorization", auth).contentType("application/json").content("{\"targetUserId\":900000003}"))
+			.andExpect(status().isCreated());
+
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM group_leadership_delegations WHERE group_id=:groupId AND status='CANCELLED'")
+				.param("groupId", groupId).query(Integer.class).single());
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM group_leadership_delegations WHERE group_id=:groupId AND status='PENDING'")
+				.param("groupId", groupId).query(Integer.class).single());
+	}
+
+	private int acceptAfterStart(long groupId, long delegationId, String access, CountDownLatch ready, CountDownLatch start)
+			throws Exception {
+		ready.countDown();
+		if (!start.await(2, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out waiting to start acceptance");
+		return mvc.perform(post("/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/accept", groupId, delegationId)
+				.header("Authorization", access)).andReturn().getResponse().getStatus();
+	}
+}

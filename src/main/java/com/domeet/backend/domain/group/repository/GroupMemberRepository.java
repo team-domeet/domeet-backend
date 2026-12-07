@@ -1,11 +1,13 @@
 package com.domeet.backend.domain.group.repository;
 
 import com.domeet.backend.domain.group.entity.GroupMember;
+import jakarta.persistence.LockModeType;
 import com.domeet.backend.domain.user.enums.UserStatus;
 import java.util.List;
 import java.time.Instant;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
 
 public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> {
 
@@ -20,6 +22,10 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 	long countActiveMembers(long groupId, UserStatus status);
 
 	boolean existsByGroupIdAndUserIdAndLeftAtIsNull(long groupId, long userId);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select m from GroupMember m where m.groupId = :groupId and m.userId = :userId and m.leftAt is null")
+	java.util.Optional<GroupMember> lockActiveMembership(long groupId, long userId);
 
 	@Query("select max(m.leftAt) from GroupMember m where m.groupId = :groupId and m.userId = :userId")
 	Instant findLastLeftAt(long groupId, long userId);

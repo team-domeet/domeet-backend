@@ -73,4 +73,11 @@ public class Group extends BaseTimeEntity {
 	public Long getId() {
 		return id;
 	}
+
+	public long getLeaderUserId() { return leaderUserId; }
+
+	public void transferLeadership(long targetUserId) {
+		this.leaderUserId = targetUserId;
+		this.actingLeaderUserId = null;
+	}
 }

@@ -2,25 +2,33 @@ package com.domeet.backend.domain.group.controller;
 
 import com.domeet.backend.domain.group.controller.docs.GroupApi;
 import com.domeet.backend.domain.group.controller.docs.GroupInvitationApi;
+import com.domeet.backend.domain.group.controller.docs.GroupDepartureApi;
+import com.domeet.backend.domain.group.dto.GroupDepartureRequest;
+import com.domeet.backend.domain.group.dto.GroupDepartureResponse;
 import com.domeet.backend.domain.group.dto.GroupInvitationResponse;
 import com.domeet.backend.domain.group.dto.GroupRequest;
 import com.domeet.backend.domain.group.dto.GroupResponse;
 import com.domeet.backend.domain.group.service.GroupInvitationService;
 import com.domeet.backend.domain.group.service.GroupService;
+import com.domeet.backend.domain.group.service.GroupDepartureService;
+import com.domeet.backend.global.exception.CustomException;
+import com.domeet.backend.global.exception.ErrorCode;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class GroupController implements GroupApi, GroupInvitationApi {
+public class GroupController implements GroupApi, GroupInvitationApi, GroupDepartureApi {
 
 	private final GroupService groups;
 	private final GroupInvitationService invitations;
+	private final GroupDepartureService departures;
 
-	public GroupController(GroupService groups, GroupInvitationService invitations) {
+	public GroupController(GroupService groups, GroupInvitationService invitations, GroupDepartureService departures) {
 		this.groups = groups;
 		this.invitations = invitations;
+		this.departures = departures;
 	}
 
 	@Override
@@ -63,5 +71,43 @@ public class GroupController implements GroupApi, GroupInvitationApi {
 		var accepted = invitations.accept(authorization, token);
 		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).header("Referrer-Policy", "no-referrer")
 				.body(new GroupInvitationResponse.Accepted(accepted.groupId(), accepted.joinedAt()));
+	}
+
+	@Override
+	public ResponseEntity<Void> leave(String authorization, long groupId) {
+		departures.leave(authorization, groupId);
+		return ResponseEntity.noContent().build();
+	}
+
+	@Override
+	public ResponseEntity<GroupDepartureResponse.PendingDelegations> pending(String authorization, long groupId) {
+		var items = departures.pendingFor(authorization, groupId).stream()
+				.map(item -> new GroupDepartureResponse.PendingDelegation(item.delegationId(), item.requesterUserId(), item.expiresAt()))
+				.toList();
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new GroupDepartureResponse.PendingDelegations(items));
+	}
+
+	@Override
+	public ResponseEntity<GroupDepartureResponse.DelegationCreated> delegate(String authorization, long groupId,
+			GroupDepartureRequest.CreateDelegation request) {
+		var created = departures.delegate(authorization, groupId, request.targetUserId());
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+				.body(new GroupDepartureResponse.DelegationCreated(created.delegationId(), created.expiresAt()));
+	}
+
+	@Override
+	public ResponseEntity<Void> acceptDelegation(String authorization, long groupId, long delegationId) {
+		if (!departures.accept(authorization, groupId, delegationId)) {
+			throw new CustomException(ErrorCode.GROUP_DELEGATION_CONFLICT);
+		}
+		return ResponseEntity.noContent().build();
+	}
+
+	@Override
+	public ResponseEntity<Void> rejectDelegation(String authorization, long groupId, long delegationId) {
+		if (!departures.reject(authorization, groupId, delegationId)) {
+			throw new CustomException(ErrorCode.GROUP_DELEGATION_CONFLICT);
+		}
+		return ResponseEntity.noContent().build();
 	}
 }

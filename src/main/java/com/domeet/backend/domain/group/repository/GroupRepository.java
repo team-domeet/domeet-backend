@@ -14,6 +14,8 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
 
 	long countByLeaderUserIdAndStatus(long userId, GroupStatus status);
 
+	boolean existsByIdAndStatus(long id, GroupStatus status);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select g from Group g where g.id = :groupId and g.status = :status")
 	Optional<Group> lockByIdAndStatus(long groupId, GroupStatus status);
