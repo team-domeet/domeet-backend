@@ -31,3 +31,5 @@ Final independent review fixes (each regression was observed failing before its 
 - Targeted PostgreSQL/OpenAPI suite after fixes passed. A fresh disposable PostgreSQL full `build --rerun-tasks` passed (229 tests, 0 failures/errors/skips). JUnit XML scan found no raw invitation URLs; OpenAPI YAML parsing and `git diff --check` passed.
 
 Final minor items deferred: exact expiry boundary coverage immediately before/equal/after expiration; generated schema assertions do not yet compare all static OpenAPI token/member-count bounds. Neither changes observed runtime behavior; follow-up contract-hardening issue may cover these.
+
+Architecture decision after reference review: all five group resource endpoints use one `GroupController`, while `GroupService` and `GroupInvitationService` remain separate because group create/detail and invitation accept have distinct responsibilities, dependency sets, and transaction/locking rules. API count alone is not used as the service boundary. A clean full build after controller consolidation passed (229 tests, 0 failures/errors/skips).
