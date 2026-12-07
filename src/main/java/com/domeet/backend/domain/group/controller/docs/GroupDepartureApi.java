@@ -35,11 +35,11 @@ public interface GroupDepartureApi {
 
 	@DeleteMapping("/api/v1/groups/{groupId}/members/me")
 	@SecurityRequirement(name = "accessBearer")
-	@Operation(operationId = "leaveGroup", summary = "그룹 탈퇴", description = "본인의 그룹 멤버십을 종료하고 채팅 접근·투표 자격 제거를 요청합니다. 그룹장은 위임 수락 뒤 탈퇴합니다.")
+	@Operation(operationId = "leaveGroup", summary = "그룹 탈퇴", description = "본인의 그룹 멤버십을 종료합니다. 다른 활성 멤버가 있는 그룹장은 위임 수락 뒤 탈퇴하고, 마지막 멤버는 그룹을 자동 해체합니다.")
 	@ApiResponse(responseCode = "204", description = "그룹 탈퇴 완료")
 	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "404", description = "GROUP_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@ApiResponse(responseCode = "409", description = "GROUP_LEADER_DELEGATION_REQUIRED 또는 GROUP_LAST_MEMBER_CANNOT_LEAVE", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "409", description = "다른 활성 멤버가 있는 그룹장의 직접 탈퇴: GROUP_LEADER_DELEGATION_REQUIRED", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "503", description = "GROUP_INTEGRATION_UNAVAILABLE", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	ResponseEntity<Void> leave(@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@PathVariable("groupId") long groupId);
@@ -52,7 +52,7 @@ public interface GroupDepartureApi {
 	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "403", description = "정식 그룹장이 아님", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "404", description = "GROUP_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@ApiResponse(responseCode = "409", description = "GROUP_DELEGATION_CONFLICT, GROUP_LAST_MEMBER_CANNOT_LEAVE 또는 GROUP_LEADERSHIP_LIMIT_EXCEEDED", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "409", description = "GROUP_DELEGATION_CONFLICT 또는 GROUP_LEADERSHIP_LIMIT_EXCEEDED", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	ResponseEntity<GroupDepartureResponse.DelegationCreated> delegate(@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@PathVariable("groupId") long groupId, @Valid @RequestBody GroupDepartureRequest.CreateDelegation request);
 
@@ -63,7 +63,7 @@ public interface GroupDepartureApi {
 	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "403", description = "GROUP_DELEGATION_TARGET_ONLY", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "404", description = "GROUP_DELEGATION_NOT_FOUND 또는 GROUP_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@ApiResponse(responseCode = "409", description = "GROUP_DELEGATION_CONFLICT, GROUP_LAST_MEMBER_CANNOT_LEAVE, GROUP_LEADERSHIP_LIMIT_EXCEEDED 또는 만료", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "409", description = "GROUP_DELEGATION_CONFLICT, GROUP_LEADERSHIP_LIMIT_EXCEEDED 또는 만료", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "503", description = "GROUP_INTEGRATION_UNAVAILABLE", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	ResponseEntity<Void> acceptDelegation(@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@PathVariable("groupId") long groupId, @PathVariable("delegationId") long delegationId);
