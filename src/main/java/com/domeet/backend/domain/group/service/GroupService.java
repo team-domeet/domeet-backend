@@ -43,13 +43,14 @@ public class GroupService {
 	private final GroupCreationEligibility eligibility;
 	private final GroupPhotoAccess photos;
 	private final GroupChatCreator chats;
+	private final GroupInformationUpdateEffects informationUpdates;
 	private final DatabaseClock clock;
 	private final TransactionTemplate transaction;
 
 	public GroupService(LoginSessionService sessions, UserRepository users, GroupRepository groups,
 			GroupMemberRepository members, RegionRepository regions, InterestRepository interests,
 			GroupCreationEligibility eligibility, GroupPhotoAccess photos, GroupChatCreator chats,
-			DatabaseClock clock, PlatformTransactionManager transactionManager) {
+			GroupInformationUpdateEffects informationUpdates, DatabaseClock clock, PlatformTransactionManager transactionManager) {
 		this.sessions = sessions;
 		this.users = users;
 		this.groups = groups;
@@ -59,6 +60,7 @@ public class GroupService {
 		this.eligibility = eligibility;
 		this.photos = photos;
 		this.chats = chats;
+		this.informationUpdates = informationUpdates;
 		this.clock = clock;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -96,9 +98,12 @@ public class GroupService {
 			throw new CustomException(ErrorCode.GROUP_UPDATE_FORBIDDEN);
 		}
 		validateReferences(userId, normalized);
-		group.replaceInformation(normalized.name(), normalized.description(), normalized.profileImageKey(),
+		boolean changed = group.replaceInformation(normalized.name(), normalized.description(), normalized.profileImageKey(),
 				normalized.regionCode(), new HashSet<>(normalized.interestIds()));
 		groups.flush();
+		if (changed) {
+			informationUpdates.notifyActiveVoteParticipants(groupId, clock.statementTime());
+		}
 		return detail(groupId);
 	}
 
