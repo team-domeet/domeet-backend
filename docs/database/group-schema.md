@@ -2,13 +2,20 @@
 
 GROUP-001 · [이슈 #34](https://github.com/team-domeet/domeet-backend/issues/34) · [승인 설계](../superpowers/specs/2026-12-06-group-creation-design.md)
 
-V7은 기존 V1~V6 이후 그룹 생성에 필요한 세 테이블을 추가한다. regions·interests·users는 기존 테이블을 참조한다. 기존 마이그레이션·인증 테이블은 수정하지 않는다. 운영 마스터 데이터나 채팅 테이블은 생성하지 않는다.
+V7은 기존 V1~V6 이후 그룹 생성에 필요한 세 테이블을 추가한다. regions·interests·users는 기존 테이블을 참조한다. 기존 마이그레이션·인증 테이블은 수정하지 않는다. 채팅 테이블은 별도 V11에서 생성한다.
 
 | 테이블 | 매핑·제약 |
 | --- | --- |
 | groups | 논리 설계의 그룹명·소개·선택 사진·지역·정식/임시 그룹장·ACTIVE/DISBANDED·생성/수정/해체 시각. Group은 BaseTimeEntity 사용 |
 | group_members | 독립 가입 이력 ID·그룹/회원 FK·가입/탈퇴/생성 시각·탈퇴 사유. 활성 (group_id,user_id) 부분 UNIQUE |
 | group_interests | (group_id,interest_id) 복합 PK. 그룹·관심사 FK. Group의 ElementCollection으로 저장 |
+
+V11은 CHAT-006의 그룹 채팅 영속화를 위해 다음 테이블을 추가한다.
+
+| 테이블 | 매핑·제약 |
+| --- | --- |
+| group_chat_rooms | 그룹 FK·생성 시각. group_id UNIQUE로 그룹당 방 하나 보장 |
+| group_chat_members | 방·회원 FK·가입/나감/생성 시각. 활성 (chat_room_id,user_id) 부분 UNIQUE |
 
 ## 승인된 논리 설계 확장
 
@@ -39,7 +46,7 @@ GroupService는 사용자 잠금을 얻은 후 활성 회원·세션을 다시 �
 - 실제 DB에서 FK·관심사 PK·생성 키 UNIQUE·활성 소속 부분 UNIQUE와 과거 가입 이력 공존 검증.
 - 같은 키·다른 회원·한도 경합, 로그아웃 경합, 연동 실패 전체 롤백 검증.
 
-현재 개발용 채팅 어댑터는 호출만 기록한다. 실제 채팅 테이블의 유일 제약·참여 이력과 채팅 저장의 원자성은 실제 어댑터 연결 후 추가 통합 검증이 필요하다.
+V11은 `group_chat_rooms`와 `group_chat_members`를 생성한다. 그룹당 방 하나는 group_id UNIQUE로, 방 안의 활성 사용자 중복은 부분 UNIQUE로 보호한다. 각 테이블은 그룹·회원 FK와 생성 시각을 가진다. `JpaGroupChatCreator`가 그룹 생성 트랜잭션에 참여해 방·그룹장 참여를 저장하며, 실제 PostgreSQL 통합 테스트에서 재시도·동시성·전체 롤백을 검증한다.
 
 ## GROUP-007 위임 상태
 
