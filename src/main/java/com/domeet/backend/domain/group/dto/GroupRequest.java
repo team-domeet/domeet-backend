@@ -28,6 +28,20 @@ public final class GroupRequest {
 			@NotNull @Schema(description = "서로 다른 활성 관심사 ID 1~5개") List<Short> interestIds) {
 	}
 
+	@Schema(name = "UpdateGroupRequest")
+	public record Update(
+			@JsonDeserialize(using = StrictString.class)
+			@NotNull @Schema(description = "앞뒤 공백 제거 후 2~20 코드 포인트인 그룹명") String name,
+			@JsonDeserialize(using = StrictString.class)
+			@Schema(description = "200 코드 포인트 이내 소개. null은 기존 소개를 지움") String description,
+			@JsonDeserialize(using = StrictString.class)
+			@Schema(description = "사용 가능한 사진 키. null은 기존 사진을 지움") String profileImageKey,
+			@JsonDeserialize(using = StrictString.class)
+			@NotNull @Schema(description = "활성 동 단위 지역 코드") String regionCode,
+			@JsonDeserialize(contentUsing = StrictInterestId.class)
+			@NotNull @Schema(description = "서로 다른 활성 관심사 ID 1~5개") List<Short> interestIds) {
+	}
+
 	public static final class StrictString extends ValueDeserializer<String> {
 		@Override
 		public String deserialize(JsonParser parser, DeserializationContext context) {

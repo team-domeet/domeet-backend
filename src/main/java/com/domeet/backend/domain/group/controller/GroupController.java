@@ -33,10 +33,21 @@ public class GroupController implements GroupApi, GroupInvitationApi, GroupDepar
 
 	@Override
 	public ResponseEntity<GroupResponse.Created> create(String authorization, String requestKey, GroupRequest.Create request) {
-		var created = groups.create(authorization, requestKey, new GroupService.CreateCommand(request.name(), request.description(),
+		var created = groups.create(authorization, requestKey, new GroupService.GroupFields(request.name(), request.description(),
 				request.profileImageKey(), request.regionCode(), request.interestIds()));
 		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
 				.body(new GroupResponse.Created(created.id(), created.createdAt()));
+	}
+
+	@Override
+	public ResponseEntity<GroupResponse.Detail> update(String authorization, long groupId, GroupRequest.Update request) {
+		var detail = groups.update(authorization, groupId, new GroupService.GroupFields(request.name(), request.description(),
+				request.profileImageKey(), request.regionCode(), request.interestIds()));
+		var region = new GroupResponse.Region(detail.region().code(), detail.region().name());
+		var interests = detail.interests().stream().map(item -> new GroupResponse.Interest(item.id(), item.name())).toList();
+		var members = detail.members().stream().map(item -> new GroupResponse.Member(item.nickname(), item.profileImageKey())).toList();
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new GroupResponse.Detail(detail.id(), detail.name(),
+				detail.profileImageKey(), detail.description(), region, interests, members, detail.memberCount()));
 	}
 
 	@Override
