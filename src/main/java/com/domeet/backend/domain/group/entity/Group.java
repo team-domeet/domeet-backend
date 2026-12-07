@@ -15,6 +15,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -87,5 +88,21 @@ public class Group extends BaseTimeEntity {
 		}
 		this.status = GroupStatus.DISBANDED;
 		this.disbandedAt = disbandedAt;
+	}
+
+	public boolean replaceInformation(String name, String description, String profileImageKey, String regionCode, Set<Short> interestIds) {
+		boolean changed = !Objects.equals(this.name, name) || !Objects.equals(this.description, description)
+				|| !Objects.equals(this.profileImageKey, profileImageKey) || !Objects.equals(this.regionCode, regionCode)
+				|| !this.interestIds.equals(interestIds);
+		if (!changed) {
+			return false;
+		}
+		this.name = name;
+		this.description = description;
+		this.profileImageKey = profileImageKey;
+		this.regionCode = regionCode;
+		this.interestIds.clear();
+		this.interestIds.addAll(interestIds);
+		return true;
 	}
 }

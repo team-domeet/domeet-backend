@@ -18,6 +18,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 
@@ -49,6 +50,21 @@ public interface GroupApi {
 			@Parameter(description = "한 생성 동작에서 재사용할 UUID", required = true, schema = @Schema(type = "string", format = "uuid"))
 			@RequestHeader(value = "Idempotency-Key", required = false) String requestKey,
 			@Valid @RequestBody GroupRequest.Create request);
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "updateGroup", summary = "그룹 정보 수정",
+			description = "정식 그룹장만 활성 그룹의 이름·사진·소개·지역·관심사를 전체 교체합니다. 진행 중 투표의 대상·표·마감은 유지하고 변경 안내를 요청합니다. Notion API 명세에 없는 제안 계약입니다.")
+	@ApiResponse(responseCode = "200", description = "수정한 그룹 상세", content = @Content(schema = @Schema(implementation = GroupResponse.Detail.class)))
+	@ApiResponse(responseCode = "400", description = "요청·지역·관심사·사진 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "403", description = "GROUP_UPDATE_FORBIDDEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "존재하지 않거나 해체된 그룹", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "503", description = "GROUP_INTEGRATION_UNAVAILABLE", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@PutMapping(value = "/api/v1/groups/{groupId}", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<GroupResponse.Detail> update(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Parameter(description = "그룹 ID", required = true) @PathVariable("groupId") long groupId,
+			@Valid @RequestBody GroupRequest.Update request);
 
 	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "getGroupDetail", summary = "그룹 상세 조회",

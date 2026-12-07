@@ -43,13 +43,14 @@ public class GroupService {
 	private final GroupCreationEligibility eligibility;
 	private final GroupPhotoAccess photos;
 	private final GroupChatCreator chats;
+	private final GroupInformationUpdateEffects informationUpdates;
 	private final DatabaseClock clock;
 	private final TransactionTemplate transaction;
 
 	public GroupService(LoginSessionService sessions, UserRepository users, GroupRepository groups,
 			GroupMemberRepository members, RegionRepository regions, InterestRepository interests,
 			GroupCreationEligibility eligibility, GroupPhotoAccess photos, GroupChatCreator chats,
-			DatabaseClock clock, PlatformTransactionManager transactionManager) {
+			GroupInformationUpdateEffects informationUpdates, DatabaseClock clock, PlatformTransactionManager transactionManager) {
 		this.sessions = sessions;
 		this.users = users;
 		this.groups = groups;
@@ -59,12 +60,13 @@ public class GroupService {
 		this.eligibility = eligibility;
 		this.photos = photos;
 		this.chats = chats;
+		this.informationUpdates = informationUpdates;
 		this.clock = clock;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
 	}
 
-	public CreatedGroup create(String authorization, String requestKey, CreateCommand command) {
+	public CreatedGroup create(String authorization, String requestKey, GroupFields command) {
 		long userId = sessions.requireActiveMember(authorization);
 		UUID key = parseRequestKey(requestKey);
 		var normalized = normalize(command);
@@ -82,6 +84,30 @@ public class GroupService {
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public GroupDetail getDetail(String authorization, long groupId) {
 		sessions.requireActiveMember(authorization);
+		return detail(groupId);
+	}
+
+	@Transactional
+	public GroupDetail update(String authorization, long groupId, GroupFields command) {
+		long userId = sessions.requireActiveMember(authorization);
+		GroupFields normalized = normalize(command);
+		var group = groups.lockByIdAndStatus(groupId, GroupStatus.ACTIVE)
+				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
+		sessions.requireActiveMember(authorization);
+		if (group.getLeaderUserId() != userId) {
+			throw new CustomException(ErrorCode.GROUP_UPDATE_FORBIDDEN);
+		}
+		validateReferences(userId, normalized);
+		boolean changed = group.replaceInformation(normalized.name(), normalized.description(), normalized.profileImageKey(),
+				normalized.regionCode(), new HashSet<>(normalized.interestIds()));
+		groups.flush();
+		if (changed) {
+			informationUpdates.notifyActiveVoteParticipants(groupId, clock.statementTime());
+		}
+		return detail(groupId);
+	}
+
+	private GroupDetail detail(long groupId) {
 		var group = groups.findDetailByIdAndStatus(groupId, GroupStatus.ACTIVE)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
 		var members = this.members.findActiveDetailByGroupId(groupId, UserStatus.ACTIVE).stream()
@@ -92,7 +118,7 @@ public class GroupService {
 				new RegionDetail(group.getRegionCode(), group.getRegionName()), groupInterests, members, members.size());
 	}
 
-	private CreatedGroup createLocked(String authorization, long userId, UUID key, String hash, CreateCommand command) {
+	private CreatedGroup createLocked(String authorization, long userId, UUID key, String hash, GroupFields command) {
 		// Keep the user lock first so creation, future joins and leadership transfers share the same limit boundary.
 		users.lockById(userId).filter(user -> user.getStatus() == UserStatus.ACTIVE)
 				.orElseThrow(() -> new CustomException(ErrorCode.INVALID_ACCESS_TOKEN));
@@ -120,7 +146,7 @@ public class GroupService {
 		}
 	}
 
-	private void validateReferences(long userId, CreateCommand command) {
+	private void validateReferences(long userId, GroupFields command) {
 		if (!regions.existsByCodeAndActiveTrueAndLevel(command.regionCode(), "EUPMYEONDONG")) {
 			throw new CustomException(ErrorCode.INVALID_GROUP_REGION);
 		}
@@ -133,7 +159,7 @@ public class GroupService {
 		}
 	}
 
-	private CreateCommand normalize(CreateCommand command) {
+	private GroupFields normalize(GroupFields command) {
 		if (command == null || command.name() == null || command.regionCode() == null || command.interestIds() == null) {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
@@ -153,7 +179,7 @@ public class GroupService {
 				|| photo.contains(":") || photo.contains("\\") || Arrays.asList(photo.split("/", -1)).contains(".."))) {
 			throw new CustomException(ErrorCode.INVALID_GROUP_PHOTO);
 		}
-		return new CreateCommand(name, command.description(), photo, command.regionCode(), command.interestIds().stream().sorted().toList());
+		return new GroupFields(name, command.description(), photo, command.regionCode(), command.interestIds().stream().sorted().toList());
 	}
 
 	private void requireValidText(String value) {
@@ -195,7 +221,7 @@ public class GroupService {
 		}
 	}
 
-	private String fingerprint(long userId, CreateCommand command) {
+	private String fingerprint(long userId, GroupFields command) {
 		var fields = Arrays.asList(userId, command.name(), command.description(), command.profileImageKey(), command.regionCode(), command.interestIds());
 		try {
 			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(JsonMapper.shared().writeValueAsBytes(fields)));
@@ -220,7 +246,7 @@ public class GroupService {
 		return false;
 	}
 
-	public record CreateCommand(String name, String description, String profileImageKey, String regionCode, List<Short> interestIds) {
+	public record GroupFields(String name, String description, String profileImageKey, String regionCode, List<Short> interestIds) {
 	}
 
 	public record CreatedGroup(long id, Instant createdAt) {

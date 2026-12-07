@@ -49,10 +49,13 @@ GROUP-001 · 그룹 API·서비스·그룹 테이블. 인증·제재·사진·�
 | GroupDisbandmentEffects.removeFromDiscovery | groupId. 탐색·관심 그룹 목록에서 제외 | GROUP_INTEGRATION_UNAVAILABLE |
 | GroupDisbandmentEffects.deleteGroupChatContentPreservingEvidence | groupId·disbandedAt. 우리 그룹 채팅방과 일반 메시지·사진을 삭제하고 신고 증거는 보존 | GROUP_INTEGRATION_UNAVAILABLE |
 | GroupDisbandmentEffects.closeOfficialChatsIfGroupHasNoParticipants | groupId·disbandedAt. 그룹 관련 공식 채팅의 참가자가 0명인 경우에만 종료 | GROUP_INTEGRATION_UNAVAILABLE |
+| GroupInformationUpdateEffects.notifyActiveVoteParticipants | groupId·updatedAt. 진행 중 투표 참가자에게 그룹 정보 변경을 반영·안내하며 투표 대상·선택·마감은 유지 | GROUP_INTEGRATION_UNAVAILABLE |
 
 GROUP-007의 위임 수락은 대상 수락, 그룹장 교체, 요청 그룹장의 멤버십 종료를 하나의 트랜잭션으로 처리한다. 탈퇴 효과도 같은 DB 트랜잭션에 참여해야 한다. group-mock은 요청만 로그에 남기며 실제 채팅/투표 권한이나 집계를 수정하지 않는다. 일반 프로필은 실제 adapter가 없으면 멤버십과 위임 상태를 커밋하지 않고 503을 반환한다.
 
 GROUP-008에서 마지막 활성 멤버가 탈퇴하면 위 네 가지 해체 효과를 같은 트랜잭션에서 호출한다. 신고 증거 보존·공식 채팅 참가자 계산은 소유 도메인의 정책을 따른다. 하나라도 실패하면 group status와 멤버십 종료가 롤백된다. group-mock은 실제 데이터를 만들거나 삭제하지 않으며 호출 요청만 기록한다.
+
+GROUP-006 정보 수정은 실제 필드가 바뀐 경우에만 투표 반영 경계를 호출한다. group-mock은 요청 로그만 남기며 투표 화면·참가자 알림 데이터는 수정하지 않는다. 일반 환경은 실제 adapter가 연결될 때까지 503을 반환하고 그룹 변경도 롤백한다.
 
 자격 거절은 GROUP_CREATION_FORBIDDEN, 사진 부적합은 INVALID_GROUP_PHOTO, 연동 미연결·사용 불가는 GROUP_INTEGRATION_UNAVAILABLE로 변환한다. 서비스 예외에는 외부 응답·토큰·파일 경로를 노출하지 않는다.
 
