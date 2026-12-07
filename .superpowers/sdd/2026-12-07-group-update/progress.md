@@ -11,7 +11,7 @@
 - [x] PostgreSQL TDD 테스트 작성 및 실패 확인.
 - [x] 기능·연동 경계 구현.
 - [x] OpenAPI·연동 문서 동기화.
-- [ ] 전체 검증, 코드 리뷰, 커밋, PR 생성.
+- [x] 전체 검증, 코드 리뷰, 커밋, PR 생성.
 
 Pre-flight: Task 1 produces `GroupService.update` and the route; Task 2 consumes the shared field normalization and persistence behavior; interface matches the design.
 Pre-flight: Task 3 adds `GroupInformationUpdateEffects`, which Task 1/2 update paths will call; design requires this as a conditional port boundary and no existing implementation is available.
@@ -22,3 +22,4 @@ Task 2: invalid input, nullable clearing, interest replacement tests added. Focu
 Task 3: changed content invokes the effects port; no-op update does not; effect failure rolls back fields and interests. Both `group-mock` and default-profile focused PostgreSQL suites pass.
 Task 4 verification: `./gradlew build` → BUILD SUCCESSFUL; Ruby YAML parser accepted `docs/openapi/group-006.yaml`; `git diff --check` clean; added diff contains no personal names.
 Review finding resolved: OpenAPI omitted nullable fields from `required` while the DTO treated omission like null and cleared existing data. The DTO now requires both fields but accepts explicit null; tests reject omitted fields and preserve stored values. Focused PostgreSQL tests and the full build pass after the fix.
+Read-only review confirmed the fix. PR: https://github.com/team-domeet/domeet-backend/pull/46. The PR closes issue #45 when merged.

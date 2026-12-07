@@ -90,4 +90,4 @@
 - [x] Parse OpenAPI YAML and run `./gradlew build` against the configured PostgreSQL test database.
 - [x] Run `git diff --check` and ensure no personal names were added.
 - [x] Request read-only code review; require nullable fields in PUT while preserving explicit-null clearing; rerun tests and full build.
-- [ ] Re-review the fix, commit, push and create PR closing #45.
+- [x] Re-review the fix, commit, push and create PR closing #45.
