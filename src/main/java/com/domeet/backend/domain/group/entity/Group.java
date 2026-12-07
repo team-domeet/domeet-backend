@@ -80,4 +80,12 @@ public class Group extends BaseTimeEntity {
 		this.leaderUserId = targetUserId;
 		this.actingLeaderUserId = null;
 	}
+
+	public void disband(Instant disbandedAt) {
+		if (this.status != GroupStatus.ACTIVE) {
+			throw new IllegalStateException("Group already disbanded");
+		}
+		this.status = GroupStatus.DISBANDED;
+		this.disbandedAt = disbandedAt;
+	}
 }

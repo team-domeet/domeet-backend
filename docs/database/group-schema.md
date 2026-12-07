@@ -46,3 +46,5 @@ GroupService는 사용자 잠금을 얻은 후 활성 회원·세션을 다시 �
 V9은 그룹장 위임 요청 이력을 저장하는 group_leadership_delegations를 추가한다. 그룹 FK와 요청자·대상 회원 FK, PENDING/ACCEPTED/REJECTED/EXPIRED/CANCELLED 상태, 만료·생성·처리 시각을 저장한다. 그룹당 대기 요청은 부분 UNIQUE로 하나만 허용한다. 새 요청은 기존 대기 요청을 취소한 뒤 만든다.
 
 위임 수락은 그룹장 변경, 요청자의 기존 group_members 이력 종료, 요청 상태 전이를 한 트랜잭션에서 처리한다. 채팅 접근 제거와 투표 자격 갱신은 GroupDepartureEffects로 분리하며 다른 도메인 소유 테이블을 직접 수정하지 않는다. 일반 프로필은 실제 adapter 연결 전까지 503으로 실패 폐쇄하고 group-mock은 호출만 기록한다. 마지막 멤버의 탈퇴·해체는 GROUP-008 범위다.
+
+GROUP-008은 V7에 이미 있는 groups.status=DISBANDED와 disbanded_at을 재사용한다. 마지막 활성 멤버 탈퇴, group_members 이력 종료, 그룹 상태 전이는 같은 트랜잭션에 저장하며 그룹·멤버 이력과 관심사는 물리 삭제하지 않는다. 투표·탐색·채팅 효과는 GroupDisbandmentEffects에 위임한다.

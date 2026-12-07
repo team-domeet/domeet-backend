@@ -48,7 +48,6 @@ public enum ErrorCode {
 	GROUP_JOIN_FORBIDDEN(HttpStatus.FORBIDDEN, "그룹에 가입할 수 없는 회원입니다."),
 	GROUP_INVITATION_ISSUE_FORBIDDEN(HttpStatus.FORBIDDEN, "정식 그룹장만 초대 링크를 발급할 수 있습니다."),
 	GROUP_LEADER_DELEGATION_REQUIRED(HttpStatus.CONFLICT, "그룹장은 그룹장 권한을 위임한 뒤 탈퇴할 수 있습니다."),
-	GROUP_LAST_MEMBER_CANNOT_LEAVE(HttpStatus.CONFLICT, "마지막 그룹원은 그룹 해체 정책에 따라 처리해야 합니다."),
 	GROUP_DELEGATION_TARGET_ONLY(HttpStatus.FORBIDDEN, "지정된 그룹원만 그룹장 위임 요청을 처리할 수 있습니다."),
 	GROUP_DELEGATION_NOT_FOUND(HttpStatus.NOT_FOUND, "그룹장 위임 요청을 찾을 수 없습니다."),
 	GROUP_DELEGATION_CONFLICT(HttpStatus.CONFLICT, "현재 상태에서는 그룹장 위임 요청을 처리할 수 없습니다."),

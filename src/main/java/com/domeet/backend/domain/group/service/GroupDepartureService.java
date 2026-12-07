@@ -1,6 +1,7 @@
 package com.domeet.backend.domain.group.service;
 
 import com.domeet.backend.domain.auth.service.LoginSessionService;
+import com.domeet.backend.domain.group.entity.Group;
 import com.domeet.backend.domain.group.entity.GroupLeadershipDelegation;
 import com.domeet.backend.domain.group.enums.GroupLeadershipDelegationStatus;
 import com.domeet.backend.domain.group.enums.GroupStatus;
@@ -29,10 +30,11 @@ public class GroupDepartureService {
 	private final GroupLeadershipDelegationRepository delegations;
 	private final DatabaseClock clock;
 	private final GroupDepartureEffects effects;
+	private final GroupDisbandmentEffects disbandments;
 
 	public GroupDepartureService(LoginSessionService sessions, UserRepository users, GroupRepository groups,
 			GroupMemberRepository members, GroupLeadershipDelegationRepository delegations, DatabaseClock clock,
-			GroupDepartureEffects effects) {
+			GroupDepartureEffects effects, GroupDisbandmentEffects disbandments) {
 		this.sessions = sessions;
 		this.users = users;
 		this.groups = groups;
@@ -40,6 +42,7 @@ public class GroupDepartureService {
 		this.delegations = delegations;
 		this.clock = clock;
 		this.effects = effects;
+		this.disbandments = disbandments;
 	}
 
 	@Transactional
@@ -51,12 +54,18 @@ public class GroupDepartureService {
 		sessions.requireActiveMember(authorization);
 		var membership = members.lockActiveMembership(groupId, userId)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
-		if (members.countActiveMembers(groupId, UserStatus.ACTIVE) <= 1) {
-			throw new CustomException(ErrorCode.GROUP_LAST_MEMBER_CANNOT_LEAVE);
+		long activeMemberCount = members.countActiveMembers(groupId, UserStatus.ACTIVE);
+		if (group.getLeaderUserId() == userId && activeMemberCount > 1) {
+			throw new CustomException(ErrorCode.GROUP_LEADER_DELEGATION_REQUIRED);
 		}
-		if (group.getLeaderUserId() == userId) throw new CustomException(ErrorCode.GROUP_LEADER_DELEGATION_REQUIRED);
 		Instant leftAt = clock.statementTime();
-		leaveMembership(groupId, userId, membership, leftAt);
+		if (activeMemberCount == 1) {
+			disband(group, leftAt);
+		} else {
+			effects.removeChatAccess(groupId, userId);
+			effects.removeVotingEligibility(groupId, userId, leftAt);
+		}
+		membership.leave(leftAt, VOLUNTARY);
 	}
 
 	@Transactional
@@ -69,7 +78,6 @@ public class GroupDepartureService {
 		if (group.getLeaderUserId() != requesterId) throw new CustomException(ErrorCode.GROUP_INVITATION_ISSUE_FORBIDDEN);
 		members.lockActiveMembership(groupId, requesterId)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_DELEGATION_CONFLICT));
-		if (members.countActiveMembers(groupId, UserStatus.ACTIVE) <= 1) throw new CustomException(ErrorCode.GROUP_LAST_MEMBER_CANNOT_LEAVE);
 		if (targetUserId == requesterId || !members.existsByGroupIdAndUserIdAndLeftAtIsNull(groupId, targetUserId)) {
 			throw new CustomException(ErrorCode.GROUP_DELEGATION_CONFLICT);
 		}
@@ -112,7 +120,6 @@ public class GroupDepartureService {
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_DELEGATION_CONFLICT));
 		members.lockActiveMembership(groupId, userId)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_DELEGATION_CONFLICT));
-		if (members.countActiveMembers(groupId, UserStatus.ACTIVE) <= 1) throw new CustomException(ErrorCode.GROUP_LAST_MEMBER_CANNOT_LEAVE);
 		effects.removeChatAccess(groupId, requesterId);
 		effects.removeVotingEligibility(groupId, requesterId, now);
 		group.transferLeadership(userId);
@@ -158,10 +165,13 @@ public class GroupDepartureService {
 				.toList();
 	}
 
-	private void leaveMembership(long groupId, long userId, com.domeet.backend.domain.group.entity.GroupMember membership, Instant leftAt) {
-		effects.removeChatAccess(groupId, userId);
-		effects.removeVotingEligibility(groupId, userId, leftAt);
-		membership.leave(leftAt, VOLUNTARY);
+	private void disband(Group group, Instant disbandedAt) {
+		long groupId = group.getId();
+		disbandments.endActiveVotes(groupId, disbandedAt);
+		disbandments.removeFromDiscovery(groupId);
+		disbandments.deleteGroupChatContentPreservingEvidence(groupId, disbandedAt);
+		disbandments.closeOfficialChatsIfGroupHasNoParticipants(groupId, disbandedAt);
+		group.disband(disbandedAt);
 	}
 
 	private void lockActiveUser(long userId) {
