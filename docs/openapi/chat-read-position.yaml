@@ -1,0 +1,65 @@
+openapi: 3.0.3
+info:
+  title: CHAT-002 읽음 위치 저장
+  version: 1.0.0
+paths:
+  /api/v1/chat-rooms/{roomId}/read-position:
+    put:
+      operationId: markChatReadPosition
+      summary: 우리 그룹 채팅방 읽음 위치 갱신
+      description: 마지막으로 읽은 메시지 ID를 전달한다. 현재 참여가 시작된 이후 같은 방의 메시지만 지정할 수 있다. 이전 위치나 동일 위치를 보내면 현재 위치를 유지한다.
+      security:
+        - accessBearer: []
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema: {type: integer, format: int64}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messageId]
+              properties:
+                messageId: {type: integer, format: int64, minimum: 1}
+      responses:
+        '204':
+          description: 읽음 위치 처리 완료
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: INVALID_ACCESS_TOKEN
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: CHAT_ROOM_NOT_FOUND 또는 CHAT_MESSAGE_NOT_FOUND
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 예상하지 못한 서버 오류
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}

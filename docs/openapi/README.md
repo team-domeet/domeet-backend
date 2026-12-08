@@ -70,6 +70,10 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 
 - [chat-002.yaml](chat-002.yaml)은 우리 그룹 채팅방의 텍스트 전송과 동일 요청 재시도 계약이다.
 
+- [chat-003.yaml](chat-003.yaml)은 우리 그룹 채팅방의 이전 텍스트 메시지 조회 계약이다.
+
+- [chat-read-position.yaml](chat-read-position.yaml)은 현재 참여 중인 우리 그룹 채팅방의 읽음 위치 갱신 계약이다.
+
 ## 오류 응답
 
 `global/exception`의 `ErrorCode`, `CustomException`, `ErrorResponse`, `GlobalExceptionHandler`를 모든 도메인이 공통으로 사용한다. 오류 응답은 `code`·`message` 두 필드로 통일한다.

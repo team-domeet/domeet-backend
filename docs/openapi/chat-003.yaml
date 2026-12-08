@@ -1,0 +1,83 @@
+openapi: 3.0.3
+info:
+  title: CHAT-003 이전 메시지 조회
+  version: 1.0.0
+paths:
+  /api/v1/chat-rooms/{roomId}/messages:
+    get:
+      operationId: listChatMessageHistory
+      summary: 우리 그룹 채팅방 이전 텍스트 메시지 조회
+      description: 현재 참여 시작 시각 이후 메시지를 전송 시각·메시지 ID 내림차순으로 최대 30건 반환한다.
+      security:
+        - accessBearer: []
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema: {type: integer, format: int64}
+        - name: cursor
+          in: query
+          description: 같은 방의 직전 응답에 포함된 nextCursor. 최초 요청에서는 생략.
+          schema: {type: string}
+      responses:
+        '200':
+          description: 조회 결과. 더 오래된 메시지가 없으면 nextCursor는 null.
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChatMessageHistory'}
+        '400':
+          description: INVALID_REQUEST. 잘못된 커서 또는 방 ID.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: INVALID_ACCESS_TOKEN
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: CHAT_ROOM_NOT_FOUND. 존재하지 않거나 접근할 수 없는 방.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 예상하지 못한 서버 오류
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ChatMessageHistory:
+      type: object
+      required: [messages, nextCursor]
+      properties:
+        messages:
+          type: array
+          maxItems: 30
+          items: {$ref: '#/components/schemas/ChatHistoryMessage'}
+        nextCursor: {type: string, nullable: true}
+    ChatHistoryMessage:
+      type: object
+      required: [id, senderUserId, content, createdAt]
+      properties:
+        id: {type: integer, format: int64}
+        senderUserId: {type: integer, format: int64}
+        content: {type: string}
+        createdAt: {type: string, format: date-time}
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}

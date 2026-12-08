@@ -44,7 +44,7 @@ class OpenApiTests {
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/accept",
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/reject", "/api/v1/chat-rooms",
 				"/api/v1/users/me/favorite-groups/{groupId}", "/api/v1/groups/{targetGroupId}/match-requests",
-				"/api/v1/chat-rooms/{roomId}/messages",
+				"/api/v1/chat-rooms/{roomId}/messages", "/api/v1/chat-rooms/{roomId}/read-position",
 				"/api/v1/match-requests/{matchRequestId}/votes",
 				"/api/v1/match-requests/{matchRequestId}/vote-status"),
 				document.path("paths").propertyNames());
@@ -85,8 +85,14 @@ class OpenApiTests {
 		assertEquals(Set.of("groupId", "eligibleVoterCount", "approveCount", "rejectCount", "pendingCount"),
 				document.at("/components/schemas/MatchVoteGroupStatus/properties").propertyNames());
 		JsonNode chatRooms = document.at("/paths/" + pointer("/api/v1/chat-rooms") + "/get");
+		JsonNode readPosition = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/read-position") + "/put");
+		assertTrue(readPosition.at("/security/0").has("accessBearer"));
+		assertEquals(Set.of("204", "400", "401", "404", "500"), readPosition.path("responses").propertyNames());
 		assertTrue(chatRooms.at("/security/0").has("accessBearer"));
 		JsonNode sendMessage = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/messages") + "/post");
+		JsonNode messageHistory = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/messages") + "/get");
+		assertTrue(messageHistory.at("/security/0").has("accessBearer"));
+		assertEquals(Set.of("200", "400", "401", "404", "500"), messageHistory.path("responses").propertyNames());
 		assertTrue(sendMessage.at("/security/0").has("accessBearer"));
 		assertEquals(Set.of("201", "400", "401", "404", "409", "500"), sendMessage.path("responses").propertyNames());
 		assertEquals(Set.of("200", "401", "500"), chatRooms.path("responses").propertyNames());

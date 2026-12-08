@@ -2,7 +2,10 @@ package com.domeet.backend.domain.chat.service;
 
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.chat.entity.ChatMessage;
+import com.domeet.backend.domain.chat.entity.ChatReadPosition;
+import com.domeet.backend.domain.chat.entity.GroupChatMember;
 import com.domeet.backend.domain.chat.repository.ChatMessageRepository;
+import com.domeet.backend.domain.chat.repository.ChatReadPositionRepository;
 import com.domeet.backend.domain.chat.repository.GroupChatMemberRepository;
 import com.domeet.backend.domain.chat.repository.GroupChatRoomRepository;
 import com.domeet.backend.domain.group.enums.GroupStatus;
@@ -11,35 +14,66 @@ import com.domeet.backend.domain.group.repository.GroupRepository;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
+import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
 import java.time.Instant;
+import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ChatMessageService {
+	private static final int HISTORY_PAGE_SIZE = 30;
+	private static final Instant CURSOR_LIMIT = Instant.parse("+10000-01-01T00:00:00Z");
 	private final LoginSessionService sessions;
 	private final GroupChatRoomRepository rooms;
 	private final GroupRepository groups;
 	private final GroupMemberRepository groupMembers;
 	private final GroupChatMemberRepository participants;
 	private final ChatMessageRepository messages;
+	private final ChatReadPositionRepository readPositions;
 	private final DatabaseClock clock;
 
 	public ChatMessageService(LoginSessionService sessions, GroupChatRoomRepository rooms, GroupRepository groups,
 			GroupMemberRepository groupMembers, GroupChatMemberRepository participants, ChatMessageRepository messages,
-			DatabaseClock clock) {
+			ChatReadPositionRepository readPositions, DatabaseClock clock) {
 		this.sessions = sessions;
 		this.rooms = rooms;
 		this.groups = groups;
 		this.groupMembers = groupMembers;
 		this.participants = participants;
 		this.messages = messages;
+		this.readPositions = readPositions;
 		this.clock = clock;
 	}
 
 	@Transactional
 	public SentMessage send(String authorization, long roomId, UUID clientMessageId, String content) {
+		var access = lockActiveParticipation(authorization, roomId);
+		long participantId = access.participant().getId();
+		var message = messages.findByChatRoomIdAndSenderParticipantIdAndClientMessageId(roomId, participantId, clientMessageId)
+				.orElseGet(() -> messages.save(new ChatMessage(roomId, participantId, clientMessageId, content, access.now())));
+		if (!message.getContent().equals(content)) {
+			throw new CustomException(ErrorCode.CHAT_MESSAGE_ID_CONFLICT);
+		}
+		return new SentMessage(message.getId(), roomId, clientMessageId, message.getContent(), message.getCreatedAt());
+	}
+
+	@Transactional
+	public void markRead(String authorization, long roomId, long messageId) {
+		var access = lockActiveParticipation(authorization, roomId);
+		var participant = access.participant();
+		var message = messages.findByIdAndChatRoomIdAndCreatedAtGreaterThanEqual(messageId, roomId, participant.getJoinedAt())
+				.orElseThrow(() -> new CustomException(ErrorCode.CHAT_MESSAGE_NOT_FOUND));
+		readPositions.findById(participant.getId()).ifPresentOrElse(
+				position -> position.advanceTo(message, access.now()),
+				() -> readPositions.save(new ChatReadPosition(participant.getId(), roomId, message, access.now())));
+	}
+
+	private WriteAccess lockActiveParticipation(String authorization, long roomId) {
 		long userId = sessions.requireActiveMember(authorization);
 		long groupId = rooms.findById(roomId).orElseThrow(() -> new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND)).getGroupId();
 		// Group departure and disbandment hold the same lock while changing participation.
@@ -50,16 +84,70 @@ public class ChatMessageService {
 		if (!groupMembers.existsByGroupIdAndUserIdAndLeftAtIsNull(groupId, userId)) {
 			throw new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND);
 		}
-		long participantId = participants.findByChatRoomIdAndUserIdAndLeftAtIsNull(roomId, userId)
-				.orElseThrow(() -> new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND)).getId();
-		var message = messages.findByChatRoomIdAndSenderParticipantIdAndClientMessageId(roomId, participantId, clientMessageId)
-				.orElseGet(() -> messages.save(new ChatMessage(roomId, participantId, clientMessageId, content, now)));
-		if (!message.getContent().equals(content)) {
-			throw new CustomException(ErrorCode.CHAT_MESSAGE_ID_CONFLICT);
-		}
-		return new SentMessage(message.getId(), roomId, clientMessageId, message.getContent(), message.getCreatedAt());
+		var participant = participants.findByChatRoomIdAndUserIdAndLeftAtIsNull(roomId, userId)
+				.orElseThrow(() -> new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND));
+		return new WriteAccess(participant, now);
+	}
+
+	private record WriteAccess(GroupChatMember participant, Instant now) {
 	}
 
 	public record SentMessage(long id, long roomId, UUID clientMessageId, String content, Instant createdAt) {
+	}
+
+	@Transactional(readOnly = true)
+	public History listHistory(String authorization, long roomId, String cursor) {
+		long userId = sessions.requireActiveMember(authorization);
+		var before = cursor == null ? new HistoryCursor(Instant.EPOCH, 0) : decodeCursor(roomId, cursor);
+		var rows = messages.findVisibleHistory(roomId, userId, GroupStatus.ACTIVE, cursor == null,
+				before.createdAt(), before.id(), PageRequest.of(0, HISTORY_PAGE_SIZE + 1));
+		if (rows.isEmpty()) {
+			throw new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND);
+		}
+		if (rows.getFirst().getId() == null) {
+			return new History(List.of(), null);
+		}
+		var items = rows.stream().limit(HISTORY_PAGE_SIZE)
+				.map(row -> new HistoryMessage(row.getId(), row.getSenderUserId(), row.getContent(), row.getCreatedAt()))
+				.toList();
+		var last = items.getLast();
+		String nextCursor = rows.size() > HISTORY_PAGE_SIZE ? encodeCursor(roomId, last.createdAt(), last.id()) : null;
+		return new History(items, nextCursor);
+	}
+
+	private HistoryCursor decodeCursor(long roomId, String cursor) {
+		try {
+			if (cursor.length() > 100) {
+				throw new IllegalArgumentException();
+			}
+			String value = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
+			String[] fields = value.split(",", -1);
+			if (fields.length != 3 || Long.parseLong(fields[0]) != roomId) {
+				throw new IllegalArgumentException();
+			}
+			Instant time = Instant.parse(fields[1]);
+			long id = Long.parseLong(fields[2]);
+			if (id <= 0 || time.isBefore(Instant.EPOCH) || !time.isBefore(CURSOR_LIMIT)
+					|| !encodeCursor(roomId, time, id).equals(cursor)) {
+				throw new IllegalArgumentException();
+			}
+			return new HistoryCursor(time, id);
+		} catch (IllegalArgumentException | DateTimeException exception) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST, exception);
+		}
+	}
+
+	private String encodeCursor(long roomId, Instant time, long id) {
+		String value = roomId + "," + time + "," + id;
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(value.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private record HistoryCursor(Instant createdAt, long id) {
+	}
+
+	public record History(List<HistoryMessage> messages, String nextCursor) {
+	}
+
+	public record HistoryMessage(long id, long senderUserId, String content, Instant createdAt) {
 	}
 }
