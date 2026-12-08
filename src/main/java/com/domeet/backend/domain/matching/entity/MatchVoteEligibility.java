@@ -33,10 +33,13 @@ public class MatchVoteEligibility {
 	protected MatchVoteEligibility() {
 	}
 
-	public MatchVoteEligibility(long matchVoteGroupId, long groupMemberId, long userId) {
+	public MatchVoteEligibility(long matchVoteGroupId, long groupMemberId, long userId, boolean eligible,
+			Instant snapshotAt) {
 		this.matchVoteGroupId = matchVoteGroupId;
 		this.groupMemberId = groupMemberId;
 		this.userId = userId;
-		this.eligible = true;
+		this.eligible = eligible;
+		this.invalidReason = eligible ? null : "USER_INACTIVE";
+		this.invalidatedAt = eligible ? null : snapshotAt;
 	}
 }

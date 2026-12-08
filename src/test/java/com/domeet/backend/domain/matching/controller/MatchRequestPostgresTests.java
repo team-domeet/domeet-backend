@@ -1,0 +1,282 @@
+package com.domeet.backend.domain.matching.controller;
+
+import com.domeet.backend.domain.auth.service.LoginSessionService;
+import java.util.Base64;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("group-mock")
+class MatchRequestPostgresTests {
+	private static final long FIRST_USER_ID = 920000001;
+	private static final String REGION_CODE = "test-match-dong";
+
+	@Autowired
+	MockMvc mvc;
+	@Autowired
+	JdbcClient jdbc;
+	@Autowired
+	LoginSessionService sessions;
+
+	@DynamicPropertySource
+	static void signingKey(DynamicPropertyRegistry registry) {
+		registry.add("DOMEET_ACCESS_TOKEN_SECRET", () -> Base64.getEncoder().encodeToString(new byte[32]));
+	}
+
+	@BeforeEach
+	void fixtures() {
+		clearFixtures();
+		for (int offset = 0; offset < 20; offset++) {
+			jdbc.sql("INSERT INTO users (id,status) OVERRIDING SYSTEM VALUE VALUES (:id,'ACTIVE')")
+					.param("id", FIRST_USER_ID + offset).update();
+		}
+		jdbc.sql("INSERT INTO regions (code,name,level,is_active) VALUES (:code,'매칭 테스트동','EUPMYEONDONG',true) ON CONFLICT (code) DO UPDATE SET is_active=true")
+				.param("code", REGION_CODE).update();
+	}
+
+	@AfterEach
+	void cleanup() {
+		clearFixtures();
+	}
+
+	@Test
+	void startsOneRequestAndBothGroupsVotingWithEligibleMemberSnapshots() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		String authorization = authorization(FIRST_USER_ID);
+
+		MvcResult result = mvc.perform(post(requestPath(targetGroup)).header("Authorization", authorization))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.status").value("VOTING"))
+				.andReturn();
+		long matchRequestId = tools.jackson.databind.json.JsonMapper.shared().readTree(result.getResponse().getContentAsString())
+				.path("matchRequestId").asLong();
+
+		assertEquals(requesterGroup, jdbc.sql("SELECT requester_group_id FROM match_requests WHERE id=:id")
+				.param("id", matchRequestId).query(Long.class).single());
+		assertEquals(targetGroup, jdbc.sql("SELECT target_group_id FROM match_requests WHERE id=:id")
+				.param("id", matchRequestId).query(Long.class).single());
+		assertEquals(2, jdbc.sql("SELECT count(*) FROM match_vote_groups WHERE match_request_id=:id AND status='VOTING'")
+				.param("id", matchRequestId).query(Integer.class).single());
+		assertEquals(4, jdbc.sql("""
+				SELECT count(*) FROM match_vote_eligibilities eligibility
+				JOIN match_vote_groups vote_group ON vote_group.id=eligibility.match_vote_group_id
+				WHERE vote_group.match_request_id=:id AND eligibility.is_eligible
+				""").param("id", matchRequestId).query(Integer.class).single());
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_requests WHERE id=:id AND expires_at=started_at + interval '24 hours'")
+				.param("id", matchRequestId).query(Integer.class).single());
+	}
+
+	@Test
+	void requiresAuthenticationAndRejectsApplyingToCurrentGroup() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+
+		mvc.perform(post(requestPath(requesterGroup)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_REQUEST_SELF_CONFLICT"));
+		mvc.perform(post(requestPath(requesterGroup + 1))).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void rejectsTargetGroupWithFewerThanTwoEligibleMembersWithoutCreatingRows() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+
+		mvc.perform(post(requestPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_VOTERS_TOO_FEW"));
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM match_requests").query(Integer.class).single());
+	}
+
+	@Test
+	void rejectsReversePairWhileRequestIsInProgress() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+
+		mvc.perform(post(requestPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isCreated());
+		mvc.perform(post(requestPath(requesterGroup)).header("Authorization", authorization(FIRST_USER_ID + 2)))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_PAIR_ALREADY_IN_PROGRESS"));
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_requests").query(Integer.class).single());
+	}
+
+	@Test
+	void allowsOnlyFiveActiveRequestsPerGroup() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		String authorization = authorization(FIRST_USER_ID);
+		for (int index = 0; index < 6; index++) {
+			long leaderId = FIRST_USER_ID + 2 + (index * 2);
+			long targetGroup = createGroup(leaderId);
+			addMember(targetGroup, leaderId);
+			addMember(targetGroup, leaderId + 1);
+			var result = mvc.perform(post(requestPath(targetGroup)).header("Authorization", authorization));
+			if (index < 5) {
+				result.andExpect(status().isCreated());
+			} else {
+				result.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_GROUP_ACTIVE_LIMIT_EXCEEDED"));
+			}
+		}
+		assertEquals(5, jdbc.sql("SELECT count(*) FROM match_requests WHERE requester_group_id=:group AND status='VOTING'")
+				.param("group", requesterGroup).query(Integer.class).single());
+	}
+
+	@Test
+	void appliesSevenDayCooldownToFailedPairAndAllowsRequestAtBoundary() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		insertFailedRequest(requesterGroup, targetGroup, 6);
+
+		mvc.perform(post(requestPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_REAPPLICATION_COOLDOWN"));
+		jdbc.sql("DELETE FROM match_requests WHERE status='FAILED' AND requester_group_id=:requester AND target_group_id=:target")
+				.param("requester", requesterGroup).param("target", targetGroup).update();
+		insertFailedRequest(requesterGroup, targetGroup, 7);
+		mvc.perform(post(requestPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isCreated());
+	}
+
+	@Test
+	void serializesConcurrentRequestsForTheSamePair() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		String authorization = authorization(FIRST_USER_ID);
+		var start = new CountDownLatch(1);
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			var first = executor.submit(() -> createWhenReleased(start, targetGroup, authorization));
+			var second = executor.submit(() -> createWhenReleased(start, targetGroup, authorization(FIRST_USER_ID + 1)));
+			start.countDown();
+			List<Integer> statuses = List.of(first.get(), second.get());
+			assertEquals(1, statuses.stream().filter(status -> status == 201).count());
+			assertEquals(1, statuses.stream().filter(status -> status == 409).count());
+		}
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_requests").query(Integer.class).single());
+	}
+
+	@Test
+	void serializesConcurrentRequestsAtTheFiveRequestGroupLimit() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		for (int index = 0; index < 4; index++) {
+			long leaderId = FIRST_USER_ID + 2 + (index * 2);
+			long targetGroup = createGroup(leaderId);
+			addMember(targetGroup, leaderId);
+			addMember(targetGroup, leaderId + 1);
+			mvc.perform(post(requestPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID)))
+					.andExpect(status().isCreated());
+		}
+		long firstTarget = createGroup(FIRST_USER_ID + 10);
+		addMember(firstTarget, FIRST_USER_ID + 10);
+		addMember(firstTarget, FIRST_USER_ID + 11);
+		long secondTarget = createGroup(FIRST_USER_ID + 12);
+		addMember(secondTarget, FIRST_USER_ID + 12);
+		addMember(secondTarget, FIRST_USER_ID + 13);
+		var start = new CountDownLatch(1);
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			var first = executor.submit(() -> createWhenReleased(start, firstTarget, authorization(FIRST_USER_ID)));
+			var second = executor.submit(() -> createWhenReleased(start, secondTarget, authorization(FIRST_USER_ID + 1)));
+			start.countDown();
+			List<Integer> statuses = List.of(first.get(), second.get());
+			assertEquals(1, statuses.stream().filter(status -> status == 201).count());
+			assertEquals(1, statuses.stream().filter(status -> status == 409).count());
+		}
+		assertEquals(5, jdbc.sql("SELECT count(*) FROM match_requests WHERE (requester_group_id=:group OR target_group_id=:group) AND status='VOTING'")
+				.param("group", requesterGroup).query(Integer.class).single());
+	}
+
+	private long createGroup(long leaderUserId) {
+		return jdbc.sql("""
+				INSERT INTO groups (name,region_code,leader_user_id,status,creation_request_id,creation_request_hash)
+				VALUES ('매칭 그룹',:region,:leader,'ACTIVE',:requestId,:hash) RETURNING id
+				""").param("region", REGION_CODE).param("leader", leaderUserId).param("requestId", UUID.randomUUID())
+				.param("hash", "a".repeat(64)).query(Long.class).single();
+	}
+
+	private void addMember(long groupId, long userId) {
+		jdbc.sql("INSERT INTO group_members (group_id,user_id,joined_at) VALUES (:group,:user,statement_timestamp())")
+				.param("group", groupId).param("user", userId).update();
+	}
+
+	private String authorization(long userId) {
+		return "Bearer " + sessions.issue(userId).accessToken();
+	}
+
+	private int createWhenReleased(CountDownLatch start, long targetGroupId, String authorization) throws Exception {
+		start.await();
+		return mvc.perform(post(requestPath(targetGroupId)).header("Authorization", authorization)).andReturn()
+				.getResponse().getStatus();
+	}
+
+	private void insertFailedRequest(long requesterGroupId, long targetGroupId, int endedDaysAgo) {
+		jdbc.sql("""
+				INSERT INTO match_requests (requester_group_id,target_group_id,requested_by,status,failure_reason,
+					started_at,expires_at,vote_ended_at,ended_at)
+				VALUES (:requester,:target,:user,'FAILED','EXPIRED',
+					statement_timestamp()-make_interval(days => :days)-interval '1 day',
+					statement_timestamp()-make_interval(days => :days),
+					statement_timestamp()-make_interval(days => :days),
+					statement_timestamp()-make_interval(days => :days))
+				""").param("requester", requesterGroupId).param("target", targetGroupId)
+				.param("user", FIRST_USER_ID).param("days", endedDaysAgo).update();
+	}
+
+	private String requestPath(long targetGroupId) {
+		return "/api/v1/groups/" + targetGroupId + "/match-requests";
+	}
+
+	private void clearFixtures() {
+		jdbc.sql("DELETE FROM match_vote_eligibilities WHERE match_vote_group_id IN (SELECT id FROM match_vote_groups WHERE match_request_id IN (SELECT id FROM match_requests WHERE requester_group_id IN (SELECT id FROM groups WHERE region_code=:region) OR target_group_id IN (SELECT id FROM groups WHERE region_code=:region)))")
+				.param("region", REGION_CODE).update();
+		jdbc.sql("DELETE FROM match_vote_groups WHERE match_request_id IN (SELECT id FROM match_requests WHERE requester_group_id IN (SELECT id FROM groups WHERE region_code=:region) OR target_group_id IN (SELECT id FROM groups WHERE region_code=:region))")
+				.param("region", REGION_CODE).update();
+		jdbc.sql("DELETE FROM match_requests WHERE requester_group_id IN (SELECT id FROM groups WHERE region_code=:region) OR target_group_id IN (SELECT id FROM groups WHERE region_code=:region)")
+				.param("region", REGION_CODE).update();
+		jdbc.sql("DELETE FROM group_members WHERE group_id IN (SELECT id FROM groups WHERE region_code=:region)").param("region", REGION_CODE).update();
+		jdbc.sql("DELETE FROM groups WHERE region_code=:region").param("region", REGION_CODE).update();
+		jdbc.sql("DELETE FROM user_sessions WHERE user_id BETWEEN :first AND :last")
+				.param("first", FIRST_USER_ID).param("last", FIRST_USER_ID + 19).update();
+		jdbc.sql("DELETE FROM users WHERE id BETWEEN :first AND :last")
+				.param("first", FIRST_USER_ID).param("last", FIRST_USER_ID + 19).update();
+	}
+}
