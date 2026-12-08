@@ -108,7 +108,8 @@ public class ChatMessageService {
 			return new History(List.of(), null);
 		}
 		var items = rows.stream().limit(HISTORY_PAGE_SIZE)
-				.map(row -> new HistoryMessage(row.getId(), row.getSenderUserId(), row.getContent(), row.getCreatedAt()))
+				.map(row -> new HistoryMessage(row.getId(), row.getSenderUserId(), row.getContent(), row.getCreatedAt(),
+						row.getUnreadParticipantCount()))
 				.toList();
 		var last = items.getLast();
 		String nextCursor = rows.size() > HISTORY_PAGE_SIZE ? encodeCursor(roomId, last.createdAt(), last.id()) : null;
@@ -148,6 +149,6 @@ public class ChatMessageService {
 	public record History(List<HistoryMessage> messages, String nextCursor) {
 	}
 
-	public record HistoryMessage(long id, long senderUserId, String content, Instant createdAt) {
+	public record HistoryMessage(long id, long senderUserId, String content, Instant createdAt, long unreadParticipantCount) {
 	}
 }

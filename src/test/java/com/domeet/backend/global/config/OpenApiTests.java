@@ -102,6 +102,7 @@ class OpenApiTests {
 		JsonNode messageHistory = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/messages") + "/get");
 		assertTrue(messageHistory.at("/security/0").has("accessBearer"));
 		assertEquals(Set.of("200", "400", "401", "404", "500"), messageHistory.path("responses").propertyNames());
+		assertTrue(strings(document.at("/components/schemas/ChatHistoryMessage/required")).contains("unreadParticipantCount"));
 		assertTrue(sendMessage.at("/security/0").has("accessBearer"));
 		assertEquals(Set.of("201", "400", "401", "404", "409", "500"), sendMessage.path("responses").propertyNames());
 		assertEquals(Set.of("200", "401", "500"), chatRooms.path("responses").propertyNames());

@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -51,6 +52,7 @@ class ChatMessageHistoryPostgresTests extends GroupTestSupport {
 				assertTrue(id < previous);
 				assertTrue(ids.add(id));
 				assertEquals(LEADER, message.path("senderUserId").asLong());
+				assertEquals(0, message.path("unreadParticipantCount").asLong());
 				previous = id;
 			}
 		}
@@ -85,6 +87,50 @@ class ChatMessageHistoryPostgresTests extends GroupTestSupport {
 	}
 
 	@Test
+	void countsHistoricalRecipientsAndUsesTheirOwnReadPositions() throws Exception {
+		long groupId = seedGroupWithChat(LEADER);
+		long roomId = roomId(groupId);
+		String leader = authorization(LEADER);
+		String member = authorization(MEMBER);
+
+		send(roomId, leader, "before join");
+		join(groupId, leader, member);
+		var tiedMessages = jdbc.sql("""
+				INSERT INTO chat_messages (chat_room_id, sender_participant_id, client_message_id, content, created_at)
+				SELECT sender.chat_room_id, sender.id, gen_random_uuid(), 'tied message ' || n, viewer.joined_at
+				FROM group_chat_members sender JOIN group_chat_members viewer ON viewer.chat_room_id=sender.chat_room_id
+				CROSS JOIN generate_series(1, 2) n
+				WHERE sender.chat_room_id=:room AND sender.user_id=:leader AND viewer.user_id=:member
+				RETURNING id
+				""").param("room", roomId).param("leader", LEADER).param("member", MEMBER).query(Long.class).list();
+		long firstId = Math.min(tiedMessages.get(0), tiedMessages.get(1));
+		long secondId = Math.max(tiedMessages.get(0), tiedMessages.get(1));
+
+		history(roomId, leader, null).andExpect(status().isOk())
+				.andExpect(jsonPath("$.messages[0].unreadParticipantCount").value(1))
+				.andExpect(jsonPath("$.messages[1].unreadParticipantCount").value(1))
+				.andExpect(jsonPath("$.messages[2].unreadParticipantCount").value(0));
+		markRead(roomId, member, firstId);
+		history(roomId, leader, null).andExpect(status().isOk())
+				.andExpect(jsonPath("$.messages[0].id").value(secondId))
+				.andExpect(jsonPath("$.messages[0].unreadParticipantCount").value(1))
+				.andExpect(jsonPath("$.messages[1].id").value(firstId))
+				.andExpect(jsonPath("$.messages[1].unreadParticipantCount").value(0));
+
+		mvc.perform(delete("/api/v1/groups/{groupId}/members/me", groupId).header("Authorization", member))
+				.andExpect(status().isNoContent());
+		send(roomId, leader, "while absent");
+		join(groupId, leader, member);
+		long afterRejoin = send(roomId, leader, "after rejoin");
+		markRead(roomId, member, afterRejoin);
+		history(roomId, leader, null).andExpect(status().isOk())
+				.andExpect(jsonPath("$.messages[0].unreadParticipantCount").value(0))
+				.andExpect(jsonPath("$.messages[1].unreadParticipantCount").value(0))
+				.andExpect(jsonPath("$.messages[2].unreadParticipantCount").value(1))
+				.andExpect(jsonPath("$.messages[3].unreadParticipantCount").value(0));
+	}
+
+	@Test
 	void distinguishesEmptyHistoryFromDeniedAccess() throws Exception {
 		long groupId = seedGroupWithChat(LEADER);
 		long roomId = roomId(groupId);
@@ -115,11 +161,18 @@ class ChatMessageHistoryPostgresTests extends GroupTestSupport {
 				.andExpect(status().isCreated());
 	}
 
-	private void send(long roomId, String auth, String content) throws Exception {
-		mvc.perform(post("/api/v1/chat-rooms/{roomId}/messages", roomId).header("Authorization", auth)
+	private long send(long roomId, String auth, String content) throws Exception {
+		var result = mvc.perform(post("/api/v1/chat-rooms/{roomId}/messages", roomId).header("Authorization", auth)
 				.contentType("application/json").content(JsonMapper.shared().writeValueAsString(
 						java.util.Map.of("clientMessageId", UUID.randomUUID(), "content", content))))
-				.andExpect(status().isCreated());
+				.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+		return JsonMapper.shared().readTree(result).path("id").asLong();
+	}
+
+	private void markRead(long roomId, String auth, long messageId) throws Exception {
+		mvc.perform(put("/api/v1/chat-rooms/{roomId}/read-position", roomId).header("Authorization", auth)
+				.contentType("application/json").content("{\"messageId\":" + messageId + "}"))
+				.andExpect(status().isNoContent());
 	}
 
 	private JsonNode body(ResultActions response) throws Exception {
