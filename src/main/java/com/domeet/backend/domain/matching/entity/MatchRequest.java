@@ -75,4 +75,11 @@ public class MatchRequest {
 	public Instant getExpiresAt() {
 		return expiresAt;
 	}
+
+	public void failInsufficientVoters(Instant endedAt) {
+		this.status = MatchRequestStatus.FAILED;
+		this.failureReason = "INSUFFICIENT_VOTERS";
+		this.voteEndedAt = endedAt;
+		this.endedAt = endedAt;
+	}
 }

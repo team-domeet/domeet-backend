@@ -31,6 +31,9 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 
 	boolean existsByGroupIdAndUserIdAndLeftAtIsNull(long groupId, long userId);
 
+	@Query("select m.userId from GroupMember m where m.groupId = :firstGroupId and m.leftAt is null and exists (select other.id from GroupMember other where other.groupId = :secondGroupId and other.userId = m.userId and other.leftAt is null)")
+	List<Long> findSharedActiveUserIds(long firstGroupId, long secondGroupId);
+
 	@Query("""
 			select m.id as groupMemberId, m.userId as userId,
 			case when u.status = com.domeet.backend.domain.user.enums.UserStatus.ACTIVE then true else false end as eligible

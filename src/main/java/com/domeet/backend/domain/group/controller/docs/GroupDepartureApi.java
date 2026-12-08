@@ -64,7 +64,6 @@ public interface GroupDepartureApi {
 	@ApiResponse(responseCode = "403", description = "GROUP_DELEGATION_TARGET_ONLY", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "404", description = "GROUP_DELEGATION_NOT_FOUND 또는 GROUP_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "409", description = "GROUP_DELEGATION_CONFLICT, GROUP_LEADERSHIP_LIMIT_EXCEEDED 또는 만료", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@ApiResponse(responseCode = "503", description = "GROUP_INTEGRATION_UNAVAILABLE", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	ResponseEntity<Void> acceptDelegation(@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@PathVariable("groupId") long groupId, @PathVariable("delegationId") long delegationId);
 

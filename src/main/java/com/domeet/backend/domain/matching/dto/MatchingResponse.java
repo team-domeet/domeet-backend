@@ -15,4 +15,9 @@ public final class MatchingResponse {
 			@Schema(description = "양측 투표 시작 시각", requiredMode = Schema.RequiredMode.REQUIRED) Instant startedAt,
 			@Schema(description = "양측 투표 마감 시각", requiredMode = Schema.RequiredMode.REQUIRED) Instant expiresAt) {
 	}
+
+	@Schema(name = "MatchVoteRecordedResponse")
+	public record VoteRecorded(
+			@Schema(description = "최초 투표 저장 여부", requiredMode = Schema.RequiredMode.REQUIRED) boolean recorded) {
+	}
 }
