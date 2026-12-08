@@ -69,12 +69,17 @@ components:
         nextCursor: {type: string, nullable: true}
     ChatHistoryMessage:
       type: object
-      required: [id, senderUserId, content, createdAt]
+      required: [id, senderUserId, content, createdAt, unreadParticipantCount]
       properties:
         id: {type: integer, format: int64}
         senderUserId: {type: integer, format: int64}
         content: {type: string}
         createdAt: {type: string, format: date-time}
+        unreadParticipantCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 발신자를 제외하고 발송 시각이 참여 구간에 속하는 참여자 중 읽음 위치가 메시지보다 이전인 수. 기존 메시지에도 동일한 기준 적용.
     ErrorResponse:
       type: object
       required: [code, message]

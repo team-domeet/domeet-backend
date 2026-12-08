@@ -32,7 +32,7 @@ public class ChatController implements ChatApi {
 		var history = messages.listHistory(authorization, roomId, cursor);
 		var items = history.messages().stream()
 				.map(message -> new ChatResponse.HistoryMessage(message.id(), message.senderUserId(),
-						message.content(), message.createdAt()))
+						message.content(), message.createdAt(), message.unreadParticipantCount()))
 				.toList();
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
 				.body(new ChatResponse.MessageHistory(items, history.nextCursor()));
