@@ -71,5 +71,5 @@
 
 - [x] Run full `./gradlew test` against an isolated PostgreSQL database.
 - [x] Run `git diff --check` and inspect the full branch diff.
-- [ ] Request a fresh read-only code review and fix any Critical/Important findings with a red-green test.
+- [x] Request a fresh read-only code review; reviewer found no Critical or Important findings.
 - [ ] Push the feature branch and open a PR linked with `Closes #67`.
