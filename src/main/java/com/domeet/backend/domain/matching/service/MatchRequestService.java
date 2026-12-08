@@ -112,7 +112,14 @@ public class MatchRequestService {
 						group.getRejectCount(), group.getEligibleVoterCount() - group.getApproveCount() - group.getRejectCount()))
 				.toList();
 		var myChoice = votes.findEligibleChoiceByMatchRequestIdAndUserId(matchRequestId, userId).orElse(null);
-		return new VoteStatus(matchRequestId, request.getStatus(), myChoice, groups);
+		long remainingSeconds = 0;
+		if (request.getStatus() == MatchRequestStatus.VOTING) {
+			var remaining = Duration.between(clock.statementTime(), request.getExpiresAt());
+			if (!remaining.isNegative() && !remaining.isZero()) {
+				remainingSeconds = remaining.getSeconds() + (remaining.getNano() == 0 ? 0 : 1);
+			}
+		}
+		return new VoteStatus(matchRequestId, request.getStatus(), myChoice, remainingSeconds, groups);
 	}
 
 	@Transactional
@@ -234,6 +241,7 @@ public class MatchRequestService {
 	}
 
 	public record VoteStatus(long matchRequestId, MatchRequestStatus status, MatchVoteChoice myChoice,
+			long remainingSeconds,
 			List<VoteGroupStatus> groups) {
 	}
 

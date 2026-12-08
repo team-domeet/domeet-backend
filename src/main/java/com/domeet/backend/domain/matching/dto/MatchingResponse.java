@@ -29,6 +29,7 @@ public final class MatchingResponse {
 			@Schema(description = "매칭 요청 상태", requiredMode = Schema.RequiredMode.REQUIRED) MatchRequestStatus status,
 			@Schema(description = "현재 로그인 사용자의 유효한 선택. 미투표 또는 자격 무효 시 null", nullable = true,
 					requiredMode = Schema.RequiredMode.REQUIRED) MatchVoteChoice myChoice,
+			@Schema(description = "DB 현재 시각 기준 투표 마감까지 남은 초. 종료 또는 마감 후 0", requiredMode = Schema.RequiredMode.REQUIRED) long remainingSeconds,
 			@Schema(description = "그룹별 투표 합계", requiredMode = Schema.RequiredMode.REQUIRED) List<VoteGroupStatus> groups) {
 	}
 

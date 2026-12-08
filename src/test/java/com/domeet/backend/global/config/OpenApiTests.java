@@ -72,12 +72,15 @@ class OpenApiTests {
 		JsonNode matchVoteStatus = document.at("/paths/" + pointer("/api/v1/match-requests/{matchRequestId}/vote-status") + "/get");
 		assertTrue(matchVoteStatus.at("/security/0").has("accessBearer"));
 		assertTrue(matchVoteStatus.path("description").asString().contains("개별 선택"));
+		assertTrue(matchVoteStatus.path("description").asString().contains("잔여 초"));
 		assertEquals(Set.of("200", "400", "401", "403", "404", "500"), matchVoteStatus.path("responses").propertyNames());
 		assertEquals("no-store", matchVoteStatus.at("/responses/200/headers/Cache-Control/schema/example").asString());
 		assertEquals("#/components/schemas/MatchVoteStatusResponse",
 				matchVoteStatus.at("/responses/200/content/application~1json/schema/$ref").asString());
-		assertEquals(Set.of("matchRequestId", "status", "myChoice", "groups"),
+		assertEquals(Set.of("matchRequestId", "status", "myChoice", "remainingSeconds", "groups"),
 				document.at("/components/schemas/MatchVoteStatusResponse/properties").propertyNames());
+		assertEquals("integer", document.at("/components/schemas/MatchVoteStatusResponse/properties/remainingSeconds/type").asString());
+		assertTrue(strings(document.at("/components/schemas/MatchVoteStatusResponse/required")).contains("remainingSeconds"));
 		JsonNode myChoiceEnum = document.at("/components/schemas/MatchVoteStatusResponse/properties/myChoice/enum");
 		assertEquals(3, myChoiceEnum.size());
 		assertTrue(myChoiceEnum.toString().contains("APPROVE"));

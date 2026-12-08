@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: 두밋 MATCH-004 그룹별 투표 현황
+  title: 두밋 MATCH-004·005 그룹별 투표 현황 및 잔여 시간
   version: v1
   description: 원본 API 명세에 경로와 응답이 없어 모바일 연동 전 확인할 제안 계약이다.
 paths:
@@ -21,7 +21,7 @@ paths:
           schema: {type: integer, format: int64, minimum: 1}
       responses:
         '200':
-          description: 그룹별 투표 합계
+          description: 그룹별 투표 합계와 본인 선택, 서버 기준 잔여 시간
           headers:
             Cache-Control:
               schema: {type: string, example: no-store}
@@ -79,11 +79,12 @@ components:
   schemas:
     MatchVoteStatusResponse:
       type: object
-      required: [matchRequestId, status, myChoice, groups]
+      required: [matchRequestId, status, myChoice, remainingSeconds, groups]
       properties:
         matchRequestId: {type: integer, format: int64}
         status: {type: string, enum: [VOTING, MATCHED, FAILED, ENDED]}
         myChoice: {type: [string, 'null'], enum: [APPROVE, REJECT, null]}
+        remainingSeconds: {type: integer, format: int64, minimum: 0, description: DB 현재 시각 기준 투표 마감까지 남은 초}
         groups:
           type: array
           items: {$ref: '#/components/schemas/MatchVoteGroupStatus'}

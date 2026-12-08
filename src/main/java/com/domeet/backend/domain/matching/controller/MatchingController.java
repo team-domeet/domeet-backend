@@ -40,6 +40,7 @@ public class MatchingController implements MatchingApi {
 						group.approveCount(), group.rejectCount(), group.pendingCount()))
 				.toList();
 		return ResponseEntity.ok()
-				.body(new MatchingResponse.VoteStatus(status.matchRequestId(), status.status(), status.myChoice(), groups));
+				.body(new MatchingResponse.VoteStatus(status.matchRequestId(), status.status(), status.myChoice(),
+						status.remainingSeconds(), groups));
 	}
 }

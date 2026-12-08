@@ -65,8 +65,8 @@ public interface MatchingApi {
 
 	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "getMatchVoteStatus", summary = "그룹별 매칭 투표 현황 조회",
-			description = "매칭 요청에 참여한 그룹의 현재 활성 회원에게 양쪽 그룹별 유효 투표자·찬성·반대·미투표 합계와 본인의 유효 선택을 제공합니다. 타인의 개별 선택은 공개하지 않는 제안 계약입니다.")
-	@ApiResponse(responseCode = "200", description = "타인의 개별 선택 없이 그룹별 합계와 본인 선택 반환",
+			description = "매칭 요청에 참여한 그룹의 현재 활성 회원에게 양쪽 그룹별 유효 투표자·찬성·반대·미투표 합계, 본인의 유효 선택, DB 기준 투표 잔여 초를 제공합니다. 타인의 개별 선택은 공개하지 않는 제안 계약입니다.")
+	@ApiResponse(responseCode = "200", description = "타인의 개별 선택 없이 그룹별 합계, 본인 선택, DB 기준 잔여 초 반환",
 			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
 			content = @Content(mediaType = "application/json", schema = @Schema(implementation = MatchingResponse.VoteStatus.class)))
 	@ApiResponse(responseCode = "400", description = "매칭 요청 ID가 올바르지 않음",
