@@ -1,6 +1,7 @@
 package com.domeet.backend.domain.chat.controller.docs;
 
 import com.domeet.backend.domain.chat.dto.ChatResponse;
+import com.domeet.backend.domain.chat.dto.ChatRequest;
 import com.domeet.backend.global.exception.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -11,15 +12,36 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import java.util.List;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 @RequestMapping("/api/v1/chat-rooms")
 public interface ChatApi {
+	@Operation(operationId = "sendChatTextMessage", summary = "우리 그룹 채팅방 텍스트 메시지 전송",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "201", description = "메시지 전송 완료 또는 동일 요청의 기존 결과",
+			headers = @Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(schema = @Schema(implementation = ChatResponse.SentMessage.class)))
+	@ApiResponse(responseCode = "400", description = "INVALID_REQUEST", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN",
+			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "CHAT_ROOM_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "409", description = "CHAT_MESSAGE_ID_CONFLICT", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@PostMapping(path = "/{roomId}/messages", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<ChatResponse.SentMessage> sendMessage(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("roomId") long roomId, @Valid @RequestBody ChatRequest.TextMessage request);
+
 	@Operation(operationId = "listChatRooms", summary = "내 우리 그룹 채팅방 목록 조회",
 			security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "200", description = "활성 참여 채팅방 목록",

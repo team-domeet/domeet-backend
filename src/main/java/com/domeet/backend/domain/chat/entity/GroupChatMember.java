@@ -33,6 +33,10 @@ public class GroupChatMember {
 	protected GroupChatMember() {
 	}
 
+	public Long getId() {
+		return id;
+	}
+
 	public GroupChatMember(long chatRoomId, long userId, Instant joinedAt) {
 		this.chatRoomId = chatRoomId;
 		this.userId = userId;

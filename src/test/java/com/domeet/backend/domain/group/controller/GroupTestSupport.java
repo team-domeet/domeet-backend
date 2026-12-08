@@ -40,6 +40,14 @@ abstract class GroupTestSupport {
 		boolean groupsExist = jdbc.sql("SELECT to_regclass('groups') IS NOT NULL").query(Boolean.class).single();
 		if (groupsExist) {
 			jdbc.sql("DELETE FROM favorite_groups WHERE group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-g34%')").update();
+			if (jdbc.sql("SELECT to_regclass('chat_messages') IS NOT NULL").query(Boolean.class).single()) {
+				jdbc.sql("""
+						DELETE FROM chat_messages WHERE chat_room_id IN (
+							SELECT r.id FROM group_chat_rooms r JOIN groups g ON g.id=r.group_id
+							WHERE g.region_code LIKE 'test-g34%'
+						)
+						""").update();
+			}
 			if (jdbc.sql("SELECT to_regclass('group_chat_members') IS NOT NULL").query(Boolean.class).single()) {
 				jdbc.sql("DELETE FROM group_chat_members WHERE chat_room_id IN (SELECT id FROM group_chat_rooms WHERE group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-g34%'))").update();
 				jdbc.sql("DELETE FROM group_chat_rooms WHERE group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-g34%')").update();
