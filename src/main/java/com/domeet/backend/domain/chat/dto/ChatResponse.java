@@ -17,7 +17,9 @@ public final class ChatResponse {
 			@Schema(description = "메시지 ID") long id,
 			@Schema(description = "발신 회원 ID") long senderUserId,
 			@Schema(description = "텍스트 메시지 본문") String content,
-			@Schema(description = "메시지 전송 시각") Instant createdAt) {
+			@Schema(description = "메시지 전송 시각") Instant createdAt,
+			@Schema(description = "발신자를 제외한 발송 당시 참여자 중 아직 읽지 않은 수", minimum = "0",
+					requiredMode = Schema.RequiredMode.REQUIRED) long unreadParticipantCount) {
 	}
 	@Schema(name = "ChatTextMessageResponse")
 	public record SentMessage(

@@ -19,7 +19,15 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
 	// Keep the access check and message page in the same database snapshot; a null message ID means an authorized empty page.
 	@Query("""
-			select message.id as id, sender.userId as senderUserId, message.content as content, message.createdAt as createdAt
+			select message.id as id, sender.userId as senderUserId, message.content as content, message.createdAt as createdAt,
+				(select count(recipient.id) from GroupChatMember recipient
+				 left join ChatReadPosition position on position.participantId = recipient.id
+				 left join position.lastReadMessage lastRead
+				 where recipient.chatRoomId = room.id and recipient.userId <> sender.userId
+				 and recipient.joinedAt <= message.createdAt
+				 and (recipient.leftAt is null or message.createdAt < recipient.leftAt)
+				 and (lastRead.id is null or lastRead.createdAt < message.createdAt
+				  or (lastRead.createdAt = message.createdAt and lastRead.id < message.id))) as unreadParticipantCount
 			from GroupChatMember viewer
 			join GroupChatRoom room on room.id = viewer.chatRoomId
 			join Group g on g.id = room.groupId and g.status = :status
@@ -43,5 +51,6 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 		Long getSenderUserId();
 		String getContent();
 		Instant getCreatedAt();
+		long getUnreadParticipantCount();
 	}
 }
