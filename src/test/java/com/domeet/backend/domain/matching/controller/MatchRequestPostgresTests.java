@@ -20,11 +20,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "spring.datasource.hikari.maximum-pool-size=2")
 @AutoConfigureMockMvc
 @ActiveProfiles("group-mock")
 class MatchRequestPostgresTests {
@@ -57,6 +58,16 @@ class MatchRequestPostgresTests {
 	@AfterEach
 	void cleanup() {
 		clearFixtures();
+	}
+
+	@Test
+	void createsMatchStateTablesWithConcurrencyIndexes() {
+		assertTrue(tableExists("match_requests"));
+		assertTrue(tableExists("match_vote_groups"));
+		assertTrue(tableExists("match_vote_eligibilities"));
+		assertTrue(indexExists("uq_match_requests_active_group_pair"));
+		assertTrue(indexExists("idx_match_requests_active_requester_group"));
+		assertTrue(indexExists("idx_match_requests_active_target_group"));
 	}
 
 	@Test
@@ -278,5 +289,15 @@ class MatchRequestPostgresTests {
 				.param("first", FIRST_USER_ID).param("last", FIRST_USER_ID + 19).update();
 		jdbc.sql("DELETE FROM users WHERE id BETWEEN :first AND :last")
 				.param("first", FIRST_USER_ID).param("last", FIRST_USER_ID + 19).update();
+	}
+
+	private boolean tableExists(String name) {
+		return jdbc.sql("SELECT to_regclass(:name) IS NOT NULL")
+				.param("name", "public." + name).query(Boolean.class).single();
+	}
+
+	private boolean indexExists(String name) {
+		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='public' AND indexname=:name)")
+				.param("name", name).query(Boolean.class).single();
 	}
 }

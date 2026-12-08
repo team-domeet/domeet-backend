@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.OptionalLong;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -117,12 +118,14 @@ public class MatchRequestService {
 	}
 
 	private long resolveRequesterGroupId(long userId, List<Long> availableGroupIds) {
-		var selection = currentGroupSelection.findCurrentGroupId(userId);
-		if (selection.isPresent() && availableGroupIds.contains(selection.getAsLong())) {
-			return selection.getAsLong();
+		return resolveRequesterGroupId(currentGroupSelection.findCurrentGroupId(userId), availableGroupIds);
+	}
+
+	static long resolveRequesterGroupId(OptionalLong selection, List<Long> availableGroupIds) {
+		if (selection.isEmpty() || !availableGroupIds.contains(selection.getAsLong())) {
+			throw new CustomException(ErrorCode.MATCH_REQUEST_GROUP_NOT_AVAILABLE);
 		}
-		return availableGroupIds.stream().findFirst()
-				.orElseThrow(() -> new CustomException(ErrorCode.MATCH_REQUEST_GROUP_NOT_AVAILABLE));
+		return selection.getAsLong();
 	}
 
 	public record MatchCreated(long matchRequestId, MatchRequestStatus status, java.time.Instant startedAt,

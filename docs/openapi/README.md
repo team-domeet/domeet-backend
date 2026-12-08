@@ -26,6 +26,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | --- | --- |
 | `POST /api/v1/groups` | 그룹·최초 가입·관심사와 그룹 채팅방·최초 참여 기록 실제 저장. 회원 생성 자격·사진 검증은 명시적 group-mock fixture이며 일반 환경은 관련 연동 전 503 |
 | `GET /api/v1/groups/{groupId}` | 활성 회원의 활성 그룹 상세 조회. 비멤버도 조회 가능하며 해체 그룹은 동일 404. 멤버는 닉네임·사진 키만 반환 |
+| `POST /api/v1/groups/{targetGroupId}/match-requests` | MATCH-001 자격 검증 후 매칭 요청·양측 투표 그룹·자격 스냅샷 생성. API 명세에 경로와 응답이 없어 제안 계약이며, MY-001 선택 그룹은 group-mock에서 최신 소속으로 대체하고 일반 프로필은 503 |
 | `PUT /api/v1/users/me/favorite-groups/{groupId}` | 현재 사용자의 그룹 관심 등록. 멱등, 사용자당 최대 100개 |
 | `DELETE /api/v1/users/me/favorite-groups/{groupId}` | 현재 사용자의 그룹 관심 해제. 멱등 |
 | `GET /api/v1/groups` | DISCOVER-001·002 홈 그룹 카드 20개 커서 조회. 이름·지역 계층·성별 구성·관심사 필터. 상세 조회 성공 시 최근 기록 갱신. 제한 상태 연동이 없는 일반 프로필은 503으로 실패 처리 |
@@ -49,6 +50,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - [group-001.yaml](group-001.yaml)은 GROUP-001의 승인·구현 계약이다. 우리 그룹 채팅방·그룹장 최초 참여는 실제 저장한다. 사진 소유권·회원 제재 검증은 미연동이며 [연동 안내](../integration/group-creation.md)의 교체 지점을 따른다.
 - [group-002.yaml](group-002.yaml)은 GROUP-002 상세 조회의 경로·접근·응답 계약이다. `isFavorite`은 현재 인증 사용자 기준이며 성공 시 사용자별 최근 조회 기록도 갱신한다.
 - [discover-003.yaml](discover-003.yaml)은 DISCOVER-003 관심 등록·해제 계약이다. 원본 API 명세에 세부 경로가 없어 `/users/me/favorite-groups/{groupId}`를 제안해 구현했으며 모바일 연동 전에 경로를 함께 확인한다.
+- [match-001.yaml](match-001.yaml)은 MATCH-001 신청과 양측 투표 시작의 제안 계약이다. 세부 경로·응답은 원본 API 명세에 없어 모바일 연동 전에 확인한다. 찬반 입력은 MATCH-002에서 연결한다.
 - [group-discover-001.yaml](group-discover-001.yaml)은 DISCOVER-001·002 목록과 필터의 제안 계약이다. 20개 커서 조회, 행정구역 하위 확장, 단일 동 인접 우선 정렬, 실제 멤버 성별 구성, 관심사 OR 필터를 제공한다. 평균 연령은 출생 연도 API/저장 계약이 없어 제외했다. 지역 인접 및 제한 그룹 상태가 없는 일반 프로필은 실패 폐쇄한다. `group-mock`은 `domeet.group.mock.discovery-allow-all=true`와 `domeet.group.mock.adjacency-fixtures=선택동=인접동1,인접동2` 같은 명시 fixture 설정에서만 목록을 허용한다.
 - [group-006.yaml](group-006.yaml)은 GROUP-006의 미정 API 경로·본문·응답을 제안한 계약이다. 투표 대상·표·마감은 변경하지 않으며 실제 알림 연동은 아직 없다.
 - [group-007.yaml](group-007.yaml)은 GROUP-007·008의 Notion API 계약이 없어 본인 탈퇴 API와 마지막 멤버 자동 해체 동작을 제안한 계약이다. 채팅·투표·탐색 실제 adapter는 아직 연결되지 않으며 일반 프로필은 503으로 실패 폐쇄한다.
