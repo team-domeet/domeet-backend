@@ -10,11 +10,6 @@ import org.springframework.stereotype.Component;
 @Profile("!group-mock")
 public class UnavailableGroupDepartureEffects implements GroupDepartureEffects {
 	@Override
-	public void removeChatAccess(long groupId, long userId) {
-		throw new CustomException(ErrorCode.GROUP_INTEGRATION_UNAVAILABLE);
-	}
-
-	@Override
 	public void removeVotingEligibility(long groupId, long userId, Instant leftAt) {
 		throw new CustomException(ErrorCode.GROUP_INTEGRATION_UNAVAILABLE);
 	}

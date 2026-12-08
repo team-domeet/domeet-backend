@@ -38,6 +38,28 @@ class GroupDeparturePostgresTests extends GroupTestSupport {
 	}
 
 	@Test
+	void keepsGroupAndChatMembershipActiveWhenChatDepartureFails() throws Exception {
+		long groupId = seedGroupWithChat(900000001);
+		addMember(groupId, 900000002);
+		jdbc.sql("""
+				INSERT INTO group_chat_members (chat_room_id,user_id,joined_at,created_at)
+				SELECT id,900000002,statement_timestamp()+interval '1 day',statement_timestamp()
+				FROM group_chat_rooms WHERE group_id=:groupId
+				""").param("groupId", groupId).update();
+
+		mvc.perform(delete("/api/v1/groups/{groupId}/members/me", groupId)
+				.header("Authorization", "Bearer " + sessions.issue(900000002).accessToken()))
+				.andExpect(status().isInternalServerError());
+
+		assertEquals(1, jdbc.sql("""
+				SELECT count(*) FROM group_chat_members cm
+				JOIN group_chat_rooms r ON r.id=cm.chat_room_id
+				JOIN group_members gm ON gm.group_id=r.group_id AND gm.user_id=cm.user_id
+				WHERE r.group_id=:groupId AND cm.user_id=900000002 AND cm.left_at IS NULL AND gm.left_at IS NULL
+				""").param("groupId", groupId).query(Integer.class).single());
+	}
+
+	@Test
 	void leaderMustDelegateBeforeLeaving() throws Exception {
 		long groupId = seedGroup(900000001);
 		addMember(groupId, 900000002);
@@ -63,7 +85,7 @@ class GroupDeparturePostgresTests extends GroupTestSupport {
 
 	@Test
 	void delegationAcceptanceTransfersLeadershipAndLeavesRequestingLeader() throws Exception {
-		long groupId = seedGroup(900000001);
+		long groupId = seedGroupWithChat(900000001);
 		addMember(groupId, 900000002);
 		String auth = "Bearer " + sessions.issue(900000001).accessToken();
 		String body = "{\"targetUserId\":900000002}";
@@ -83,6 +105,12 @@ class GroupDeparturePostgresTests extends GroupTestSupport {
 				.param("groupId", groupId).query(Integer.class).single());
 		assertEquals("ACCEPTED", jdbc.sql("SELECT status FROM group_leadership_delegations WHERE id=:id")
 				.param("id", delegationId).query(String.class).single());
+		assertEquals(1, jdbc.sql("""
+				SELECT count(*) FROM group_chat_members cm
+				JOIN group_chat_rooms r ON r.id=cm.chat_room_id
+				JOIN group_members gm ON gm.group_id=r.group_id AND gm.user_id=cm.user_id
+				WHERE r.group_id=:groupId AND cm.user_id=900000001 AND cm.left_at=gm.left_at
+				""").param("groupId", groupId).query(Integer.class).single());
 	}
 
 	@Test

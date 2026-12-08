@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -89,12 +90,9 @@ class GroupInvitationAcceptPostgresTests extends GroupTestSupport {
 		String oldUnusedInvitation = issue(freshGroup);
 		String anotherOldInvitation = issue(freshGroup);
 		accept(oldInvitation, 900000002).andExpect(status().isCreated());
-		jdbc.sql("UPDATE group_members SET left_at=statement_timestamp(), leave_reason='LEFT' WHERE group_id=:groupId AND user_id=900000002")
-				.param("groupId", freshGroup).update();
-		jdbc.sql("""
-				UPDATE group_chat_members SET left_at=statement_timestamp()
-				WHERE chat_room_id=(SELECT id FROM group_chat_rooms WHERE group_id=:groupId) AND user_id=900000002
-				""").param("groupId", freshGroup).update();
+		mvc.perform(delete("/api/v1/groups/{groupId}/members/me", freshGroup)
+				.header("Authorization", "Bearer " + sessions.issue(900000002).accessToken()))
+				.andExpect(status().isNoContent());
 		accept(oldInvitation, 900000002).andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("GROUP_INVITATION_ALREADY_USED"));
 		accept(oldUnusedInvitation, 900000002).andExpect(status().isConflict())
@@ -105,6 +103,12 @@ class GroupInvitationAcceptPostgresTests extends GroupTestSupport {
 				.andExpect(jsonPath("$.code").value("GROUP_ALREADY_MEMBER"));
 		assertEquals(2, jdbc.sql("SELECT count(*) FROM group_members WHERE group_id=:groupId AND user_id=900000002")
 				.param("groupId", freshGroup).query(Integer.class).single());
+		var activeStates = jdbc.sql("""
+				SELECT m.left_at IS NULL FROM group_chat_members m
+				JOIN group_chat_rooms r ON r.id=m.chat_room_id
+				WHERE r.group_id=:groupId AND m.user_id=900000002 ORDER BY m.joined_at, m.id
+				""").param("groupId", freshGroup).query(Boolean.class).list();
+		assertEquals(java.util.List.of(false, true), activeStates);
 	}
 
 	private String issue(long groupId) throws Exception {
