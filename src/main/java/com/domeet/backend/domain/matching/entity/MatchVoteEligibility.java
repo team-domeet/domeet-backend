@@ -35,11 +35,32 @@ public class MatchVoteEligibility {
 
 	public MatchVoteEligibility(long matchVoteGroupId, long groupMemberId, long userId, boolean eligible,
 			Instant snapshotAt) {
+		this(matchVoteGroupId, groupMemberId, userId, eligible, snapshotAt, eligible ? null : "USER_INACTIVE");
+	}
+
+	public MatchVoteEligibility(long matchVoteGroupId, long groupMemberId, long userId, boolean eligible,
+			Instant snapshotAt, String invalidReason) {
 		this.matchVoteGroupId = matchVoteGroupId;
 		this.groupMemberId = groupMemberId;
 		this.userId = userId;
 		this.eligible = eligible;
-		this.invalidReason = eligible ? null : "USER_INACTIVE";
+		this.invalidReason = eligible ? null : invalidReason;
 		this.invalidatedAt = eligible ? null : snapshotAt;
+	}
+
+	public long getMatchVoteGroupId() {
+		return matchVoteGroupId;
+	}
+
+	public boolean isEligible() {
+		return eligible;
+	}
+
+	public void invalidate(String reason, Instant at) {
+		if (eligible) {
+			eligible = false;
+			invalidReason = reason;
+			invalidatedAt = at;
+		}
 	}
 }

@@ -1,6 +1,7 @@
 package com.domeet.backend.domain.matching.controller.docs;
 
 import com.domeet.backend.domain.matching.dto.MatchingResponse;
+import com.domeet.backend.domain.matching.dto.MatchingRequest;
 import com.domeet.backend.global.exception.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -14,11 +15,11 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestMapping;
+import jakarta.validation.Valid;
 
 @Tag(name = "매칭")
-@RequestMapping("/api/v1/groups")
 public interface MatchingApi {
 
 	@SecurityRequirement(name = "accessBearer")
@@ -36,8 +37,28 @@ public interface MatchingApi {
 	@ApiResponse(responseCode = "409", description = "신청 불가 조건·한도·중복·재신청 대기", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "503", description = "현재 선택 그룹 연동을 사용할 수 없음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@PostMapping("/{targetGroupId}/match-requests")
+	@PostMapping("/api/v1/groups/{targetGroupId}/match-requests")
 	ResponseEntity<MatchingResponse.Created> create(
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@Parameter(description = "신청 대상 그룹 ID", required = true) @PathVariable("targetGroupId") long targetGroupId);
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "recordMatchVote", summary = "그룹 간 매칭 최초 투표",
+			description = "고정 투표 대상자가 진행 중인 매칭 요청에 최초 찬반을 기록합니다. 경로·응답은 기능 명세에 없어 제안 계약이며 개인 선택은 응답에 포함하지 않습니다.")
+	@ApiResponse(responseCode = "201", description = "최초 투표 기록",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(mediaType = "application/json", schema = @Schema(implementation = MatchingResponse.VoteRecorded.class)))
+	@ApiResponse(responseCode = "400", description = "잘못된 요청 본문", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션",
+			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "403", description = "현재 유효 투표 대상자가 아님", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "매칭 요청 없음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "409", description = "투표가 끝났거나 이미 최초 투표를 제출함", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@PostMapping("/api/v1/match-requests/{matchRequestId}/votes")
+	ResponseEntity<MatchingResponse.VoteRecorded> recordVote(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Parameter(description = "매칭 요청 ID", required = true) @PathVariable("matchRequestId") long matchRequestId,
+			@Valid @RequestBody MatchingRequest.Vote vote);
 }

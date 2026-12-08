@@ -36,10 +36,11 @@ public class GroupInvitationService {
 	private final GroupMemberRepository members;
 	private final GroupMembershipEligibility eligibility;
 	private final GroupChatMemberAdder chats;
+	private final GroupMemberAddedEffects memberAddedEffects;
 
 	public GroupInvitationService(LoginSessionService sessions, GroupRepository groups,
 			GroupInvitationRepository invitations, DatabaseClock clock, UserRepository users, GroupMemberRepository members,
-			GroupMembershipEligibility eligibility, GroupChatMemberAdder chats) {
+			GroupMembershipEligibility eligibility, GroupChatMemberAdder chats, GroupMemberAddedEffects memberAddedEffects) {
 		this.sessions = sessions;
 		this.groups = groups;
 		this.invitations = invitations;
@@ -48,6 +49,7 @@ public class GroupInvitationService {
 		this.members = members;
 		this.eligibility = eligibility;
 		this.chats = chats;
+		this.memberAddedEffects = memberAddedEffects;
 	}
 
 	@Transactional
@@ -124,6 +126,7 @@ public class GroupInvitationService {
 		invitation.consume(userId, joinedAt);
 		invitations.saveAndFlush(invitation);
 		chats.addMember(candidate.getGroupId(), userId, joinedAt);
+		memberAddedEffects.invalidateSharedVotingEligibility(candidate.getGroupId(), userId, joinedAt);
 		return new InviteAccepted(candidate.getGroupId(), joinedAt);
 	}
 

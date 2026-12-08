@@ -45,14 +45,15 @@ GROUP-001 · 그룹 API·서비스·그룹 테이블. 인증·제재·사진·�
 | GroupChatCreator.create | groupId·leaderUserId. chat 도메인 JPA 어댑터가 우리 그룹 방과 그룹장 최초 참여 기록을 같은 DB 트랜잭션에 저장 | DB 저장 예외는 전체 그룹 생성을 롤백 |
 | GroupChatMemberAdder.addMember | groupId·userId·joinedAt. 초대 수락 시 기존 우리 그룹 방에 그룹 가입과 같은 시각의 참여 기록을 저장 | 방이 없으면 GROUP_INTEGRATION_UNAVAILABLE, 저장 실패 시 그룹 가입과 초대 소비를 함께 롤백 |
 | GroupChatAccessRemover.removeChatAccess | groupId·userId·leftAt. 그룹 탈퇴와 같은 시각에 우리 그룹 채팅 참여 종료. 활성 참여가 없으면 변경 없음 | 저장 실패 시 그룹 탈퇴 롤백 |
-| GroupDepartureEffects.removeVotingEligibility | groupId·userId·leftAt. 진행 중 투표의 유효 투표자 자격 제거. 기존 선택 이력은 보존 | GROUP_INTEGRATION_UNAVAILABLE |
+| GroupDepartureEffects.removeVotingEligibility | groupId·userId·leftAt. 마감 전 투표에서 탈퇴자의 자격을 영구 무효화하고 기존 선택 이력을 보존 | 저장 실패 시 그룹 탈퇴 롤백 |
+| GroupMemberAddedEffects.invalidateSharedVotingEligibility | groupId·userId·joinedAt. 초대 가입으로 양쪽 그룹에 소속되면 마감 전 투표 자격을 영구 무효화 | 저장 실패 시 그룹 가입과 초대 소비 롤백 |
 | GroupDisbandmentEffects.endActiveVotes | groupId·disbandedAt. 해당 그룹의 진행 중 투표 종료 | GROUP_INTEGRATION_UNAVAILABLE |
 | GroupDisbandmentEffects.removeFromDiscovery | groupId. 탐색·관심 그룹 목록에서 제외 | GROUP_INTEGRATION_UNAVAILABLE |
 | GroupDisbandmentEffects.deleteGroupChatContentPreservingEvidence | groupId·disbandedAt. 우리 그룹 채팅방과 일반 메시지·사진을 삭제하고 신고 증거는 보존 | GROUP_INTEGRATION_UNAVAILABLE |
 | GroupDisbandmentEffects.closeOfficialChatsIfGroupHasNoParticipants | groupId·disbandedAt. 그룹 관련 공식 채팅의 참가자가 0명인 경우에만 종료 | GROUP_INTEGRATION_UNAVAILABLE |
 | GroupInformationUpdateEffects.notifyActiveVoteParticipants | groupId·updatedAt. 진행 중 투표 참가자에게 그룹 정보 변경을 반영·안내하며 투표 대상·선택·마감은 유지 | GROUP_INTEGRATION_UNAVAILABLE |
 
-GROUP-007 위임 수락 시 그룹장 교체, 기존 그룹장의 그룹 탈퇴와 우리 그룹 채팅 참여 종료를 같은 트랜잭션에서 처리한다. 투표 자격 갱신은 group-mock에서 로그로 처리하며, 일반 프로필은 투표 연동 전까지 503을 반환하고 전체 변경을 롤백한다.
+GROUP-007 위임 수락 시 그룹장 교체, 기존 그룹장의 그룹 탈퇴와 우리 그룹 채팅 참여 종료를 같은 트랜잭션에서 처리한다. MATCH-002 매칭 어댑터는 모든 프로필에서 탈퇴·위임 수락·초대 가입 시 자격을 갱신한다. 한쪽의 유효 투표자가 2명 미만이 되면 같은 트랜잭션에서 요청과 양쪽 투표를 실패 종료한다.
 
 GROUP-008에서 마지막 활성 멤버가 탈퇴하면 위 네 가지 해체 효과를 같은 트랜잭션에서 호출한다. 신고 증거 보존·공식 채팅 참가자 계산은 소유 도메인의 정책을 따른다. 하나라도 실패하면 group status와 멤버십 종료가 롤백된다. group-mock은 실제 데이터를 만들거나 삭제하지 않으며 호출 요청만 기록한다.
 

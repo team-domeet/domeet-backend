@@ -43,7 +43,8 @@ class OpenApiTests {
 				"/api/v1/groups/{groupId}/leadership-delegations", "/api/v1/groups/{groupId}/leadership-delegations/pending",
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/accept",
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/reject", "/api/v1/chat-rooms",
-				"/api/v1/users/me/favorite-groups/{groupId}", "/api/v1/groups/{targetGroupId}/match-requests"),
+				"/api/v1/users/me/favorite-groups/{groupId}", "/api/v1/groups/{targetGroupId}/match-requests",
+				"/api/v1/match-requests/{matchRequestId}/votes"),
 				document.path("paths").propertyNames());
 		JsonNode favoriteGroup = document.at("/paths/" + pointer("/api/v1/users/me/favorite-groups/{groupId}"));
 		assertEquals(Set.of("put", "delete"), favoriteGroup.propertyNames());
@@ -55,6 +56,15 @@ class OpenApiTests {
 				matchRequest.path("responses").propertyNames());
 		assertEquals("#/components/schemas/MatchRequestCreatedResponse",
 				matchRequest.at("/responses/201/content/application~1json/schema/$ref").asString());
+		JsonNode matchVote = document.at("/paths/" + pointer("/api/v1/match-requests/{matchRequestId}/votes") + "/post");
+		assertTrue(matchVote.at("/security/0").has("accessBearer"));
+		assertEquals(Set.of("201", "400", "401", "403", "404", "409", "500"),
+				matchVote.path("responses").propertyNames());
+		assertEquals("#/components/schemas/MatchVoteRequest",
+				matchVote.at("/requestBody/content/application~1json/schema/$ref").asString());
+		assertEquals("#/components/schemas/MatchVoteRecordedResponse",
+				matchVote.at("/responses/201/content/application~1json/schema/$ref").asString());
+		assertEquals(Set.of("recorded"), document.at("/components/schemas/MatchVoteRecordedResponse/properties").propertyNames());
 		JsonNode chatRooms = document.at("/paths/" + pointer("/api/v1/chat-rooms") + "/get");
 		assertTrue(chatRooms.at("/security/0").has("accessBearer"));
 		assertEquals(Set.of("200", "401", "500"), chatRooms.path("responses").propertyNames());
