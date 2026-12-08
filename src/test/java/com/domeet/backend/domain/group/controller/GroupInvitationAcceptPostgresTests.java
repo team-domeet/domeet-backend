@@ -24,7 +24,7 @@ class GroupInvitationAcceptPostgresTests extends GroupTestSupport {
 
 	@Test
 	void acceptsInviteOnlyAfterAuthenticatedExplicitRequest() throws Exception {
-		long groupId = seedGroup(900000001);
+		long groupId = seedGroupWithChat(900000001);
 		String invitation = issue(groupId);
 		var response = mvc.perform(post("/api/v1/group-invitations/{token}/accept", invitation)
 				.header("Authorization", "Bearer " + sessions.issue(900000002).accessToken()))
@@ -32,6 +32,15 @@ class GroupInvitationAcceptPostgresTests extends GroupTestSupport {
 				.andExpect(jsonPath("$.joinedAt").isString()).andReturn().getResponse().getContentAsString();
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM group_members WHERE group_id=:groupId AND user_id=900000002 AND left_at IS NULL")
 				.param("groupId", groupId).query(Integer.class).single());
+		accept(invitation, 900000002).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("GROUP_INVITATION_ALREADY_USED"));
+		assertEquals(1, jdbc.sql("""
+				SELECT count(*) FROM group_chat_members cm
+				JOIN group_chat_rooms r ON r.id=cm.chat_room_id
+				JOIN group_members gm ON gm.group_id=r.group_id AND gm.user_id=cm.user_id
+				WHERE r.group_id=:groupId AND cm.user_id=900000002 AND cm.left_at IS NULL
+				  AND cm.joined_at=gm.joined_at
+				""").param("groupId", groupId).query(Integer.class).single());
 		String hash = hash(invitation);
 		assertEquals(900000002L, jdbc.sql("SELECT used_by FROM group_invitations WHERE token_hash=:hash")
 				.param("hash", hash).query(Long.class).single());
@@ -42,7 +51,7 @@ class GroupInvitationAcceptPostgresTests extends GroupTestSupport {
 
 	@Test
 	void rejectsMissingSessionFullGroupDuplicateMembershipExpiredAndUsedInvites() throws Exception {
-		long groupId = seedGroup(900000001);
+		long groupId = seedGroupWithChat(900000001);
 		String invitation = issue(groupId);
 		mvc.perform(post("/api/v1/group-invitations/{token}/accept", invitation))
 				.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_ACCESS_TOKEN"));
@@ -58,7 +67,7 @@ class GroupInvitationAcceptPostgresTests extends GroupTestSupport {
 				.param("hash", hash(expired)).update();
 		accept(expired, 900000003).andExpect(status().isGone()).andExpect(jsonPath("$.code").value("GROUP_INVITATION_EXPIRED"));
 
-		long fullGroup = seedGroup(900000001);
+		long fullGroup = seedGroupWithChat(900000001);
 		for (long user = 900000002; user <= 900000006; user++) {
 			ensureUser(user);
 			addMember(fullGroup, user);
@@ -70,18 +79,22 @@ class GroupInvitationAcceptPostgresTests extends GroupTestSupport {
 	@Test
 	void rejectsMembersOverFiveActiveGroupsAndNewlyEligiblePersonCanRejoinWithNewInvite() throws Exception {
 		seedMemberships(5);
-		long groupId = seedGroup(900000002);
+		long groupId = seedGroupWithChat(900000002);
 		String overLimit = issue(groupId, 900000002);
 		accept(overLimit, 900000001).andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("GROUP_MEMBERSHIP_LIMIT_EXCEEDED"));
 
-		long freshGroup = seedGroup(900000001);
+		long freshGroup = seedGroupWithChat(900000001);
 		String oldInvitation = issue(freshGroup);
 		String oldUnusedInvitation = issue(freshGroup);
 		String anotherOldInvitation = issue(freshGroup);
 		accept(oldInvitation, 900000002).andExpect(status().isCreated());
 		jdbc.sql("UPDATE group_members SET left_at=statement_timestamp(), leave_reason='LEFT' WHERE group_id=:groupId AND user_id=900000002")
 				.param("groupId", freshGroup).update();
+		jdbc.sql("""
+				UPDATE group_chat_members SET left_at=statement_timestamp()
+				WHERE chat_room_id=(SELECT id FROM group_chat_rooms WHERE group_id=:groupId) AND user_id=900000002
+				""").param("groupId", freshGroup).update();
 		accept(oldInvitation, 900000002).andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("GROUP_INVITATION_ALREADY_USED"));
 		accept(oldUnusedInvitation, 900000002).andExpect(status().isConflict())

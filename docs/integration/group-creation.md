@@ -43,6 +43,7 @@ GROUP-001 · 그룹 API·서비스·그룹 테이블. 인증·제재·사진·�
 | GroupCreationEligibility.requireEligible | userId. 현재 제재·계정 이용 범위에서 그룹 생성 허용 여부를 확인한다. users.status의 ACTIVE 검사와 별도 책임 | GROUP_CREATION_FORBIDDEN / GROUP_INTEGRATION_UNAVAILABLE |
 | GroupPhotoAccess.requireOwned | userId·imageKey. 업로드 완료·소유권·사용 가능한 이미지 자산 여부 확인 | INVALID_GROUP_PHOTO / GROUP_INTEGRATION_UNAVAILABLE |
 | GroupChatCreator.create | groupId·leaderUserId. chat 도메인 JPA 어댑터가 우리 그룹 방과 그룹장 최초 참여 기록을 같은 DB 트랜잭션에 저장 | DB 저장 예외는 전체 그룹 생성을 롤백 |
+| GroupChatMemberAdder.addMember | groupId·userId·joinedAt. 초대 수락 시 기존 우리 그룹 방에 그룹 가입과 같은 시각의 참여 기록을 저장 | 방이 없으면 GROUP_INTEGRATION_UNAVAILABLE, 저장 실패 시 그룹 가입과 초대 소비를 함께 롤백 |
 | GroupDepartureEffects.removeChatAccess | groupId·userId. 탈퇴 회원의 우리 그룹 채팅 접근 제거 | GROUP_INTEGRATION_UNAVAILABLE |
 | GroupDepartureEffects.removeVotingEligibility | groupId·userId·leftAt. 진행 중 투표의 유효 투표자 자격 제거. 기존 선택 이력은 보존 | GROUP_INTEGRATION_UNAVAILABLE |
 | GroupDisbandmentEffects.endActiveVotes | groupId·disbandedAt. 해당 그룹의 진행 중 투표 종료 | GROUP_INTEGRATION_UNAVAILABLE |

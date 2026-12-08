@@ -30,7 +30,7 @@ class GroupInvitationConcurrencyPostgresTests extends GroupTestSupport {
 
 	@Test
 	void serializesConcurrentAcceptsForOneInviteAndLastGroupSlot() throws Exception {
-		long groupId = seedGroup(900000001);
+		long groupId = seedGroupWithChat(900000001);
 		String sharedInvite = issue(groupId);
 		var sameInvite = acceptConcurrently(sharedInvite, 900000002, 900000003);
 		assertEquals(1, sameInvite.stream().filter(result -> result.getResponse().getStatus() == 201).count());
@@ -38,7 +38,12 @@ class GroupInvitationConcurrencyPostgresTests extends GroupTestSupport {
 		assertEquals(2, jdbc.sql("SELECT count(*) FROM group_members WHERE group_id=:groupId AND left_at IS NULL")
 				.param("groupId", groupId).query(Integer.class).single());
 
-		long almostFullGroup = seedGroup(900000001);
+		assertEquals(1, jdbc.sql("""
+				SELECT count(*) FROM group_chat_members m JOIN group_chat_rooms r ON r.id=m.chat_room_id
+				WHERE r.group_id=:groupId AND m.user_id<>900000001 AND m.left_at IS NULL
+				""").param("groupId", groupId).query(Integer.class).single());
+
+		long almostFullGroup = seedGroupWithChat(900000001);
 		for (long userId : List.of(900000004L, 900000005L, 900000006L, 900000007L)) {
 			ensureUser(userId);
 			addMember(almostFullGroup, userId);
@@ -60,7 +65,7 @@ class GroupInvitationConcurrencyPostgresTests extends GroupTestSupport {
 
 	@Test
 	void revalidatesSessionAfterWaitingForGroupLockBeforeAccepting() throws Exception {
-		long groupId = seedGroup(900000001);
+		long groupId = seedGroupWithChat(900000001);
 		String token = issue(groupId);
 		String accessToken = sessions.issue(900000002).accessToken();
 		jdbc.sql("UPDATE user_sessions SET expires_at=statement_timestamp()+interval '1 second' WHERE id=(SELECT id FROM user_sessions WHERE user_id=900000002 ORDER BY created_at DESC LIMIT 1)")

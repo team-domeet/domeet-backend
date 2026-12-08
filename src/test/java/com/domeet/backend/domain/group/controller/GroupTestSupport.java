@@ -1,6 +1,7 @@
 package com.domeet.backend.domain.group.controller;
 
 import com.domeet.backend.domain.auth.service.LoginSessionService;
+import com.domeet.backend.domain.group.service.GroupChatCreator;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -86,6 +87,15 @@ abstract class GroupTestSupport {
 		var body = payload();
 		body.put(field, value);
 		return body;
+	}
+
+	@Autowired
+	private GroupChatCreator chats;
+
+	protected long seedGroupWithChat(long leaderId) {
+		long groupId = seedGroup(leaderId);
+		chats.create(groupId, leaderId);
+		return groupId;
 	}
 
 	protected long seedGroup(long leaderId) {
