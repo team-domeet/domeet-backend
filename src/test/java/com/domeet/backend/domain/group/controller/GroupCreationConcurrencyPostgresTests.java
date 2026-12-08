@@ -1,6 +1,6 @@
 package com.domeet.backend.domain.group.controller;
 
-import com.domeet.backend.domain.group.service.DevelopmentGroupIntegrations;
+import com.domeet.backend.domain.chat.service.JpaGroupChatCreator;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class GroupCreationConcurrencyPostgresTests extends GroupTestSupport {
 
 	@MockitoSpyBean
-	private DevelopmentGroupIntegrations integrations;
+	private JpaGroupChatCreator chats;
 
 	@Test
 	void concurrentSameRequestCreatesOneGroupAndCallsChatOnce() throws Exception {
@@ -39,7 +39,9 @@ class GroupCreationConcurrencyPostgresTests extends GroupTestSupport {
 		assertEquals(results.get(0).getResponse().getContentAsString(), results.get(1).getResponse().getContentAsString());
 		assertEquals(1, groupCount());
 		long id = JsonMapper.shared().readTree(results.get(0).getResponse().getContentAsString()).get("id").asLong();
-		verify(integrations, times(1)).create(id, 900000001);
+		verify(chats, times(1)).create(id, 900000001);
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM group_chat_rooms WHERE group_id=:id").param("id", id).query(Integer.class).single());
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM group_chat_members m JOIN group_chat_rooms r ON r.id=m.chat_room_id WHERE r.group_id=:id AND m.user_id=900000001 AND m.left_at IS NULL").param("id", id).query(Integer.class).single());
 	}
 
 	@Test
@@ -55,7 +57,7 @@ class GroupCreationConcurrencyPostgresTests extends GroupTestSupport {
 				assertEquals(2, body.size());
 			}
 		}
-		verify(integrations, times(1)).create(anyLong(), anyLong());
+		verify(chats, times(1)).create(anyLong(), anyLong());
 	}
 
 	@Test

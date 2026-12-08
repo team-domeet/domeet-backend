@@ -22,7 +22,7 @@ class GroupCreationUnavailablePostgresTests extends GroupTestSupport {
 	private ApplicationContext context;
 
 	@Test
-	void defaultProfileNeverPretendsChatWasProvisioned() throws Exception {
+	void defaultProfileStillRequiresGroupCreationEligibility() throws Exception {
 		assertTrue(context.getBeansOfType(DevelopmentGroupIntegrations.class).isEmpty());
 		assertEquals(1, context.getBeansOfType(UnavailableGroupIntegrations.class).size());
 		request(900000001, UUID.randomUUID().toString(), payload()).andExpect(status().isServiceUnavailable())

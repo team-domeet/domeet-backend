@@ -44,6 +44,9 @@ class GroupCreationPostgresTests extends GroupTestSupport {
 		assertEquals("우리 그룹", jdbc.sql("SELECT name FROM groups WHERE id=:id").param("id", id).query(String.class).single());
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM group_members WHERE group_id=:id AND user_id=900000001 AND left_at IS NULL").param("id", id).query(Integer.class).single());
 		assertEquals(2, jdbc.sql("SELECT count(*) FROM group_interests WHERE group_id=:id").param("id", id).query(Integer.class).single());
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM group_chat_rooms WHERE group_id=:id").param("id", id).query(Integer.class).single());
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM group_chat_members m JOIN group_chat_rooms r ON r.id=m.chat_room_id WHERE r.group_id=:id AND m.user_id=900000001 AND m.left_at IS NULL")
+				.param("id", id).query(Integer.class).single());
 	}
 
 	@Test
@@ -97,6 +100,8 @@ class GroupCreationPostgresTests extends GroupTestSupport {
 				.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
 		assertEquals(first, replay);
 		assertEquals(3, groupCount());
+		assertEquals(3, jdbc.sql("SELECT count(*) FROM group_chat_rooms").query(Integer.class).single());
+		assertEquals(3, jdbc.sql("SELECT count(*) FROM group_chat_members WHERE left_at IS NULL").query(Integer.class).single());
 		request(900000001, UUID.randomUUID().toString(), payload()).andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("GROUP_LEADERSHIP_LIMIT_EXCEEDED"));
 	}

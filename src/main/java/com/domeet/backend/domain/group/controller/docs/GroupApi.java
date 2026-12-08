@@ -45,7 +45,7 @@ public interface GroupApi {
 
 	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "createGroup", summary = "그룹 생성",
-			description = "같은 회원·생성 키·본문 재시도는 최초 ID와 시각을 반환합니다. 현재 채팅·사진·제재는 group-mock 프로필의 명시적 fixture로만 검증하며 실제 채팅방은 생성하지 않습니다. 일반 환경은 미연결 503입니다.")
+			description = "같은 회원·생성 키·본문 재시도는 최초 ID와 시각을 반환합니다. 그룹 채팅방과 그룹장 최초 참여 기록은 그룹과 같은 DB 트랜잭션에서 저장합니다. 회원 생성 자격과 사진 소유권은 group-mock fixture로 검증하며 일반 환경은 관련 연동 전 503입니다.")
 	@ApiResponse(responseCode = "201", description = "최초 생성 또는 동일 요청 재시도",
 			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
 			content = @Content(schema = @Schema(implementation = GroupResponse.Created.class)))

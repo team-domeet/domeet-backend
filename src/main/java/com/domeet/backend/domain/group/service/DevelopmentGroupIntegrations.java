@@ -6,17 +6,13 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 @Component
 @Profile("group-mock")
-public class DevelopmentGroupIntegrations implements GroupCreationEligibility, GroupPhotoAccess, GroupChatCreator {
-
-	private static final Logger log = LoggerFactory.getLogger(DevelopmentGroupIntegrations.class);
+public class DevelopmentGroupIntegrations implements GroupCreationEligibility, GroupPhotoAccess {
 	private final Set<Long> allowedUsers;
 	private final Map<String, Long> photoOwners;
 
@@ -39,11 +35,6 @@ public class DevelopmentGroupIntegrations implements GroupCreationEligibility, G
 		if (!Long.valueOf(userId).equals(photoOwners.get(imageKey))) {
 			throw new CustomException(ErrorCode.INVALID_GROUP_PHOTO);
 		}
-	}
-
-	@Override
-	public void create(long groupId, long leaderUserId) {
-		log.info("group-mock: chat creation requested for group {} and leader {}; no chat room is provisioned", groupId, leaderUserId);
 	}
 
 	private static java.util.stream.Stream<String> entries(String value) {

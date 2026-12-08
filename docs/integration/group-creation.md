@@ -8,9 +8,9 @@ GROUP-001 · 그룹 API·서비스·그룹 테이블. 인증·제재·사진·�
 
 그룹 저장은 실제 DB를 사용한다. 인증은 기존 Access Token·활성 회원·기기별 세션을 검증한다. 인증 목이나 임의 회원 ID 헤더는 없다.
 
-`group-mock` 프로필에서만 DevelopmentGroupIntegrations가 활성화된다. 미등록 회원은 403, 미등록 사진이나 다른 회원의 사진 키는 400이다. 채팅 생성 호출은 groupId·leaderUserId와 함께 개발 로그에 기록하며 실제 채팅방·참여자·가짜 채팅 ID를 생성하지 않는다. 메모리에 무제한 호출 이력을 쌓지 않는다.
+`group-mock` 프로필에서만 DevelopmentGroupIntegrations가 활성화된다. 미등록 회원은 403, 미등록 사진이나 다른 회원의 사진 키는 400이다. 그룹 채팅방과 최초 참여 기록은 모든 프로필에서 JPA 어댑터가 실제 DB에 저장한다.
 
-일반 프로필은 UnavailableGroupIntegrations가 503 GROUP_INTEGRATION_UNAVAILABLE을 반환한다. 운영 채팅 연동이 된 것처럼 그룹 생성을 완료하지 않는다. 실제 어댑터가 준비되면 아래 인터페이스의 빈 연결을 교체한다.
+일반 프로필의 UnavailableGroupIntegrations는 회원 생성 자격과 사진 소유권을 확인할 수 없어 503 GROUP_INTEGRATION_UNAVAILABLE을 반환한다. 채팅방 저장은 연결되어 있지만, 자격·사진 연동 전에는 일반 프로필의 그룹 생성이 완료되지 않는다.
 
 ## 로컬 fixture 사용
 
@@ -42,7 +42,7 @@ GROUP-001 · 그룹 API·서비스·그룹 테이블. 인증·제재·사진·�
 | --- | --- | --- |
 | GroupCreationEligibility.requireEligible | userId. 현재 제재·계정 이용 범위에서 그룹 생성 허용 여부를 확인한다. users.status의 ACTIVE 검사와 별도 책임 | GROUP_CREATION_FORBIDDEN / GROUP_INTEGRATION_UNAVAILABLE |
 | GroupPhotoAccess.requireOwned | userId·imageKey. 업로드 완료·소유권·사용 가능한 이미지 자산 여부 확인 | INVALID_GROUP_PHOTO / GROUP_INTEGRATION_UNAVAILABLE |
-| GroupChatCreator.create | groupId·leaderUserId. 우리 그룹 방과 그룹장 최초 참여 기록 생성 | GROUP_INTEGRATION_UNAVAILABLE 또는 원자적 롤백 가능한 예외 |
+| GroupChatCreator.create | groupId·leaderUserId. chat 도메인 JPA 어댑터가 우리 그룹 방과 그룹장 최초 참여 기록을 같은 DB 트랜잭션에 저장 | DB 저장 예외는 전체 그룹 생성을 롤백 |
 | GroupDepartureEffects.removeChatAccess | groupId·userId. 탈퇴 회원의 우리 그룹 채팅 접근 제거 | GROUP_INTEGRATION_UNAVAILABLE |
 | GroupDepartureEffects.removeVotingEligibility | groupId·userId·leftAt. 진행 중 투표의 유효 투표자 자격 제거. 기존 선택 이력은 보존 | GROUP_INTEGRATION_UNAVAILABLE |
 | GroupDisbandmentEffects.endActiveVotes | groupId·disbandedAt. 해당 그룹의 진행 중 투표 종료 | GROUP_INTEGRATION_UNAVAILABLE |
@@ -65,15 +65,15 @@ GROUP-006 정보 수정은 실제 필드가 바뀐 경우에만 투표 반영 �
 
 - 그룹 생성은 생성자 users 행을 먼저 잠근다. 그 뒤 세션 재검증 → 자격 → 생성 키 재사용 확인 → 한도·마스터·사진 → 저장 → 채팅 계약 순서다.
 - 제재·사진 검사는 현재 이 짧은 DB 트랜잭션 안에 있다. 실제 구현이 외부 네트워크를 호출해야 한다면 잠금을 잡은 채 호출하지 않도록 경계를 재설계하고 문서·테스트를 함께 갱신한다.
-- 실제 채팅 구현은 같은 DB·트랜잭션에 참여해야 한다. REQUIRES_NEW·비동기·외부 서버 호출로 따로 커밋하지 않는다. 별도 서버로 바뀌면 원자성 설계부터 다시 조율한다.
-- 채팅은 groupId 기준 방 하나·그룹장 최초 참여 하나를 DB 제약으로 보호한다. 이 UNIQUE·실제 채팅 FK는 채팅 도메인 마이그레이션에서 추가한다.
+- 채팅방과 최초 참여 저장은 같은 DB·트랜잭션에 참여한다. REQUIRES_NEW·비동기·외부 서버 호출로 따로 커밋하지 않는다. 별도 서버로 바뀌면 원자성 설계부터 다시 조율한다.
+- V11은 groupId 기준 방 하나와 활성 그룹 참여자 중복을 DB 제약으로 보호한다. 그룹·회원 FK도 마이그레이션에 둔다.
 - 동일 생성 키 재시도는 채팅 계약을 다시 호출하지 않는다. 다른 회원의 키 충돌은 그룹 저장 시점에 차단돼 채팅에 도달하지 않는다.
 - 그룹 저장이나 채팅 생성이 실패하면 같은 키로 다시 시도할 수 있다. 실패한 트랜잭션의 키는 예약되지 않는다.
 - 후속 가입·탈퇴·위임·제재는 사용자 → 그룹 잠금 순서와 현재 한도를 공유해야 한다. 여러 사용자·그룹을 잠글 때 ID 오름차순으로 맞춘다.
 
-## 실제 연동으로 교체한 뒤 확인할 항목
+## 남은 실제 연동 확인 항목
 
-실제 방·최초 참여가 같은 커밋에 존재하는지, 채팅 저장 실패 시 그룹까지 롤백되는지, 재시도·동시 생성 시 방 하나인지 검사한다. 운영 사진의 소유권과 제재 거절도 실제 저장 계층으로 확인한다. 이 확인 전에는 GROUP-001의 채팅·사진·제재 실연동 또는 운영 준비 완료로 표시하지 않는다.
+CHAT-006의 방·최초 참여 같은 커밋 저장, 저장 실패 롤백, 재시도·동시 생성 동작은 PostgreSQL 통합 테스트에서 확인한다. 회원 제재와 운영 사진 소유권 검증은 아직 연결되지 않았다. 이 연동 전에는 GROUP-001의 운영 준비 완료로 표시하지 않는다.
 
 ## 자동 테스트
 
