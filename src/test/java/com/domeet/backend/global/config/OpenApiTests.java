@@ -71,6 +71,9 @@ class OpenApiTests {
 		JsonNode chatRooms = document.at("/paths/" + pointer("/api/v1/chat-rooms") + "/get");
 		assertTrue(chatRooms.at("/security/0").has("accessBearer"));
 		JsonNode sendMessage = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/messages") + "/post");
+		JsonNode messageHistory = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/messages") + "/get");
+		assertTrue(messageHistory.at("/security/0").has("accessBearer"));
+		assertEquals(Set.of("200", "400", "401", "404", "500"), messageHistory.path("responses").propertyNames());
 		assertTrue(sendMessage.at("/security/0").has("accessBearer"));
 		assertEquals(Set.of("201", "400", "401", "404", "409", "500"), sendMessage.path("responses").propertyNames());
 		assertEquals(Set.of("200", "401", "500"), chatRooms.path("responses").propertyNames());

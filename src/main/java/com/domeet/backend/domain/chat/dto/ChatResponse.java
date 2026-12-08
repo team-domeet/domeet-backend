@@ -2,9 +2,23 @@ package com.domeet.backend.domain.chat.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public final class ChatResponse {
+	@Schema(name = "ChatMessageHistory")
+	public record MessageHistory(
+			@Schema(description = "최신순 텍스트 메시지") List<HistoryMessage> messages,
+			@Schema(description = "이전 페이지 커서. 더 오래된 메시지가 없으면 null", nullable = true) String nextCursor) {
+	}
+
+	@Schema(name = "ChatHistoryMessage")
+	public record HistoryMessage(
+			@Schema(description = "메시지 ID") long id,
+			@Schema(description = "발신 회원 ID") long senderUserId,
+			@Schema(description = "텍스트 메시지 본문") String content,
+			@Schema(description = "메시지 전송 시각") Instant createdAt) {
+	}
 	@Schema(name = "ChatTextMessageResponse")
 	public record SentMessage(
 			@Schema(description = "메시지 ID") long id,

@@ -1,11 +1,45 @@
 package com.domeet.backend.domain.chat.repository;
 
 import com.domeet.backend.domain.chat.entity.ChatMessage;
+import com.domeet.backend.domain.group.enums.GroupStatus;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
 	Optional<ChatMessage> findByChatRoomIdAndSenderParticipantIdAndClientMessageId(
 			long chatRoomId, long senderParticipantId, UUID clientMessageId);
+
+	// Keep the access check and message page in the same database snapshot; a null message ID means an authorized empty page.
+	@Query("""
+			select message.id as id, sender.userId as senderUserId, message.content as content, message.createdAt as createdAt
+			from GroupChatMember viewer
+			join GroupChatRoom room on room.id = viewer.chatRoomId
+			join Group g on g.id = room.groupId and g.status = :status
+			left join ChatMessage message on message.chatRoomId = room.id and message.createdAt >= viewer.joinedAt
+				and (:firstPage = true or message.createdAt < :beforeTime
+					or (message.createdAt = :beforeTime and message.id < :beforeId))
+			left join GroupChatMember sender on sender.id = message.senderParticipantId
+			where room.id = :roomId and viewer.userId = :userId and viewer.leftAt is null
+				and exists (
+					select 1 from GroupMember membership
+					where membership.groupId = room.groupId and membership.userId = :userId and membership.leftAt is null
+				)
+			order by message.createdAt desc, message.id desc
+			""")
+	List<HistoryRow> findVisibleHistory(@Param("roomId") long roomId, @Param("userId") long userId,
+			@Param("status") GroupStatus status, @Param("firstPage") boolean firstPage,
+			@Param("beforeTime") Instant beforeTime, @Param("beforeId") long beforeId, Pageable pageable);
+
+	interface HistoryRow {
+		Long getId();
+		Long getSenderUserId();
+		String getContent();
+		Instant getCreatedAt();
+	}
 }
