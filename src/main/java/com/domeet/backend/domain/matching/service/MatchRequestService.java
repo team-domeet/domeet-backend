@@ -114,10 +114,7 @@ public class MatchRequestService {
 		var myChoice = votes.findEligibleChoiceByMatchRequestIdAndUserId(matchRequestId, userId).orElse(null);
 		long remainingSeconds = 0;
 		if (request.getStatus() == MatchRequestStatus.VOTING) {
-			var remaining = Duration.between(clock.statementTime(), request.getExpiresAt());
-			if (!remaining.isNegative() && !remaining.isZero()) {
-				remainingSeconds = remaining.getSeconds() + (remaining.getNano() == 0 ? 0 : 1);
-			}
+			remainingSeconds = remainingSeconds(clock.statementTime(), request.getExpiresAt());
 		}
 		return new VoteStatus(matchRequestId, request.getStatus(), myChoice, remainingSeconds, groups);
 	}
@@ -234,6 +231,14 @@ public class MatchRequestService {
 			throw new CustomException(ErrorCode.MATCH_REQUEST_GROUP_NOT_AVAILABLE);
 		}
 		return selection.getAsLong();
+	}
+
+	static long remainingSeconds(java.time.Instant now, java.time.Instant expiresAt) {
+		var remaining = Duration.between(now, expiresAt);
+		if (remaining.isNegative() || remaining.isZero()) {
+			return 0;
+		}
+		return remaining.getSeconds() + (remaining.getNano() == 0 ? 0 : 1);
 	}
 
 	public record MatchCreated(long matchRequestId, MatchRequestStatus status, java.time.Instant startedAt,
