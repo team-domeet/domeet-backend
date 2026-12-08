@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -65,9 +68,11 @@ class MatchRequestPostgresTests {
 		assertTrue(tableExists("match_requests"));
 		assertTrue(tableExists("match_vote_groups"));
 		assertTrue(tableExists("match_vote_eligibilities"));
+		assertTrue(tableExists("match_votes"));
 		assertTrue(indexExists("uq_match_requests_active_group_pair"));
 		assertTrue(indexExists("idx_match_requests_active_requester_group"));
 		assertTrue(indexExists("idx_match_requests_active_target_group"));
+		assertTrue(indexExists("uq_match_votes_vote_group_user"));
 	}
 
 	@Test
@@ -100,6 +105,50 @@ class MatchRequestPostgresTests {
 				""").param("id", matchRequestId).query(Integer.class).single());
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_requests WHERE id=:id AND expires_at=started_at + interval '24 hours'")
 				.param("id", matchRequestId).query(Integer.class).single());
+	}
+
+	@Test
+	void storesAtMostOneInitialVotePerEligibleMemberAndVoteGroup() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		MvcResult result = mvc.perform(post(requestPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isCreated()).andReturn();
+		long matchRequestId = tools.jackson.databind.json.JsonMapper.shared().readTree(result.getResponse().getContentAsString())
+				.path("matchRequestId").asLong();
+		long voteGroupId = jdbc.sql("SELECT id FROM match_vote_groups WHERE match_request_id=:request AND group_id=:group")
+				.param("request", matchRequestId).param("group", requesterGroup).query(Long.class).single();
+
+		jdbc.sql("INSERT INTO match_votes (match_vote_group_id,user_id,choice) VALUES (:group,:user,'APPROVE')")
+				.param("group", voteGroupId).param("user", FIRST_USER_ID).update();
+		assertThrows(DuplicateKeyException.class, () -> jdbc.sql(
+				"INSERT INTO match_votes (match_vote_group_id,user_id,choice) VALUES (:group,:user,'REJECT')")
+				.param("group", voteGroupId).param("user", FIRST_USER_ID).update());
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_votes WHERE match_vote_group_id=:group AND user_id=:user")
+				.param("group", voteGroupId).param("user", FIRST_USER_ID).query(Integer.class).single());
+	}
+
+	@Test
+	void databaseRejectsVoteWithoutAnEligibilitySnapshot() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		MvcResult result = mvc.perform(post(requestPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isCreated()).andReturn();
+		long matchRequestId = tools.jackson.databind.json.JsonMapper.shared().readTree(result.getResponse().getContentAsString())
+				.path("matchRequestId").asLong();
+		long requesterVoteGroupId = jdbc.sql("SELECT id FROM match_vote_groups WHERE match_request_id=:request AND group_id=:group")
+				.param("request", matchRequestId).param("group", requesterGroup).query(Long.class).single();
+
+		assertThrows(DataIntegrityViolationException.class, () -> jdbc.sql(
+				"INSERT INTO match_votes (match_vote_group_id,user_id,choice) VALUES (:group,:user,'APPROVE')")
+				.param("group", requesterVoteGroupId).param("user", FIRST_USER_ID + 2).update());
 	}
 
 	@Test
@@ -277,6 +326,8 @@ class MatchRequestPostgresTests {
 	}
 
 	private void clearFixtures() {
+		jdbc.sql("DELETE FROM match_votes WHERE match_vote_group_id IN (SELECT id FROM match_vote_groups WHERE match_request_id IN (SELECT id FROM match_requests WHERE requester_group_id IN (SELECT id FROM groups WHERE region_code=:region) OR target_group_id IN (SELECT id FROM groups WHERE region_code=:region)))")
+				.param("region", REGION_CODE).update();
 		jdbc.sql("DELETE FROM match_vote_eligibilities WHERE match_vote_group_id IN (SELECT id FROM match_vote_groups WHERE match_request_id IN (SELECT id FROM match_requests WHERE requester_group_id IN (SELECT id FROM groups WHERE region_code=:region) OR target_group_id IN (SELECT id FROM groups WHERE region_code=:region)))")
 				.param("region", REGION_CODE).update();
 		jdbc.sql("DELETE FROM match_vote_groups WHERE match_request_id IN (SELECT id FROM match_requests WHERE requester_group_id IN (SELECT id FROM groups WHERE region_code=:region) OR target_group_id IN (SELECT id FROM groups WHERE region_code=:region))")
