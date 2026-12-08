@@ -5,6 +5,7 @@ import com.domeet.backend.domain.matching.dto.MatchingRequest;
 import com.domeet.backend.domain.matching.dto.MatchingResponse;
 import com.domeet.backend.domain.matching.service.MatchRequestService;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
@@ -30,5 +31,16 @@ public class MatchingController implements MatchingApi {
 		matchRequests.recordVote(authorization, matchRequestId, vote.choice());
 		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
 				.body(new MatchingResponse.VoteRecorded(true));
+	}
+
+	@Override
+	public ResponseEntity<MatchingResponse.VoteStatus> voteStatus(String authorization, long matchRequestId) {
+		var status = matchRequests.findVoteStatus(authorization, matchRequestId);
+		var groups = status.groups().stream()
+				.map(group -> new MatchingResponse.VoteGroupStatus(group.groupId(), group.eligibleVoterCount(),
+						group.approveCount(), group.rejectCount(), group.pendingCount()))
+				.toList();
+		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+				.body(new MatchingResponse.VoteStatus(status.matchRequestId(), status.status(), status.myChoice(), groups));
 	}
 }

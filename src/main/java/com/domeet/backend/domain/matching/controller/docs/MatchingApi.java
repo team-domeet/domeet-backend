@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -61,4 +62,22 @@ public interface MatchingApi {
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@Parameter(description = "매칭 요청 ID", required = true) @PathVariable("matchRequestId") long matchRequestId,
 			@Valid @RequestBody MatchingRequest.Vote vote);
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "getMatchVoteStatus", summary = "그룹별 매칭 투표 현황 조회",
+			description = "매칭 요청에 참여한 그룹의 현재 활성 회원에게 양쪽 그룹별 유효 투표자·찬성·반대·미투표 합계와 본인의 유효 선택을 제공합니다. 타인의 개별 선택은 공개하지 않는 제안 계약입니다.")
+	@ApiResponse(responseCode = "200", description = "타인의 개별 선택 없이 그룹별 합계와 본인 선택 반환",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(mediaType = "application/json", schema = @Schema(implementation = MatchingResponse.VoteStatus.class)))
+	@ApiResponse(responseCode = "400", description = "매칭 요청 ID가 올바르지 않음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션",
+			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "403", description = "매칭 요청의 그룹에 속한 활성 회원이 아님", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "매칭 요청 없음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping("/api/v1/match-requests/{matchRequestId}/vote-status")
+	ResponseEntity<MatchingResponse.VoteStatus> voteStatus(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Parameter(description = "매칭 요청 ID", required = true) @PathVariable("matchRequestId") long matchRequestId);
 }

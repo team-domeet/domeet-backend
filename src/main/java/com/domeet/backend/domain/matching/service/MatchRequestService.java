@@ -24,6 +24,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.OptionalLong;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -92,6 +93,26 @@ public class MatchRequestService {
 			return;
 		}
 		votes.saveAndFlush(new MatchVote(voteGroup.getId(), userId, choice));
+	}
+
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public VoteStatus findVoteStatus(String authorization, long matchRequestId) {
+		if (matchRequestId <= 0) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		long userId = sessions.requireActiveMember(authorization);
+		var request = requests.findById(matchRequestId)
+				.orElseThrow(() -> new CustomException(ErrorCode.MATCH_REQUEST_NOT_FOUND));
+		if (!members.existsByGroupIdAndUserIdAndLeftAtIsNull(request.getRequesterGroupId(), userId)
+				&& !members.existsByGroupIdAndUserIdAndLeftAtIsNull(request.getTargetGroupId(), userId)) {
+			throw new CustomException(ErrorCode.MATCH_VOTE_FORBIDDEN);
+		}
+		var groups = voteGroups.findVoteStatus(matchRequestId, MatchVoteChoice.APPROVE, MatchVoteChoice.REJECT).stream()
+				.map(group -> new VoteGroupStatus(group.getGroupId(), group.getEligibleVoterCount(), group.getApproveCount(),
+						group.getRejectCount(), group.getEligibleVoterCount() - group.getApproveCount() - group.getRejectCount()))
+				.toList();
+		var myChoice = votes.findEligibleChoiceByMatchRequestIdAndUserId(matchRequestId, userId).orElse(null);
+		return new VoteStatus(matchRequestId, request.getStatus(), myChoice, groups);
 	}
 
 	@Transactional
@@ -210,5 +231,13 @@ public class MatchRequestService {
 
 	public record MatchCreated(long matchRequestId, MatchRequestStatus status, java.time.Instant startedAt,
 			java.time.Instant expiresAt) {
+	}
+
+	public record VoteStatus(long matchRequestId, MatchRequestStatus status, MatchVoteChoice myChoice,
+			List<VoteGroupStatus> groups) {
+	}
+
+	public record VoteGroupStatus(long groupId, long eligibleVoterCount, long approveCount, long rejectCount,
+			long pendingCount) {
 	}
 }

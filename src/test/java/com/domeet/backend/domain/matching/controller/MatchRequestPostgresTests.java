@@ -25,10 +25,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {"spring.datasource.hikari.maximum-pool-size=2", "domeet.group.mock.allowed-user-ids=920000001,920000002,920000003,920000004,920000005,920000006,920000007,920000008,920000009,920000010,920000011,920000012,920000013,920000014,920000015,920000016,920000017,920000018,920000019,920000020"})
@@ -78,6 +81,118 @@ class MatchRequestPostgresTests {
 		assertTrue(indexExists("idx_match_requests_active_requester_group"));
 		assertTrue(indexExists("idx_match_requests_active_target_group"));
 		assertTrue(indexExists("uq_match_votes_vote_group_user"));
+	}
+
+	@Test
+	void returnsOnlyGroupVoteAggregatesToAnActiveMemberOfEitherGroup() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		addMember(requesterGroup, FIRST_USER_ID + 2);
+		long targetGroup = createGroup(FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 4);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+
+		mvc.perform(post(votePath(requestId)).header("Authorization", authorization(FIRST_USER_ID + 1))
+				.contentType("application/json").content("{\"choice\":\"APPROVE\"}"))
+				.andExpect(status().isCreated());
+		mvc.perform(post(votePath(requestId)).header("Authorization", authorization(FIRST_USER_ID + 2))
+				.contentType("application/json").content("{\"choice\":\"REJECT\"}"))
+				.andExpect(status().isCreated());
+		mvc.perform(post(votePath(requestId)).header("Authorization", authorization(FIRST_USER_ID + 3))
+				.contentType("application/json").content("{\"choice\":\"APPROVE\"}"))
+				.andExpect(status().isCreated());
+		mvc.perform(post(votePath(requestId)).header("Authorization", authorization(FIRST_USER_ID + 4))
+				.contentType("application/json").content("{\"choice\":\"REJECT\"}"))
+				.andExpect(status().isCreated());
+		long requesterVoteGroup = voteGroupId(requestId, requesterGroup);
+		jdbc.sql("UPDATE match_vote_eligibilities SET is_eligible=false, invalid_reason='GROUP_LEFT', invalidated_at=statement_timestamp() WHERE match_vote_group_id=:group AND user_id=:user")
+				.param("group", requesterVoteGroup).param("user", FIRST_USER_ID + 2).update();
+
+		MvcResult result = mvc.perform(get(voteStatusPath(requestId))
+				.header("Authorization", authorization(FIRST_USER_ID + 3)))
+				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(jsonPath("$.matchRequestId").value(requestId))
+				.andExpect(jsonPath("$.status").value("VOTING"))
+				.andExpect(jsonPath("$.myChoice").value("APPROVE"))
+				.andExpect(jsonPath("$.groups.length()").value(2))
+				.andExpect(jsonPath("$.groups[0].groupId").value(requesterGroup))
+				.andExpect(jsonPath("$.groups[0].eligibleVoterCount").value(2))
+				.andExpect(jsonPath("$.groups[0].approveCount").value(1))
+				.andExpect(jsonPath("$.groups[0].rejectCount").value(0))
+				.andExpect(jsonPath("$.groups[0].pendingCount").value(1))
+				.andExpect(jsonPath("$.groups[1].groupId").value(targetGroup))
+				.andExpect(jsonPath("$.groups[1].eligibleVoterCount").value(2))
+				.andExpect(jsonPath("$.groups[1].approveCount").value(1))
+				.andExpect(jsonPath("$.groups[1].rejectCount").value(1))
+				.andExpect(jsonPath("$.groups[1].pendingCount").value(0))
+				.andReturn();
+
+		String response = result.getResponse().getContentAsString();
+		assertFalse(response.contains("userId"));
+		assertFalse(response.contains("voter"));
+		assertFalse(response.contains("\"REJECT\""));
+	}
+
+	@Test
+	void doesNotReturnMyChoiceAfterMyEligibilityIsInvalidated() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		addMember(requesterGroup, FIRST_USER_ID + 2);
+		long targetGroup = createGroup(FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 4);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		mvc.perform(post(votePath(requestId)).header("Authorization", authorization(FIRST_USER_ID + 2))
+				.contentType("application/json").content("{\"choice\":\"REJECT\"}"))
+				.andExpect(status().isCreated());
+		jdbc.sql("UPDATE match_vote_eligibilities SET is_eligible=false, invalid_reason='GROUP_LEFT', invalidated_at=statement_timestamp() WHERE match_vote_group_id=:group AND user_id=:user")
+				.param("group", voteGroupId(requestId, requesterGroup)).param("user", FIRST_USER_ID + 2).update();
+
+		MvcResult result = mvc.perform(get(voteStatusPath(requestId))
+				.header("Authorization", authorization(FIRST_USER_ID + 2)))
+				.andExpect(status().isOk()).andReturn();
+		var json = tools.jackson.databind.json.JsonMapper.shared().readTree(result.getResponse().getContentAsString());
+		assertTrue(json.get("myChoice").isNull());
+	}
+
+	@Test
+	void rejectsVoteStatusForNonParticipantAndMissingRequest() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+
+		mvc.perform(get(voteStatusPath(requestId)).header("Authorization", authorization(FIRST_USER_ID + 5)))
+				.andExpect(status().isForbidden());
+		mvc.perform(get(voteStatusPath(requestId + 1000)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isNotFound());
+	}
+
+	@Test
+	void returnsGroupVoteStatusAfterRequestHasEnded() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		jdbc.sql("UPDATE match_requests SET status='FAILED', failure_reason='EXPIRED', vote_ended_at=statement_timestamp(), ended_at=statement_timestamp() WHERE id=:id")
+				.param("id", requestId).update();
+		jdbc.sql("UPDATE match_vote_groups SET status='FAILED' WHERE match_request_id=:id")
+				.param("id", requestId).update();
+
+		mvc.perform(get(voteStatusPath(requestId)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("FAILED"))
+				.andExpect(jsonPath("$.groups[0].eligibleVoterCount").value(2))
+				.andExpect(jsonPath("$.groups[0].pendingCount").value(2));
 	}
 
 	@Test
@@ -694,6 +809,15 @@ class MatchRequestPostgresTests {
 
 	private String votePath(long matchRequestId) {
 		return "/api/v1/match-requests/" + matchRequestId + "/votes";
+	}
+
+	private String voteStatusPath(long matchRequestId) {
+		return "/api/v1/match-requests/" + matchRequestId + "/vote-status";
+	}
+
+	private long voteGroupId(long matchRequestId, long groupId) {
+		return jdbc.sql("SELECT id FROM match_vote_groups WHERE match_request_id=:request AND group_id=:group")
+				.param("request", matchRequestId).param("group", groupId).query(Long.class).single();
 	}
 
 	private void clearFixtures() {

@@ -1,0 +1,90 @@
+openapi: 3.1.0
+info:
+  title: 두밋 MATCH-004 그룹별 투표 현황
+  version: v1
+  description: 원본 API 명세에 경로와 응답이 없어 모바일 연동 전 확인할 제안 계약이다.
+paths:
+  /api/v1/match-requests/{matchRequestId}/vote-status:
+    get:
+      operationId: getMatchVoteStatus
+      tags: [매칭]
+      summary: 그룹별 매칭 투표 현황 조회
+      description: >-
+        요청에 참여한 두 그룹의 현재 유효 투표자·찬성·반대·미투표 합계를 반환하고 본인의 유효한 선택만 함께 제공한다.
+        회원별 식별자와 다른 사용자의 개별 선택은 공개하지 않는다. 진행 및 종료 요청의 이력 조회를 지원한다.
+      security:
+        - accessBearer: []
+      parameters:
+        - in: path
+          name: matchRequestId
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: 그룹별 투표 합계
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MatchVoteStatusResponse'}
+        '400':
+          description: HTTP_400 또는 INVALID_REQUEST. 잘못된 매칭 요청 ID
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: INVALID_ACCESS_TOKEN. 유효하지 않은 토큰·세션·회원 상태
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '403':
+          description: MATCH_VOTE_FORBIDDEN. 요청 그룹에 현재 소속되지 않은 회원
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: MATCH_REQUEST_NOT_FOUND. 매칭 요청 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: INTERNAL_SERVER_ERROR. 예상하지 못한 서버 오류
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    MatchVoteStatusResponse:
+      type: object
+      required: [matchRequestId, status, groups]
+      properties:
+        matchRequestId: {type: integer, format: int64}
+        status: {type: string, enum: [VOTING, MATCHED, FAILED, ENDED]}
+        myChoice: {type: [string, 'null'], enum: [APPROVE, REJECT, null]}
+        groups:
+          type: array
+          items: {$ref: '#/components/schemas/MatchVoteGroupStatus'}
+    MatchVoteGroupStatus:
+      type: object
+      required: [groupId, eligibleVoterCount, approveCount, rejectCount, pendingCount]
+      properties:
+        groupId: {type: integer, format: int64}
+        eligibleVoterCount: {type: integer, format: int64}
+        approveCount: {type: integer, format: int64}
+        rejectCount: {type: integer, format: int64}
+        pendingCount: {type: integer, format: int64}
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}
