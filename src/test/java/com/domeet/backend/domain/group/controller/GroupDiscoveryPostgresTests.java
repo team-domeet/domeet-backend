@@ -74,10 +74,12 @@ class GroupDiscoveryPostgresTests extends GroupTestSupport {
 		jdbc.sql("UPDATE regions SET is_active=false WHERE code='test-g34-dong'").update();
 		jdbc.sql("UPDATE groups SET status='DISBANDED',disbanded_at=statement_timestamp() WHERE id=:id").param("id", disbanded).update();
 		String authorization = "Bearer " + sessions.issue(900000003).accessToken();
-		mvc.perform(get("/api/v1/groups").header("Authorization", authorization))
+		jdbc.sql("INSERT INTO group_interests(group_id,interest_id) VALUES (:visible,31006),(:disbanded,31006)")
+				.param("visible", visible).param("disbanded", disbanded).update();
+		mvc.perform(get("/api/v1/groups").param("interestIds", "31006").header("Authorization", authorization))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
 				.andExpect(jsonPath("$.groups[0].id").value(visible));
-		mvc.perform(get("/api/v1/groups").header("Authorization", authorization))
+		mvc.perform(get("/api/v1/groups").param("interestIds", "31006").header("Authorization", authorization))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.groups[0].id").value(visible));
 	}
 
@@ -119,20 +121,23 @@ class GroupDiscoveryPostgresTests extends GroupTestSupport {
 			groupIds.add(seedGroup(900000001 + (i % 2)));
 		}
 		jdbc.sql("UPDATE groups SET created_at='2026-01-03T00:00:00Z' WHERE id IN (:ids)").param("ids", groupIds).update();
+		for (long groupId : groupIds) {
+			jdbc.sql("INSERT INTO group_interests(group_id,interest_id) VALUES (:id,31006)").param("id", groupId).update();
+		}
 		String authorization = "Bearer " + sessions.issue(900000003).accessToken();
-		var page = mvc.perform(get("/api/v1/groups").header("Authorization", authorization))
+		var page = mvc.perform(get("/api/v1/groups").param("interestIds", "31006").header("Authorization", authorization))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(20))
 				.andExpect(jsonPath("$.groups[0].id").value(groupIds.getLast()))
 				.andExpect(jsonPath("$.nextCursor").isNotEmpty()).andReturn();
 		String cursor = tools.jackson.databind.json.JsonMapper.shared().readTree(page.getResponse().getContentAsString())
 				.path("nextCursor").asText();
-		mvc.perform(get("/api/v1/groups").param("cursor", cursor).header("Authorization", authorization))
+		mvc.perform(get("/api/v1/groups").param("interestIds", "31006").param("cursor", cursor).header("Authorization", authorization))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
 				.andExpect(jsonPath("$.groups[0].id").value(groupIds.getFirst()))
 				.andExpect(jsonPath("$.nextCursor").doesNotExist());
 		String legacyCursor = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
 				("2026-01-03T00:00:00Z|" + groupIds.get(1)).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-		mvc.perform(get("/api/v1/groups").param("cursor", legacyCursor).header("Authorization", authorization))
+		mvc.perform(get("/api/v1/groups").param("interestIds", "31006").param("cursor", legacyCursor).header("Authorization", authorization))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
 				.andExpect(jsonPath("$.groups[0].id").value(groupIds.getFirst()));
 	}
@@ -203,24 +208,26 @@ class GroupDiscoveryPostgresTests extends GroupTestSupport {
 		long male = seedGroup(900000001);
 		long female = seedGroup(900000002);
 		long mixed = seedGroup(900000003);
-		seedGroup(900000005);
+		long unknown = seedGroup(900000005);
+		jdbc.sql("INSERT INTO group_interests(group_id,interest_id) VALUES (:male,31006),(:female,31006),(:mixed,31006),(:unknown,31006)")
+				.param("male", male).param("female", female).param("mixed", mixed).param("unknown", unknown).update();
 		seedProfile(900000001, "male", "MALE");
 		seedProfile(900000002, "female", "FEMALE");
 		seedProfile(900000003, "mixed male", "MALE");
 		seedProfile(900000004, "mixed female", "FEMALE");
 		addMember(mixed, 900000004);
 		String authorization = "Bearer " + sessions.issue(900000006).accessToken();
-		mvc.perform(get("/api/v1/groups").param("gender", "MALE").header("Authorization", authorization))
+		mvc.perform(get("/api/v1/groups").param("interestIds", "31006").param("gender", "MALE").header("Authorization", authorization))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
 				.andExpect(jsonPath("$.groups[0].id").value(male))
 				.andExpect(jsonPath("$.groups[0].gender").doesNotExist());
-		mvc.perform(get("/api/v1/groups").param("gender", "FEMALE").header("Authorization", authorization))
+		mvc.perform(get("/api/v1/groups").param("interestIds", "31006").param("gender", "FEMALE").header("Authorization", authorization))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
 				.andExpect(jsonPath("$.groups[0].id").value(female));
-		mvc.perform(get("/api/v1/groups").param("gender", "MIXED").header("Authorization", authorization))
+		mvc.perform(get("/api/v1/groups").param("interestIds", "31006").param("gender", "MIXED").header("Authorization", authorization))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
 				.andExpect(jsonPath("$.groups[0].id").value(mixed));
-		mvc.perform(get("/api/v1/groups").header("Authorization", authorization))
+		mvc.perform(get("/api/v1/groups").param("interestIds", "31006").header("Authorization", authorization))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(4));
 	}
 

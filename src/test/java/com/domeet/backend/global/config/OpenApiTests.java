@@ -42,8 +42,13 @@ class OpenApiTests {
 				"/api/v1/group-invitations/{token}/accept", "/api/v1/groups/{groupId}/members/me",
 				"/api/v1/groups/{groupId}/leadership-delegations", "/api/v1/groups/{groupId}/leadership-delegations/pending",
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/accept",
-				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/reject", "/api/v1/chat-rooms"),
+				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/reject", "/api/v1/chat-rooms",
+				"/api/v1/users/me/favorite-groups/{groupId}"),
 				document.path("paths").propertyNames());
+		JsonNode favoriteGroup = document.at("/paths/" + pointer("/api/v1/users/me/favorite-groups/{groupId}"));
+		assertEquals(Set.of("put", "delete"), favoriteGroup.propertyNames());
+		assertEquals(Set.of("204", "400", "401", "404", "409", "500"), favoriteGroup.path("put").path("responses").propertyNames());
+		assertEquals(Set.of("204", "400", "401", "500"), favoriteGroup.path("delete").path("responses").propertyNames());
 		JsonNode chatRooms = document.at("/paths/" + pointer("/api/v1/chat-rooms") + "/get");
 		assertTrue(chatRooms.at("/security/0").has("accessBearer"));
 		assertEquals(Set.of("200", "401", "500"), chatRooms.path("responses").propertyNames());
@@ -182,7 +187,7 @@ class OpenApiTests {
 		assertTrue(operation.path("security").get(0).has("accessBearer"));
 		assertEquals(Set.of("200", "400", "401", "404", "500"), operation.path("responses").propertyNames());
 		assertEquals("no-store", operation.at("/responses/200/headers/Cache-Control/schema/example").asString());
-		assertEquals(Set.of("id", "name", "profileImageKey", "description", "region", "interests", "members", "memberCount"),
+		assertEquals(Set.of("id", "name", "profileImageKey", "description", "region", "interests", "members", "memberCount", "isFavorite"),
 				document.at("/components/schemas/GroupDetailResponse/properties").propertyNames());
 		assertEquals(Set.of("nickname", "profileImageKey"),
 				document.at("/components/schemas/GroupMemberDetailResponse/properties").propertyNames());
@@ -191,7 +196,7 @@ class OpenApiTests {
 	@Test
 	void documentsNullableGroupFieldsAsPresentAndAllowsNull() throws Exception {
 		JsonNode schema = document().at("/components/schemas/GroupDetailResponse");
-		assertEquals(Set.of("id", "name", "profileImageKey", "description", "region", "interests", "members", "memberCount"),
+		assertEquals(Set.of("id", "name", "profileImageKey", "description", "region", "interests", "members", "memberCount", "isFavorite"),
 				strings(schema.path("required")));
 		assertEquals(Set.of("string", "null"), strings(schema.at("/properties/profileImageKey/type")));
 		assertEquals(Set.of("string", "null"), strings(schema.at("/properties/description/type")));

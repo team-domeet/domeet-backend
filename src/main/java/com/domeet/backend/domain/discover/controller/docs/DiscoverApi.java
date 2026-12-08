@@ -1,0 +1,53 @@
+package com.domeet.backend.domain.discover.controller.docs;
+
+import com.domeet.backend.global.exception.ErrorResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+@Tag(name = "탐색")
+@RequestMapping("/api/v1/users/me/favorite-groups")
+public interface DiscoverApi {
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "favoriteGroup", summary = "그룹 관심 등록", description = "현재 로그인 사용자의 관심 그룹으로 등록합니다. 이미 등록했거나 100개 한도인 경우 외에는 204로 응답합니다.")
+	@ApiResponse(responseCode = "204", description = "등록 완료 또는 이미 등록된 상태",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")))
+	@ApiResponse(responseCode = "400", description = "그룹 ID 경로 값이 올바르지 않음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션",
+			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "존재하지 않거나 해체된 그룹", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "409", description = "관심 그룹 100개 한도 초과", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@PutMapping("/{groupId}")
+	ResponseEntity<Void> favorite(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Parameter(description = "관심 등록할 그룹 ID", required = true) @PathVariable("groupId") long groupId);
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "unfavoriteGroup", summary = "그룹 관심 해제", description = "현재 로그인 사용자의 관심 관계만 해제합니다. 이미 해제된 경우에도 204로 응답합니다.")
+	@ApiResponse(responseCode = "204", description = "해제 완료 또는 이미 해제된 상태",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")))
+	@ApiResponse(responseCode = "400", description = "그룹 ID 경로 값이 올바르지 않음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션",
+			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@DeleteMapping("/{groupId}")
+	ResponseEntity<Void> unfavorite(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Parameter(description = "관심 해제할 그룹 ID", required = true) @PathVariable("groupId") long groupId);
+}
