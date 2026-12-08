@@ -57,7 +57,7 @@ public class GroupController implements GroupApi, GroupInvitationApi, GroupDepar
 		var interests = detail.interests().stream().map(item -> new GroupResponse.Interest(item.id(), item.name())).toList();
 		var members = detail.members().stream().map(item -> new GroupResponse.Member(item.nickname(), item.profileImageKey())).toList();
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new GroupResponse.Detail(detail.id(), detail.name(),
-				detail.profileImageKey(), detail.description(), region, interests, members, detail.memberCount()));
+				detail.profileImageKey(), detail.description(), region, interests, members, detail.memberCount(), detail.isFavorite()));
 	}
 
 	@Override
@@ -68,7 +68,7 @@ public class GroupController implements GroupApi, GroupInvitationApi, GroupDepar
 		var members = detail.members().stream()
 				.map(item -> new GroupResponse.Member(item.nickname(), item.profileImageKey())).toList();
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new GroupResponse.Detail(detail.id(), detail.name(),
-				detail.profileImageKey(), detail.description(), region, interests, members, detail.memberCount()));
+				detail.profileImageKey(), detail.description(), region, interests, members, detail.memberCount(), detail.isFavorite()));
 	}
 
 	@Override

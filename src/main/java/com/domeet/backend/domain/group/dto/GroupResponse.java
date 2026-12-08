@@ -24,7 +24,8 @@ public final class GroupResponse {
 			@Schema(description = "그룹 지역", requiredMode = Schema.RequiredMode.REQUIRED) Region region,
 			@Schema(description = "관심사", requiredMode = Schema.RequiredMode.REQUIRED) List<Interest> interests,
 			@Schema(description = "활성 그룹 멤버", requiredMode = Schema.RequiredMode.REQUIRED) List<Member> members,
-			@Schema(description = "응답 멤버 수", requiredMode = Schema.RequiredMode.REQUIRED) int memberCount) {
+			@Schema(description = "응답 멤버 수", requiredMode = Schema.RequiredMode.REQUIRED) int memberCount,
+			@Schema(description = "현재 로그인 사용자의 관심 등록 여부", requiredMode = Schema.RequiredMode.REQUIRED) boolean isFavorite) {
 	}
 
 	@Schema(name = "GroupRegionResponse")

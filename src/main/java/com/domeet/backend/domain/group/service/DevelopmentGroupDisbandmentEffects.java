@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.group.service;
 
+import com.domeet.backend.domain.discover.repository.FavoriteGroupRepository;
 import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,6 +11,11 @@ import org.springframework.stereotype.Component;
 @Profile("group-mock")
 public class DevelopmentGroupDisbandmentEffects implements GroupDisbandmentEffects {
 	private static final Logger log = LoggerFactory.getLogger(DevelopmentGroupDisbandmentEffects.class);
+	private final FavoriteGroupRepository favorites;
+
+	public DevelopmentGroupDisbandmentEffects(FavoriteGroupRepository favorites) {
+		this.favorites = favorites;
+	}
 
 	@Override
 	public void endActiveVotes(long groupId, Instant disbandedAt) {
@@ -18,7 +24,8 @@ public class DevelopmentGroupDisbandmentEffects implements GroupDisbandmentEffec
 
 	@Override
 	public void removeFromDiscovery(long groupId) {
-		log.info("group-mock: discovery removal requested for group {}; no discovery data is changed", groupId);
+		favorites.removeAllByGroupId(groupId);
+		log.info("group-mock: favorite group records removed for group {}", groupId);
 	}
 
 	@Override

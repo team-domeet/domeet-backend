@@ -39,6 +39,7 @@ abstract class GroupTestSupport {
 	void fixtures() {
 		boolean groupsExist = jdbc.sql("SELECT to_regclass('groups') IS NOT NULL").query(Boolean.class).single();
 		if (groupsExist) {
+			jdbc.sql("DELETE FROM favorite_groups WHERE group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-g34%')").update();
 			if (jdbc.sql("SELECT to_regclass('group_chat_members') IS NOT NULL").query(Boolean.class).single()) {
 				jdbc.sql("DELETE FROM group_chat_members WHERE chat_room_id IN (SELECT id FROM group_chat_rooms WHERE group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-g34%'))").update();
 				jdbc.sql("DELETE FROM group_chat_rooms WHERE group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-g34%')").update();

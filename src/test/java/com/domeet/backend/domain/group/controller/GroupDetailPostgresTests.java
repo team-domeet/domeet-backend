@@ -55,6 +55,7 @@ class GroupDetailPostgresTests extends GroupTestSupport {
 				.andExpect(jsonPath("$.members[1].userId").doesNotExist())
 				.andExpect(jsonPath("$.members[1].nickname").value("멤버닉"))
 				.andExpect(jsonPath("$.memberCount").value(2))
+				.andExpect(jsonPath("$.isFavorite").value(false))
 				.andExpect(jsonPath("$.members[0].gender").doesNotExist())
 				.andExpect(jsonPath("$.members[0].birthYear").doesNotExist())
 				.andExpect(jsonPath("$.members[0].bio").doesNotExist())
@@ -63,9 +64,25 @@ class GroupDetailPostgresTests extends GroupTestSupport {
 				.andReturn().getResponse();
 
 		JsonNode body = JsonMapper.shared().readTree(response.getContentAsString());
-		assertEquals(Set.of("id", "name", "profileImageKey", "description", "region", "interests", "members", "memberCount"),
+		assertEquals(Set.of("id", "name", "profileImageKey", "description", "region", "interests", "members", "memberCount", "isFavorite"),
 				fieldNames(body));
 		assertEquals(Set.of("nickname", "profileImageKey"), fieldNames(body.path("members").get(0)));
+	}
+
+	@Test
+	void returnsFavoriteStateForTheAuthenticatedUserOnly() throws Exception {
+		long groupId = seedGroup(900000001);
+		jdbc.sql("INSERT INTO favorite_groups (user_id,group_id) VALUES (900000001,:groupId)").param("groupId", groupId).update();
+
+		mvc.perform(get("/api/v1/groups/{groupId}", groupId)
+				.header("Authorization", "Bearer " + sessions.issue(900000001).accessToken()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.isFavorite").value(true));
+
+		mvc.perform(get("/api/v1/groups/{groupId}", groupId)
+				.header("Authorization", "Bearer " + sessions.issue(900000002).accessToken()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.isFavorite").value(false));
 	}
 
 	@Test

@@ -8,6 +8,7 @@ import com.domeet.backend.domain.group.enums.GroupStatus;
 import com.domeet.backend.domain.group.repository.GroupDiscoveryRepository;
 import com.domeet.backend.domain.group.repository.GroupMemberRepository;
 import com.domeet.backend.domain.group.repository.GroupRepository;
+import com.domeet.backend.domain.discover.repository.FavoriteGroupRepository;
 import com.domeet.backend.domain.interest.repository.InterestRepository;
 import com.domeet.backend.domain.region.repository.RegionRepository;
 import com.domeet.backend.domain.user.enums.UserStatus;
@@ -41,6 +42,7 @@ public class GroupService {
 	private final LoginSessionService sessions;
 	private final UserRepository users;
 	private final GroupRepository groups;
+	private final FavoriteGroupRepository favorites;
 	private final GroupDiscoveryRepository discovery;
 	private final GroupDiscoveryVisibility discoveryVisibility;
 	private final RegionAdjacencyProvider regionAdjacency;
@@ -55,6 +57,7 @@ public class GroupService {
 	private final TransactionTemplate transaction;
 
 	public GroupService(LoginSessionService sessions, UserRepository users, GroupRepository groups,
+			FavoriteGroupRepository favorites,
 			GroupDiscoveryRepository discovery, GroupDiscoveryVisibility discoveryVisibility,
 			RegionAdjacencyProvider regionAdjacency, GroupMemberRepository members,
 			RegionRepository regions, InterestRepository interests,
@@ -63,6 +66,7 @@ public class GroupService {
 		this.sessions = sessions;
 		this.users = users;
 		this.groups = groups;
+		this.favorites = favorites;
 		this.discovery = discovery;
 		this.discoveryVisibility = discoveryVisibility;
 		this.regionAdjacency = regionAdjacency;
@@ -96,7 +100,7 @@ public class GroupService {
 	@Transactional(isolation = Isolation.REPEATABLE_READ)
 	public GroupDetail getDetail(String authorization, long groupId) {
 		long userId = sessions.requireActiveMember(authorization);
-		var result = detail(groupId);
+		var result = detail(groupId, userId);
 		discovery.recordView(userId, groupId, clock.statementTime());
 		return result;
 	}
@@ -226,10 +230,10 @@ public class GroupService {
 		if (changed) {
 			informationUpdates.notifyActiveVoteParticipants(groupId, clock.statementTime());
 		}
-		return detail(groupId);
+		return detail(groupId, userId);
 	}
 
-	private GroupDetail detail(long groupId) {
+	private GroupDetail detail(long groupId, long userId) {
 		var group = groups.findDetailByIdAndStatus(groupId, GroupStatus.ACTIVE)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
 		var members = this.members.findActiveDetailByGroupId(groupId, UserStatus.ACTIVE).stream()
@@ -237,7 +241,8 @@ public class GroupService {
 		var groupInterests = interests.findDetailsByGroupId(groupId).stream()
 				.map(interest -> new InterestDetail(interest.getId(), interest.getName())).toList();
 		return new GroupDetail(group.getId(), group.getName(), group.getProfileImageKey(), group.getDescription(),
-				new RegionDetail(group.getRegionCode(), group.getRegionName()), groupInterests, members, members.size());
+				new RegionDetail(group.getRegionCode(), group.getRegionName()), groupInterests, members, members.size(),
+				favorites.existsByUserIdAndGroupId(userId, groupId));
 	}
 
 	private CreatedGroup createLocked(String authorization, long userId, UUID key, String hash, GroupFields command) {
@@ -375,7 +380,7 @@ public class GroupService {
 	}
 
 	public record GroupDetail(long id, String name, String profileImageKey, String description, RegionDetail region,
-			List<InterestDetail> interests, List<MemberDetail> members, int memberCount) {
+			List<InterestDetail> interests, List<MemberDetail> members, int memberCount, boolean isFavorite) {
 	}
 
 	public record GroupCard(long id, String name, String profileImageKey, RegionDetail region, int memberCount,
