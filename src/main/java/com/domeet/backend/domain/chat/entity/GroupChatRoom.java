@@ -31,4 +31,8 @@ public class GroupChatRoom {
 	public Long getId() {
 		return id;
 	}
+
+	public Long getGroupId() {
+		return groupId;
+	}
 }
