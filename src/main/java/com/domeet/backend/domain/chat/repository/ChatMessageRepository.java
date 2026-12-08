@@ -15,6 +15,8 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 	Optional<ChatMessage> findByChatRoomIdAndSenderParticipantIdAndClientMessageId(
 			long chatRoomId, long senderParticipantId, UUID clientMessageId);
 
+	Optional<ChatMessage> findByIdAndChatRoomIdAndCreatedAtGreaterThanEqual(long id, long roomId, Instant joinedAt);
+
 	// Keep the access check and message page in the same database snapshot; a null message ID means an authorized empty page.
 	@Query("""
 			select message.id as id, sender.userId as senderUserId, message.content as content, message.createdAt as createdAt
