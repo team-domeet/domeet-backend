@@ -2,7 +2,10 @@ package com.domeet.backend.domain.chat.service;
 
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.chat.entity.ChatMessage;
+import com.domeet.backend.domain.chat.entity.ChatReadPosition;
+import com.domeet.backend.domain.chat.entity.GroupChatMember;
 import com.domeet.backend.domain.chat.repository.ChatMessageRepository;
+import com.domeet.backend.domain.chat.repository.ChatReadPositionRepository;
 import com.domeet.backend.domain.chat.repository.GroupChatMemberRepository;
 import com.domeet.backend.domain.chat.repository.GroupChatRoomRepository;
 import com.domeet.backend.domain.group.enums.GroupStatus;
@@ -31,22 +34,46 @@ public class ChatMessageService {
 	private final GroupMemberRepository groupMembers;
 	private final GroupChatMemberRepository participants;
 	private final ChatMessageRepository messages;
+	private final ChatReadPositionRepository readPositions;
 	private final DatabaseClock clock;
 
 	public ChatMessageService(LoginSessionService sessions, GroupChatRoomRepository rooms, GroupRepository groups,
 			GroupMemberRepository groupMembers, GroupChatMemberRepository participants, ChatMessageRepository messages,
-			DatabaseClock clock) {
+			ChatReadPositionRepository readPositions, DatabaseClock clock) {
 		this.sessions = sessions;
 		this.rooms = rooms;
 		this.groups = groups;
 		this.groupMembers = groupMembers;
 		this.participants = participants;
 		this.messages = messages;
+		this.readPositions = readPositions;
 		this.clock = clock;
 	}
 
 	@Transactional
 	public SentMessage send(String authorization, long roomId, UUID clientMessageId, String content) {
+		var access = lockActiveParticipation(authorization, roomId);
+		long participantId = access.participant().getId();
+		var message = messages.findByChatRoomIdAndSenderParticipantIdAndClientMessageId(roomId, participantId, clientMessageId)
+				.orElseGet(() -> messages.save(new ChatMessage(roomId, participantId, clientMessageId, content, access.now())));
+		if (!message.getContent().equals(content)) {
+			throw new CustomException(ErrorCode.CHAT_MESSAGE_ID_CONFLICT);
+		}
+		return new SentMessage(message.getId(), roomId, clientMessageId, message.getContent(), message.getCreatedAt());
+	}
+
+	@Transactional
+	public void markRead(String authorization, long roomId, long messageId) {
+		var access = lockActiveParticipation(authorization, roomId);
+		var participant = access.participant();
+		var message = messages.findByIdAndChatRoomIdAndCreatedAtGreaterThanEqual(messageId, roomId, participant.getJoinedAt())
+				.orElseThrow(() -> new CustomException(ErrorCode.CHAT_MESSAGE_NOT_FOUND));
+		readPositions.findById(participant.getId()).ifPresentOrElse(
+				position -> position.advanceTo(message, access.now()),
+				() -> readPositions.save(new ChatReadPosition(participant.getId(), roomId, message, access.now())));
+	}
+
+	private WriteAccess lockActiveParticipation(String authorization, long roomId) {
 		long userId = sessions.requireActiveMember(authorization);
 		long groupId = rooms.findById(roomId).orElseThrow(() -> new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND)).getGroupId();
 		// Group departure and disbandment hold the same lock while changing participation.
@@ -57,14 +84,12 @@ public class ChatMessageService {
 		if (!groupMembers.existsByGroupIdAndUserIdAndLeftAtIsNull(groupId, userId)) {
 			throw new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND);
 		}
-		long participantId = participants.findByChatRoomIdAndUserIdAndLeftAtIsNull(roomId, userId)
-				.orElseThrow(() -> new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND)).getId();
-		var message = messages.findByChatRoomIdAndSenderParticipantIdAndClientMessageId(roomId, participantId, clientMessageId)
-				.orElseGet(() -> messages.save(new ChatMessage(roomId, participantId, clientMessageId, content, now)));
-		if (!message.getContent().equals(content)) {
-			throw new CustomException(ErrorCode.CHAT_MESSAGE_ID_CONFLICT);
-		}
-		return new SentMessage(message.getId(), roomId, clientMessageId, message.getContent(), message.getCreatedAt());
+		var participant = participants.findByChatRoomIdAndUserIdAndLeftAtIsNull(roomId, userId)
+				.orElseThrow(() -> new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND));
+		return new WriteAccess(participant, now);
+	}
+
+	private record WriteAccess(GroupChatMember participant, Instant now) {
 	}
 
 	public record SentMessage(long id, long roomId, UUID clientMessageId, String content, Instant createdAt) {

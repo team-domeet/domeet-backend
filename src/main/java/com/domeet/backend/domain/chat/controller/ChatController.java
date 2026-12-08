@@ -22,6 +22,12 @@ public class ChatController implements ChatApi {
 	}
 
 	@Override
+	public ResponseEntity<Void> markRead(String authorization, long roomId, ChatRequest.ReadPosition request) {
+		messages.markRead(authorization, roomId, request.messageId());
+		return ResponseEntity.noContent().build();
+	}
+
+	@Override
 	public ResponseEntity<ChatResponse.MessageHistory> listMessages(String authorization, long roomId, String cursor) {
 		var history = messages.listHistory(authorization, roomId, cursor);
 		var items = history.messages().stream()

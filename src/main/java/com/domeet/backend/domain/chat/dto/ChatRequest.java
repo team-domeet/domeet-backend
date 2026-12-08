@@ -4,9 +4,15 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import java.util.UUID;
 
 public final class ChatRequest {
+	@Schema(name = "ChatReadPositionRequest")
+	public record ReadPosition(
+			@Schema(description = "현재 참여 구간에서 마지막으로 읽은 메시지 ID") @NotNull @Positive Long messageId) {
+	}
+
 	private ChatRequest() {
 	}
 
