@@ -1,6 +1,7 @@
 package com.domeet.backend.domain.matching.controller;
 
 import com.domeet.backend.domain.auth.service.LoginSessionService;
+import com.domeet.backend.domain.group.service.GroupChatCreator;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
@@ -28,7 +29,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "spring.datasource.hikari.maximum-pool-size=2")
+@SpringBootTest(properties = {"spring.datasource.hikari.maximum-pool-size=2", "domeet.group.mock.allowed-user-ids=920000001,920000002,920000003,920000004,920000005,920000006,920000007,920000008,920000009,920000010,920000011,920000012,920000013,920000014,920000015,920000016,920000017,920000018,920000019,920000020"})
 @AutoConfigureMockMvc
 @ActiveProfiles("group-mock")
 class MatchRequestPostgresTests {
@@ -41,6 +42,8 @@ class MatchRequestPostgresTests {
 	JdbcClient jdbc;
 	@Autowired
 	LoginSessionService sessions;
+	@Autowired
+	GroupChatCreator chats;
 
 	@DynamicPropertySource
 	static void signingKey(DynamicPropertyRegistry registry) {
@@ -105,6 +108,90 @@ class MatchRequestPostgresTests {
 				""").param("id", matchRequestId).query(Integer.class).single());
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_requests WHERE id=:id AND expires_at=started_at + interval '24 hours'")
 				.param("id", matchRequestId).query(Integer.class).single());
+	}
+
+	@Test
+	void excludesMembersSharedByBothGroupsFromTheInitialVotingSnapshot() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		addMember(requesterGroup, FIRST_USER_ID + 4);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 4);
+
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		assertEquals(4, jdbc.sql("""
+				SELECT count(*) FROM match_vote_eligibilities eligibility
+				JOIN match_vote_groups vote_group ON vote_group.id=eligibility.match_vote_group_id
+				WHERE vote_group.match_request_id=:id AND eligibility.is_eligible
+				""").param("id", requestId).query(Integer.class).single());
+		assertEquals(0, jdbc.sql("""
+				SELECT count(*) FROM match_vote_eligibilities eligibility
+				JOIN match_vote_groups vote_group ON vote_group.id=eligibility.match_vote_group_id
+				WHERE vote_group.match_request_id=:id AND eligibility.user_id=:user AND eligibility.is_eligible
+				""").param("id", requestId).param("user", FIRST_USER_ID + 4).query(Integer.class).single());
+	}
+
+	@Test
+	void leavingInvalidatesEligibilityAndFailsRequestWhenFewerThanTwoRemain() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		mvc.perform(post(votePath(requestId)).header("Authorization", authorization(FIRST_USER_ID + 1))
+				.contentType("application/json").content("{\"choice\":\"APPROVE\"}"))
+				.andExpect(status().isCreated());
+
+		mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+				.delete("/api/v1/groups/{groupId}/members/me", requesterGroup)
+				.header("Authorization", authorization(FIRST_USER_ID + 1)))
+				.andExpect(status().isNoContent());
+
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_vote_eligibilities e JOIN match_vote_groups g ON g.id=e.match_vote_group_id WHERE g.match_request_id=:id AND e.user_id=:user AND NOT e.is_eligible AND e.invalid_reason='MEMBER_LEFT'")
+				.param("id", requestId).param("user", FIRST_USER_ID + 1).query(Integer.class).single());
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_votes v JOIN match_vote_groups g ON g.id=v.match_vote_group_id WHERE g.match_request_id=:id AND v.user_id=:user")
+				.param("id", requestId).param("user", FIRST_USER_ID + 1).query(Integer.class).single());
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_requests WHERE id=:id AND status='FAILED' AND failure_reason='INSUFFICIENT_VOTERS' AND ended_at IS NOT NULL")
+				.param("id", requestId).query(Integer.class).single());
+		assertEquals(2, jdbc.sql("SELECT count(*) FROM match_vote_groups WHERE match_request_id=:id AND status='FAILED'")
+				.param("id", requestId).query(Integer.class).single());
+		addMember(requesterGroup, FIRST_USER_ID + 4);
+		mvc.perform(post(requestPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_REAPPLICATION_COOLDOWN"));
+	}
+
+	@Test
+	void joiningTheOtherGroupInvalidatesBothSnapshotsAndKeepsAnExistingVote() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		addMember(requesterGroup, FIRST_USER_ID + 4);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		chats.create(targetGroup, FIRST_USER_ID + 2);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		mvc.perform(post(votePath(requestId)).header("Authorization", authorization(FIRST_USER_ID + 4))
+				.contentType("application/json").content("{\"choice\":\"APPROVE\"}"))
+				.andExpect(status().isCreated());
+		var invitationResponse = mvc.perform(post("/api/v1/groups/{groupId}/invitations", targetGroup)
+				.header("Authorization", authorization(FIRST_USER_ID + 2)))
+				.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+		String token = tools.jackson.databind.json.JsonMapper.shared().readTree(invitationResponse).path("token").asString();
+
+		mvc.perform(post("/api/v1/group-invitations/{token}/accept", token)
+				.header("Authorization", authorization(FIRST_USER_ID + 4)))
+				.andExpect(status().isCreated());
+
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_vote_eligibilities e JOIN match_vote_groups g ON g.id=e.match_vote_group_id WHERE g.match_request_id=:id AND e.user_id=:user AND NOT e.is_eligible AND e.invalid_reason='COMMON_MEMBER'")
+				.param("id", requestId).param("user", FIRST_USER_ID + 4).query(Integer.class).single());
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_votes v JOIN match_vote_groups g ON g.id=v.match_vote_group_id WHERE g.match_request_id=:id AND v.user_id=:user")
+				.param("id", requestId).param("user", FIRST_USER_ID + 4).query(Integer.class).single());
 	}
 
 	@Test
@@ -464,6 +551,9 @@ class MatchRequestPostgresTests {
 				.param("region", REGION_CODE).update();
 		jdbc.sql("DELETE FROM match_requests WHERE requester_group_id IN (SELECT id FROM groups WHERE region_code=:region) OR target_group_id IN (SELECT id FROM groups WHERE region_code=:region)")
 				.param("region", REGION_CODE).update();
+		jdbc.sql("DELETE FROM group_invitations WHERE group_id IN (SELECT id FROM groups WHERE region_code=:region)").param("region", REGION_CODE).update();
+		jdbc.sql("DELETE FROM group_chat_members WHERE chat_room_id IN (SELECT id FROM group_chat_rooms WHERE group_id IN (SELECT id FROM groups WHERE region_code=:region))").param("region", REGION_CODE).update();
+		jdbc.sql("DELETE FROM group_chat_rooms WHERE group_id IN (SELECT id FROM groups WHERE region_code=:region)").param("region", REGION_CODE).update();
 		jdbc.sql("DELETE FROM group_members WHERE group_id IN (SELECT id FROM groups WHERE region_code=:region)").param("region", REGION_CODE).update();
 		jdbc.sql("DELETE FROM groups WHERE region_code=:region").param("region", REGION_CODE).update();
 		jdbc.sql("DELETE FROM user_sessions WHERE user_id BETWEEN :first AND :last")

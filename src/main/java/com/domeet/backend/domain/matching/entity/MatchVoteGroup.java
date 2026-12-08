@@ -50,4 +50,8 @@ public class MatchVoteGroup {
 	public MatchVoteGroupStatus getStatus() {
 		return status;
 	}
+
+	public void fail() {
+		this.status = MatchVoteGroupStatus.FAILED;
+	}
 }

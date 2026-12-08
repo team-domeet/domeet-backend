@@ -119,11 +119,14 @@ public class MatchRequestService {
 
 		var requesterVoters = members.findVoteEligibilityCandidates(requesterGroupId);
 		var targetVoters = members.findVoteEligibilityCandidates(targetGroupId);
+		var sharedUserIds = members.findSharedActiveUserIds(requesterGroupId, targetGroupId);
 		List<Long> eligibleUserIds = new ArrayList<>();
 		requesterVoters.stream().filter(candidate -> Boolean.TRUE.equals(candidate.getEligible()))
+				.filter(candidate -> !sharedUserIds.contains(candidate.getUserId()))
 				.forEach(candidate -> eligibleUserIds.add(candidate.getUserId()));
 		if (eligibleUserIds.size() < MIN_ELIGIBLE_VOTERS
-				|| targetVoters.stream().filter(candidate -> Boolean.TRUE.equals(candidate.getEligible())).count() < MIN_ELIGIBLE_VOTERS) {
+				|| targetVoters.stream().filter(candidate -> Boolean.TRUE.equals(candidate.getEligible()))
+						.filter(candidate -> !sharedUserIds.contains(candidate.getUserId())).count() < MIN_ELIGIBLE_VOTERS) {
 			throw new CustomException(ErrorCode.MATCH_VOTERS_TOO_FEW);
 		}
 
@@ -145,12 +148,50 @@ public class MatchRequestService {
 		var requesterVoteGroup = voteGroups.saveAndFlush(new MatchVoteGroup(request.getId(), requesterGroupId));
 		var targetVoteGroup = voteGroups.saveAndFlush(new MatchVoteGroup(request.getId(), targetGroupId));
 		var eligibilityRows = new ArrayList<MatchVoteEligibility>();
-		requesterVoters.forEach(candidate -> eligibilityRows.add(new MatchVoteEligibility(requesterVoteGroup.getId(),
-				candidate.getGroupMemberId(), candidate.getUserId(), Boolean.TRUE.equals(candidate.getEligible()), now)));
-		targetVoters.forEach(candidate -> eligibilityRows.add(new MatchVoteEligibility(targetVoteGroup.getId(),
-				candidate.getGroupMemberId(), candidate.getUserId(), Boolean.TRUE.equals(candidate.getEligible()), now)));
+		requesterVoters.forEach(candidate -> {
+			boolean eligible = Boolean.TRUE.equals(candidate.getEligible()) && !sharedUserIds.contains(candidate.getUserId());
+			eligibilityRows.add(new MatchVoteEligibility(requesterVoteGroup.getId(), candidate.getGroupMemberId(),
+					candidate.getUserId(), eligible, now, eligible ? null : sharedUserIds.contains(candidate.getUserId()) ? "COMMON_MEMBER" : "USER_INACTIVE"));
+		});
+		targetVoters.forEach(candidate -> {
+			boolean eligible = Boolean.TRUE.equals(candidate.getEligible()) && !sharedUserIds.contains(candidate.getUserId());
+			eligibilityRows.add(new MatchVoteEligibility(targetVoteGroup.getId(), candidate.getGroupMemberId(),
+					candidate.getUserId(), eligible, now, eligible ? null : sharedUserIds.contains(candidate.getUserId()) ? "COMMON_MEMBER" : "USER_INACTIVE"));
+		});
 		eligibilities.saveAllAndFlush(eligibilityRows);
 		return new MatchCreated(request.getId(), request.getStatus(), request.getStartedAt(), request.getExpiresAt());
+	}
+
+	@Transactional
+	public void removeVotingEligibility(long groupId, long userId, java.time.Instant leftAt) {
+		for (var request : requests.lockVotingByGroupId(groupId)) {
+			invalidateForGroup(request, groupId, userId, leftAt, "MEMBER_LEFT");
+		}
+	}
+
+	@Transactional
+	public void invalidateSharedVotingEligibility(long groupId, long userId, java.time.Instant joinedAt) {
+		for (var request : requests.lockVotingByGroupId(groupId)) {
+			long otherGroupId = request.getRequesterGroupId() == groupId ? request.getTargetGroupId() : request.getRequesterGroupId();
+			if (members.existsByGroupIdAndUserIdAndLeftAtIsNull(otherGroupId, userId)) {
+				invalidateForGroup(request, request.getRequesterGroupId(), userId, joinedAt, "COMMON_MEMBER");
+				invalidateForGroup(request, request.getTargetGroupId(), userId, joinedAt, "COMMON_MEMBER");
+			}
+		}
+	}
+
+	private void invalidateForGroup(MatchRequest request, long groupId, long userId, java.time.Instant at, String reason) {
+		var voteGroup = voteGroups.findAllByMatchRequestId(request.getId()).stream()
+				.filter(candidate -> candidate.getGroupId() == groupId).findFirst().orElse(null);
+		if (voteGroup == null || voteGroup.getStatus() != com.domeet.backend.domain.matching.enums.MatchVoteGroupStatus.VOTING) {
+			return;
+		}
+		eligibilities.lockEligibleByRequestGroupAndUser(request.getId(), groupId, userId)
+				.forEach(eligibility -> eligibility.invalidate(reason, at));
+		if (eligibilities.countEligibleByVoteGroupId(voteGroup.getId()) < MIN_ELIGIBLE_VOTERS) {
+			request.failInsufficientVoters(at);
+			voteGroups.findAllByMatchRequestId(request.getId()).forEach(MatchVoteGroup::fail);
+		}
 	}
 
 	private long resolveRequesterGroupId(long userId, List<Long> availableGroupIds) {

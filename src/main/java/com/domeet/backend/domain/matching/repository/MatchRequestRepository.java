@@ -4,6 +4,7 @@ import com.domeet.backend.domain.matching.entity.MatchRequest;
 import com.domeet.backend.domain.matching.enums.MatchRequestStatus;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -14,6 +15,10 @@ public interface MatchRequestRepository extends JpaRepository<MatchRequest, Long
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select m from MatchRequest m where m.id = :id")
 	Optional<MatchRequest> lockById(long id);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select m from MatchRequest m where (m.requesterGroupId=:groupId or m.targetGroupId=:groupId) and m.status='VOTING' order by m.id")
+	List<MatchRequest> lockVotingByGroupId(long groupId);
 
 	@Query("""
 			select count(m) from MatchRequest m
