@@ -18,10 +18,27 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 			""")
 	long countActiveMemberships(long userId);
 
+	@Query("""
+			select m.groupId from GroupMember m, Group g
+			where m.groupId = g.id and m.userId = :userId and m.leftAt is null
+			and g.status = com.domeet.backend.domain.group.enums.GroupStatus.ACTIVE
+			order by m.joinedAt desc, m.createdAt desc, m.groupId desc
+			""")
+	List<Long> findActiveGroupIdsNewestFirst(long userId);
+
 	@Query("select count(m) from GroupMember m, User u where m.groupId = :groupId and m.leftAt is null and u.id = m.userId and u.status = :status")
 	long countActiveMembers(long groupId, UserStatus status);
 
 	boolean existsByGroupIdAndUserIdAndLeftAtIsNull(long groupId, long userId);
+
+	@Query("""
+			select m.id as groupMemberId, m.userId as userId,
+			case when u.status = com.domeet.backend.domain.user.enums.UserStatus.ACTIVE then true else false end as eligible
+			from GroupMember m, User u
+			where m.groupId = :groupId and m.leftAt is null and u.id = m.userId
+			order by m.joinedAt, m.id
+			""")
+	List<VoteEligibilityCandidate> findVoteEligibilityCandidates(long groupId);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select m from GroupMember m where m.groupId = :groupId and m.userId = :userId and m.leftAt is null")
@@ -42,5 +59,11 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 	interface MemberDetailRow {
 		String getNickname();
 		String getProfileImageKey();
+	}
+
+	interface VoteEligibilityCandidate {
+		Long getGroupMemberId();
+		Long getUserId();
+		Boolean getEligible();
 	}
 }

@@ -59,6 +59,17 @@ public enum ErrorCode {
 	// Discover
 	FAVORITE_GROUP_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "관심 그룹은 최대 100개까지 등록할 수 있습니다."),
 
+	// Matching
+	MATCH_TARGET_NOT_FOUND(HttpStatus.NOT_FOUND, "신청할 그룹을 찾을 수 없습니다."),
+	MATCH_REQUEST_FORBIDDEN(HttpStatus.FORBIDDEN, "해당 그룹에서 참여 신청을 할 수 없습니다."),
+	MATCH_REQUEST_GROUP_NOT_AVAILABLE(HttpStatus.CONFLICT, "참여 신청할 수 있는 내 그룹이 없습니다."),
+	MATCH_REQUEST_SELF_CONFLICT(HttpStatus.CONFLICT, "내 그룹에는 참여 신청할 수 없습니다."),
+	MATCH_VOTERS_TOO_FEW(HttpStatus.CONFLICT, "양쪽 그룹에 유효 투표자가 각각 2명 이상이어야 합니다."),
+	MATCH_GROUP_ACTIVE_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "그룹당 진행 중인 매칭은 최대 5건까지 가능합니다."),
+	MATCH_PAIR_ALREADY_IN_PROGRESS(HttpStatus.CONFLICT, "두 그룹 간 진행 중인 매칭 신청이 있습니다."),
+	MATCH_REAPPLICATION_COOLDOWN(HttpStatus.CONFLICT, "이전 투표 종료 후 7일이 지나야 다시 신청할 수 있습니다."),
+	MATCH_INTEGRATION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "현재 선택 그룹 정보를 사용할 수 없습니다."),
+
 	// Terms
 	TERMS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "약관 정보를 사용할 수 없습니다.");
 
