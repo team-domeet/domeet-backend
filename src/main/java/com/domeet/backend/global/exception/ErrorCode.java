@@ -56,6 +56,9 @@ public enum ErrorCode {
 	INVALID_GROUP_INTERESTS(HttpStatus.BAD_REQUEST, "활성 관심사를 선택해 주세요."),
 	INVALID_GROUP_PHOTO(HttpStatus.BAD_REQUEST, "사용할 수 없는 그룹 사진입니다."),
 
+	// Discover
+	FAVORITE_GROUP_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "관심 그룹은 최대 100개까지 등록할 수 있습니다."),
+
 	// Terms
 	TERMS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "약관 정보를 사용할 수 없습니다.");
 
