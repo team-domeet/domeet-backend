@@ -36,4 +36,8 @@ public class MatchVote {
 		this.userId = userId;
 		this.choice = choice;
 	}
+
+	public void changeChoice(MatchVoteChoice choice) {
+		this.choice = choice;
+	}
 }

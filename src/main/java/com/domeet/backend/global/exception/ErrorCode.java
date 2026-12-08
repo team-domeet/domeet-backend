@@ -74,7 +74,6 @@ public enum ErrorCode {
 	MATCH_REQUEST_NOT_FOUND(HttpStatus.NOT_FOUND, "매칭 요청을 찾을 수 없습니다."),
 	MATCH_VOTE_FORBIDDEN(HttpStatus.FORBIDDEN, "현재 이 투표에 참여할 수 없습니다."),
 	MATCH_VOTE_CLOSED(HttpStatus.CONFLICT, "투표가 종료되었거나 마감되었습니다."),
-	MATCH_VOTE_ALREADY_CAST(HttpStatus.CONFLICT, "이미 최초 투표를 제출했습니다."),
 
 	// Terms
 	TERMS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "약관 정보를 사용할 수 없습니다.");
