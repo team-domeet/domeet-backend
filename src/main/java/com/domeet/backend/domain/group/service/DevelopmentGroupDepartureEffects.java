@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Profile("group-mock")
-public class DevelopmentGroupDepartureEffects implements GroupDepartureEffects, GroupMemberAddedEffects {
+public class DevelopmentGroupDepartureEffects implements GroupDepartureEffects {
 	private final MatchRequestService matching;
 
 	public DevelopmentGroupDepartureEffects(MatchRequestService matching) {
@@ -17,10 +17,5 @@ public class DevelopmentGroupDepartureEffects implements GroupDepartureEffects, 
 	@Override
 	public void removeVotingEligibility(long groupId, long userId, Instant leftAt) {
 		matching.removeVotingEligibility(groupId, userId, leftAt);
-	}
-
-	@Override
-	public void invalidateSharedVotingEligibility(long groupId, long userId, Instant joinedAt) {
-		matching.invalidateSharedVotingEligibility(groupId, userId, joinedAt);
 	}
 }
