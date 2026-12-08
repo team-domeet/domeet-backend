@@ -1,9 +1,34 @@
 package com.domeet.backend.domain.chat.repository;
 
 import com.domeet.backend.domain.chat.entity.GroupChatRoom;
+import com.domeet.backend.domain.group.enums.GroupStatus;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface GroupChatRoomRepository extends JpaRepository<GroupChatRoom, Long> {
 	Optional<GroupChatRoom> findByGroupId(long groupId);
+
+	@Query("""
+			select room.id as roomId, g.id as groupId, g.name as groupName, g.profileImageKey as profileImageKey
+			from GroupChatMember member
+			join GroupChatRoom room on room.id = member.chatRoomId
+			join Group g on g.id = room.groupId
+			where member.userId = :userId and member.leftAt is null and g.status = :status
+			and exists (
+				select 1 from GroupMember membership
+				where membership.groupId = g.id and membership.userId = :userId and membership.leftAt is null
+			)
+			order by room.createdAt desc, room.id desc
+			""")
+	List<RoomSummary> findRoomsForMember(@Param("userId") long userId, @Param("status") GroupStatus status);
+
+	interface RoomSummary {
+		long getRoomId();
+		long getGroupId();
+		String getGroupName();
+		String getProfileImageKey();
+	}
 }
