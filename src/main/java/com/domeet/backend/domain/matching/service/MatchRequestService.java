@@ -85,8 +85,11 @@ public class MatchRequestService {
 				|| !members.existsByGroupIdAndUserIdAndLeftAtIsNull(voteGroup.getGroupId(), userId)) {
 			throw new CustomException(ErrorCode.MATCH_VOTE_FORBIDDEN);
 		}
-		if (votes.existsByMatchVoteGroupIdAndUserId(voteGroup.getId(), userId)) {
-			throw new CustomException(ErrorCode.MATCH_VOTE_ALREADY_CAST);
+		var existingVote = votes.findByMatchVoteGroupIdAndUserId(voteGroup.getId(), userId);
+		if (existingVote.isPresent()) {
+			existingVote.get().changeChoice(choice);
+			votes.flush();
+			return;
 		}
 		votes.saveAndFlush(new MatchVote(voteGroup.getId(), userId, choice));
 	}

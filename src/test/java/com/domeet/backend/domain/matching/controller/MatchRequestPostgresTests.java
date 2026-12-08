@@ -266,6 +266,70 @@ class MatchRequestPostgresTests {
 	}
 
 	@Test
+	void changesExistingVoteChoiceWhileRequestIsActive() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		long matchRequestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		String authorization = authorization(FIRST_USER_ID + 1);
+
+		mvc.perform(post(votePath(matchRequestId)).header("Authorization", authorization)
+				.contentType("application/json").content("{\"choice\":\"APPROVE\"}"))
+				.andExpect(status().isCreated());
+		MvcResult changed = mvc.perform(post(votePath(matchRequestId)).header("Authorization", authorization)
+				.contentType("application/json").content("{\"choice\":\"REJECT\"}"))
+				.andExpect(status().isCreated()).andReturn();
+
+		assertEquals(1, jdbc.sql("""
+				SELECT count(*) FROM match_votes vote
+				JOIN match_vote_groups vote_group ON vote_group.id=vote.match_vote_group_id
+				WHERE vote_group.match_request_id=:request AND vote.user_id=:user
+				""").param("request", matchRequestId).param("user", FIRST_USER_ID + 1).query(Integer.class).single());
+		assertEquals("REJECT", jdbc.sql("""
+				SELECT vote.choice FROM match_votes vote
+				JOIN match_vote_groups vote_group ON vote_group.id=vote.match_vote_group_id
+				WHERE vote_group.match_request_id=:request AND vote.user_id=:user
+				""").param("request", matchRequestId).param("user", FIRST_USER_ID + 1).query(String.class).single());
+		assertTrue(!changed.getResponse().getContentAsString().contains("REJECT"));
+	}
+
+	@Test
+	void serializesConcurrentVoteChangesAndKeepsOneCurrentChoice() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		long matchRequestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		String authorization = authorization(FIRST_USER_ID + 1);
+		mvc.perform(post(votePath(matchRequestId)).header("Authorization", authorization)
+				.contentType("application/json").content("{\"choice\":\"APPROVE\"}"))
+				.andExpect(status().isCreated());
+		var start = new CountDownLatch(1);
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			var approve = executor.submit(() -> voteWhenReleased(start, matchRequestId, authorization, "APPROVE"));
+			var reject = executor.submit(() -> voteWhenReleased(start, matchRequestId, authorization, "REJECT"));
+			start.countDown();
+			assertEquals(List.of(201, 201), List.of(approve.get(), reject.get()).stream().sorted().toList());
+		}
+
+		assertEquals(1, jdbc.sql("""
+				SELECT count(*) FROM match_votes vote
+				JOIN match_vote_groups vote_group ON vote_group.id=vote.match_vote_group_id
+				WHERE vote_group.match_request_id=:request AND vote.user_id=:user
+				""").param("request", matchRequestId).param("user", FIRST_USER_ID + 1).query(Integer.class).single());
+		assertTrue(List.of("APPROVE", "REJECT").contains(jdbc.sql("""
+				SELECT vote.choice FROM match_votes vote
+				JOIN match_vote_groups vote_group ON vote_group.id=vote.match_vote_group_id
+				WHERE vote_group.match_request_id=:request AND vote.user_id=:user
+				""").param("request", matchRequestId).param("user", FIRST_USER_ID + 1).query(String.class).single()));
+	}
+
+	@Test
 	void rejectsUnauthenticatedAndNonEligibleMembersFromVoting() throws Exception {
 		long requesterGroup = createGroup(FIRST_USER_ID);
 		addMember(requesterGroup, FIRST_USER_ID);
@@ -283,6 +347,31 @@ class MatchRequestPostgresTests {
 	}
 
 	@Test
+	void rejectsVoteChangesAfterSessionRevocation() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		long matchRequestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		String authorization = authorization(FIRST_USER_ID + 1);
+		mvc.perform(post(votePath(matchRequestId)).header("Authorization", authorization)
+				.contentType("application/json").content("{\"choice\":\"APPROVE\"}"))
+				.andExpect(status().isCreated());
+		sessions.logout(authorization);
+
+		mvc.perform(post(votePath(matchRequestId)).header("Authorization", authorization)
+				.contentType("application/json").content("{\"choice\":\"REJECT\"}"))
+				.andExpect(status().isUnauthorized());
+		assertEquals("APPROVE", jdbc.sql("""
+				SELECT vote.choice FROM match_votes vote
+				JOIN match_vote_groups vote_group ON vote_group.id=vote.match_vote_group_id
+				WHERE vote_group.match_request_id=:request AND vote.user_id=:user
+				""").param("request", matchRequestId).param("user", FIRST_USER_ID + 1).query(String.class).single());
+	}
+
+	@Test
 	void rejectsVotesForClosedOrExpiredRequests() throws Exception {
 		long requesterGroup = createGroup(FIRST_USER_ID);
 		addMember(requesterGroup, FIRST_USER_ID);
@@ -291,22 +380,38 @@ class MatchRequestPostgresTests {
 		addMember(targetGroup, FIRST_USER_ID + 2);
 		addMember(targetGroup, FIRST_USER_ID + 3);
 		long closedRequestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		mvc.perform(post(votePath(closedRequestId)).header("Authorization", authorization(FIRST_USER_ID + 1))
+				.contentType("application/json").content("{\"choice\":\"APPROVE\"}"))
+				.andExpect(status().isCreated());
 		jdbc.sql("UPDATE match_requests SET status='FAILED',failure_reason='EXPIRED',vote_ended_at=statement_timestamp(),ended_at=statement_timestamp() WHERE id=:id")
 				.param("id", closedRequestId).update();
 		jdbc.sql("UPDATE match_vote_groups SET status='FAILED' WHERE match_request_id=:id").param("id", closedRequestId).update();
 		mvc.perform(post(votePath(closedRequestId)).header("Authorization", authorization(FIRST_USER_ID + 1))
-				.contentType("application/json").content("{\"choice\":\"APPROVE\"}"))
+				.contentType("application/json").content("{\"choice\":\"REJECT\"}"))
 				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_VOTE_CLOSED"));
+		assertEquals("APPROVE", jdbc.sql("""
+				SELECT vote.choice FROM match_votes vote
+				JOIN match_vote_groups vote_group ON vote_group.id=vote.match_vote_group_id
+				WHERE vote_group.match_request_id=:request AND vote.user_id=:user
+				""").param("request", closedRequestId).param("user", FIRST_USER_ID + 1).query(String.class).single());
 
 		long expiredTarget = createGroup(FIRST_USER_ID + 4);
 		addMember(expiredTarget, FIRST_USER_ID + 4);
 		addMember(expiredTarget, FIRST_USER_ID + 5);
 		long expiredRequestId = createMatchRequest(expiredTarget, FIRST_USER_ID);
+		mvc.perform(post(votePath(expiredRequestId)).header("Authorization", authorization(FIRST_USER_ID + 1))
+				.contentType("application/json").content("{\"choice\":\"APPROVE\"}"))
+				.andExpect(status().isCreated());
 		jdbc.sql("UPDATE match_requests SET started_at=statement_timestamp()-interval '2 seconds',expires_at=statement_timestamp()-interval '1 second' WHERE id=:id")
 				.param("id", expiredRequestId).update();
 		mvc.perform(post(votePath(expiredRequestId)).header("Authorization", authorization(FIRST_USER_ID + 1))
-				.contentType("application/json").content("{\"choice\":\"APPROVE\"}"))
+				.contentType("application/json").content("{\"choice\":\"REJECT\"}"))
 				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_VOTE_CLOSED"));
+		assertEquals("APPROVE", jdbc.sql("""
+				SELECT vote.choice FROM match_votes vote
+				JOIN match_vote_groups vote_group ON vote_group.id=vote.match_vote_group_id
+				WHERE vote_group.match_request_id=:request AND vote.user_id=:user
+				""").param("request", expiredRequestId).param("user", FIRST_USER_ID + 1).query(String.class).single());
 	}
 
 	@Test
@@ -349,7 +454,7 @@ class MatchRequestPostgresTests {
 	}
 
 	@Test
-	void rejectsDuplicateInitialVoteAndInvalidChoice() throws Exception {
+	void allowsChangingVoteAndRejectsInvalidChoice() throws Exception {
 		long requesterGroup = createGroup(FIRST_USER_ID);
 		addMember(requesterGroup, FIRST_USER_ID);
 		addMember(requesterGroup, FIRST_USER_ID + 1);
@@ -361,15 +466,16 @@ class MatchRequestPostgresTests {
 				.contentType("application/json");
 
 		mvc.perform(voter.content("{\"choice\":\"APPROVE\"}")).andExpect(status().isCreated());
-		mvc.perform(voter.content("{\"choice\":\"REJECT\"}"))
-				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_VOTE_ALREADY_CAST"));
+		mvc.perform(voter.content("{\"choice\":\"REJECT\"}")).andExpect(status().isCreated());
+		assertEquals("REJECT", jdbc.sql("SELECT choice FROM match_votes WHERE user_id=:user")
+				.param("user", FIRST_USER_ID + 1).query(String.class).single());
 		mvc.perform(post(votePath(matchRequestId)).header("Authorization", authorization(FIRST_USER_ID + 3))
 				.contentType("application/json").content("{\"choice\":\"MAYBE\"}"))
 				.andExpect(status().isBadRequest());
 	}
 
 	@Test
-	void serializesConcurrentInitialVotesForOneMember() throws Exception {
+	void serializesConcurrentInitialVotesAndKeepsOneChoice() throws Exception {
 		long requesterGroup = createGroup(FIRST_USER_ID);
 		addMember(requesterGroup, FIRST_USER_ID);
 		addMember(requesterGroup, FIRST_USER_ID + 1);
@@ -384,11 +490,18 @@ class MatchRequestPostgresTests {
 			var second = executor.submit(() -> voteWhenReleased(start, matchRequestId, authorization, "REJECT"));
 			start.countDown();
 			List<Integer> statuses = List.of(first.get(), second.get());
-			assertEquals(1, statuses.stream().filter(status -> status == 201).count());
-			assertEquals(1, statuses.stream().filter(status -> status == 409).count());
+			assertEquals(List.of(201, 201), statuses.stream().sorted().toList());
 		}
-		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_votes WHERE user_id=:user")
-				.param("user", FIRST_USER_ID + 1).query(Integer.class).single());
+		assertEquals(1, jdbc.sql("""
+				SELECT count(*) FROM match_votes vote
+				JOIN match_vote_groups vote_group ON vote_group.id=vote.match_vote_group_id
+				WHERE vote_group.match_request_id=:request AND vote.user_id=:user
+				""").param("request", matchRequestId).param("user", FIRST_USER_ID + 1).query(Integer.class).single());
+		assertTrue(List.of("APPROVE", "REJECT").contains(jdbc.sql("""
+				SELECT vote.choice FROM match_votes vote
+				JOIN match_vote_groups vote_group ON vote_group.id=vote.match_vote_group_id
+				WHERE vote_group.match_request_id=:request AND vote.user_id=:user
+				""").param("request", matchRequestId).param("user", FIRST_USER_ID + 1).query(String.class).single()));
 	}
 
 	@Test
