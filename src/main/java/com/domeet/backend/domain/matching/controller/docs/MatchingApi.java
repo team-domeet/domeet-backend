@@ -43,9 +43,9 @@ public interface MatchingApi {
 			@Parameter(description = "신청 대상 그룹 ID", required = true) @PathVariable("targetGroupId") long targetGroupId);
 
 	@SecurityRequirement(name = "accessBearer")
-	@Operation(operationId = "recordMatchVote", summary = "그룹 간 매칭 최초 투표",
-			description = "고정 투표 대상자가 진행 중인 매칭 요청에 최초 찬반을 기록합니다. 경로·응답은 기능 명세에 없어 제안 계약이며 개인 선택은 응답에 포함하지 않습니다.")
-	@ApiResponse(responseCode = "201", description = "최초 투표 기록",
+	@Operation(operationId = "recordMatchVote", summary = "그룹 간 매칭 찬반 투표 제출·변경",
+			description = "고정 투표 대상자가 진행 중인 매칭 요청에 찬반을 제출합니다. 다시 제출하면 마지막 선택으로 변경하며, 개인 선택은 응답에 포함하지 않습니다.")
+	@ApiResponse(responseCode = "201", description = "투표 기록 생성 또는 선택 변경",
 			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
 			content = @Content(mediaType = "application/json", schema = @Schema(implementation = MatchingResponse.VoteRecorded.class)))
 	@ApiResponse(responseCode = "400", description = "잘못된 요청 본문", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
@@ -54,7 +54,7 @@ public interface MatchingApi {
 			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "403", description = "현재 유효 투표 대상자가 아님", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "404", description = "매칭 요청 없음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@ApiResponse(responseCode = "409", description = "투표가 끝났거나 이미 최초 투표를 제출함", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "409", description = "투표가 종료되었거나 마감됨", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@PostMapping("/api/v1/match-requests/{matchRequestId}/votes")
 	ResponseEntity<MatchingResponse.VoteRecorded> recordVote(

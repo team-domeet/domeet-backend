@@ -59,6 +59,8 @@ class OpenApiTests {
 				matchRequest.at("/responses/201/content/application~1json/schema/$ref").asString());
 		JsonNode matchVote = document.at("/paths/" + pointer("/api/v1/match-requests/{matchRequestId}/votes") + "/post");
 		assertTrue(matchVote.at("/security/0").has("accessBearer"));
+		assertTrue(matchVote.path("description").asString().contains("마지막 선택으로 변경"));
+		assertTrue(matchVote.at("/responses/409/description").asString().contains("종료"));
 		assertEquals(Set.of("201", "400", "401", "403", "404", "409", "500"),
 				matchVote.path("responses").propertyNames());
 		assertEquals("#/components/schemas/MatchVoteRequest",
