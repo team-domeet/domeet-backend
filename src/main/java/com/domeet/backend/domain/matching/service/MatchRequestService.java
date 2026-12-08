@@ -1,0 +1,134 @@
+package com.domeet.backend.domain.matching.service;
+
+import com.domeet.backend.domain.auth.service.LoginSessionService;
+import com.domeet.backend.domain.group.entity.Group;
+import com.domeet.backend.domain.group.enums.GroupStatus;
+import com.domeet.backend.domain.group.repository.GroupMemberRepository;
+import com.domeet.backend.domain.group.repository.GroupRepository;
+import com.domeet.backend.domain.matching.entity.MatchRequest;
+import com.domeet.backend.domain.matching.entity.MatchVoteEligibility;
+import com.domeet.backend.domain.matching.entity.MatchVoteGroup;
+import com.domeet.backend.domain.matching.enums.MatchRequestStatus;
+import com.domeet.backend.domain.matching.repository.MatchRequestRepository;
+import com.domeet.backend.domain.matching.repository.MatchVoteEligibilityRepository;
+import com.domeet.backend.domain.matching.repository.MatchVoteGroupRepository;
+import com.domeet.backend.global.exception.CustomException;
+import com.domeet.backend.global.exception.ErrorCode;
+import com.domeet.backend.global.persistence.DatabaseClock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.OptionalLong;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class MatchRequestService {
+	private static final List<MatchRequestStatus> ACTIVE_STATUSES = List.of(MatchRequestStatus.VOTING,
+			MatchRequestStatus.MATCHED);
+	private static final int MAX_ACTIVE_REQUESTS_PER_GROUP = 5;
+	private static final int MIN_ELIGIBLE_VOTERS = 2;
+	private static final Duration VOTING_DURATION = Duration.ofHours(24);
+	private static final Duration FAILED_REAPPLICATION_DELAY = Duration.ofDays(7);
+
+	private final LoginSessionService sessions;
+	private final CurrentGroupSelection currentGroupSelection;
+	private final GroupRepository groups;
+	private final GroupMemberRepository members;
+	private final MatchRequestRepository requests;
+	private final MatchVoteGroupRepository voteGroups;
+	private final MatchVoteEligibilityRepository eligibilities;
+	private final DatabaseClock clock;
+
+	public MatchRequestService(LoginSessionService sessions, CurrentGroupSelection currentGroupSelection,
+			GroupRepository groups, GroupMemberRepository members,
+			MatchRequestRepository requests, MatchVoteGroupRepository voteGroups,
+			MatchVoteEligibilityRepository eligibilities, DatabaseClock clock) {
+		this.sessions = sessions;
+		this.currentGroupSelection = currentGroupSelection;
+		this.groups = groups;
+		this.members = members;
+		this.requests = requests;
+		this.voteGroups = voteGroups;
+		this.eligibilities = eligibilities;
+		this.clock = clock;
+	}
+
+	@Transactional
+	public MatchCreated create(String authorization, long targetGroupId) {
+		if (targetGroupId <= 0) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		long userId = sessions.requireActiveMember(authorization);
+		List<Long> availableGroupIds = members.findActiveGroupIdsNewestFirst(userId);
+		long requesterGroupId = resolveRequesterGroupId(userId, availableGroupIds);
+		if (requesterGroupId == targetGroupId) {
+			throw new CustomException(ErrorCode.MATCH_REQUEST_SELF_CONFLICT);
+		}
+
+		var lockOrder = List.of(requesterGroupId, targetGroupId).stream().sorted(Comparator.naturalOrder()).toList();
+		for (long groupId : lockOrder) {
+			var group = groups.lockByIdAndStatus(groupId, GroupStatus.ACTIVE).orElse(null);
+			if (group == null) {
+				throw new CustomException(groupId == requesterGroupId ? ErrorCode.MATCH_REQUEST_GROUP_NOT_AVAILABLE
+						: ErrorCode.MATCH_TARGET_NOT_FOUND);
+			}
+		}
+		sessions.requireActiveMember(authorization);
+		if (!availableGroupIds.contains(requesterGroupId)
+				|| !members.existsByGroupIdAndUserIdAndLeftAtIsNull(requesterGroupId, userId)) {
+			throw new CustomException(ErrorCode.MATCH_REQUEST_FORBIDDEN);
+		}
+
+		var requesterVoters = members.findVoteEligibilityCandidates(requesterGroupId);
+		var targetVoters = members.findVoteEligibilityCandidates(targetGroupId);
+		List<Long> eligibleUserIds = new ArrayList<>();
+		requesterVoters.stream().filter(candidate -> Boolean.TRUE.equals(candidate.getEligible()))
+				.forEach(candidate -> eligibleUserIds.add(candidate.getUserId()));
+		if (eligibleUserIds.size() < MIN_ELIGIBLE_VOTERS
+				|| targetVoters.stream().filter(candidate -> Boolean.TRUE.equals(candidate.getEligible())).count() < MIN_ELIGIBLE_VOTERS) {
+			throw new CustomException(ErrorCode.MATCH_VOTERS_TOO_FEW);
+		}
+
+		if (requests.existsActivePair(requesterGroupId, targetGroupId, ACTIVE_STATUSES)) {
+			throw new CustomException(ErrorCode.MATCH_PAIR_ALREADY_IN_PROGRESS);
+		}
+		var now = clock.statementTime();
+		var latestFailedAt = requests.findLatestCooldownEnd(requesterGroupId, targetGroupId);
+		if (latestFailedAt.isPresent() && now.isBefore(latestFailedAt.get().plus(FAILED_REAPPLICATION_DELAY))) {
+			throw new CustomException(ErrorCode.MATCH_REAPPLICATION_COOLDOWN);
+		}
+		if (requests.countActiveByGroupId(requesterGroupId, ACTIVE_STATUSES) >= MAX_ACTIVE_REQUESTS_PER_GROUP
+				|| requests.countActiveByGroupId(targetGroupId, ACTIVE_STATUSES) >= MAX_ACTIVE_REQUESTS_PER_GROUP) {
+			throw new CustomException(ErrorCode.MATCH_GROUP_ACTIVE_LIMIT_EXCEEDED);
+		}
+
+		var request = requests.saveAndFlush(new MatchRequest(requesterGroupId, targetGroupId, userId, now,
+				now.plus(VOTING_DURATION)));
+		var requesterVoteGroup = voteGroups.saveAndFlush(new MatchVoteGroup(request.getId(), requesterGroupId));
+		var targetVoteGroup = voteGroups.saveAndFlush(new MatchVoteGroup(request.getId(), targetGroupId));
+		var eligibilityRows = new ArrayList<MatchVoteEligibility>();
+		requesterVoters.forEach(candidate -> eligibilityRows.add(new MatchVoteEligibility(requesterVoteGroup.getId(),
+				candidate.getGroupMemberId(), candidate.getUserId(), Boolean.TRUE.equals(candidate.getEligible()), now)));
+		targetVoters.forEach(candidate -> eligibilityRows.add(new MatchVoteEligibility(targetVoteGroup.getId(),
+				candidate.getGroupMemberId(), candidate.getUserId(), Boolean.TRUE.equals(candidate.getEligible()), now)));
+		eligibilities.saveAllAndFlush(eligibilityRows);
+		return new MatchCreated(request.getId(), request.getStatus(), request.getStartedAt(), request.getExpiresAt());
+	}
+
+	private long resolveRequesterGroupId(long userId, List<Long> availableGroupIds) {
+		return resolveRequesterGroupId(currentGroupSelection.findCurrentGroupId(userId), availableGroupIds);
+	}
+
+	static long resolveRequesterGroupId(OptionalLong selection, List<Long> availableGroupIds) {
+		if (selection.isEmpty() || !availableGroupIds.contains(selection.getAsLong())) {
+			throw new CustomException(ErrorCode.MATCH_REQUEST_GROUP_NOT_AVAILABLE);
+		}
+		return selection.getAsLong();
+	}
+
+	public record MatchCreated(long matchRequestId, MatchRequestStatus status, java.time.Instant startedAt,
+			java.time.Instant expiresAt) {
+	}
+}

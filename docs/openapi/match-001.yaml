@@ -1,0 +1,94 @@
+openapi: 3.1.0
+info:
+  title: 두밋 MATCH-001 그룹 간 참여 신청
+  version: v1
+  description: >-
+    MATCH-001의 신청·양측 투표 시작 계약이다. 세부 API 경로와 응답은 원본 API 명세에 없어 제안 계약으로 구현했다.
+paths:
+  /api/v1/groups/{targetGroupId}/match-requests:
+    post:
+      operationId: createMatchRequest
+      tags: [매칭]
+      summary: 그룹 간 참여 신청
+      description: >-
+        요청 본문 없이 인증 사용자의 현재 선택 그룹에서 대상 그룹으로 신청한다. 자격을 다시 확인하고
+        매칭 요청, 양쪽 투표 진행, 각 활성 회원의 투표 자격 스냅샷을 한 트랜잭션으로 생성한다.
+        MY-001의 그룹 선택 저장은 아직 연결되지 않았다. group-mock에서는 가장 최근 활성 소속 그룹을 사용하며
+        일반 프로필은 503으로 실패 폐쇄한다.
+      security:
+        - accessBearer: []
+      parameters:
+        - in: path
+          name: targetGroupId
+          required: true
+          description: 참여 신청 대상 그룹 ID
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '201':
+          description: 매칭 요청 및 양측 투표 시작
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MatchRequestCreatedResponse'}
+        '400':
+          description: 그룹 ID 경로 값이 올바르지 않음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: INVALID_ACCESS_TOKEN. 유효하지 않은 토큰·세션·회원 상태
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '403':
+          description: MATCH_REQUEST_FORBIDDEN. 신청 그룹의 활성 회원이 아님
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: MATCH_TARGET_NOT_FOUND. 대상 그룹이 없거나 해체됨
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: >-
+            신청 그룹 없음·자기 그룹 신청·양측 유효 투표자 부족·그룹당 5건 한도·쌍 중복·7일 재신청 제한
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 예상하지 못한 서버 오류
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: MATCH_INTEGRATION_UNAVAILABLE. 현재 선택 그룹 연동 미연결
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    MatchRequestCreatedResponse:
+      type: object
+      required: [matchRequestId, status, startedAt, expiresAt]
+      properties:
+        matchRequestId: {type: integer, format: int64}
+        status: {type: string, enum: [VOTING]}
+        startedAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time, description: startedAt에서 24시간 후}
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}
