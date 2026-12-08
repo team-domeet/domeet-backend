@@ -164,14 +164,14 @@ public class MatchRequestService {
 
 	@Transactional
 	public void removeVotingEligibility(long groupId, long userId, java.time.Instant leftAt) {
-		for (var request : requests.lockVotingByGroupId(groupId)) {
-			invalidateForGroup(request, groupId, userId, leftAt, "MEMBER_LEFT");
+		for (var request : requests.lockVotingByGroupId(groupId, leftAt)) {
+			invalidateForGroup(request, groupId, userId, leftAt, "GROUP_LEFT");
 		}
 	}
 
 	@Transactional
 	public void invalidateSharedVotingEligibility(long groupId, long userId, java.time.Instant joinedAt) {
-		for (var request : requests.lockVotingByGroupId(groupId)) {
+		for (var request : requests.lockVotingByGroupId(groupId, joinedAt)) {
 			long otherGroupId = request.getRequesterGroupId() == groupId ? request.getTargetGroupId() : request.getRequesterGroupId();
 			if (members.existsByGroupIdAndUserIdAndLeftAtIsNull(otherGroupId, userId)) {
 				invalidateForGroup(request, request.getRequesterGroupId(), userId, joinedAt, "COMMON_MEMBER");

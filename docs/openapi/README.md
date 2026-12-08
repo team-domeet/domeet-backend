@@ -55,7 +55,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - [match-002.yaml](match-002.yaml)은 MATCH-002 최초 찬반 제출의 제안 계약이다. MATCH-003 투표 변경, MATCH-004 집계·마감, MATCH-006 결과 판정, MATCH-008/MY-004 90일 이력 정리를 포함하지 않는다. 계정 정지 상태는 현재 UserStatus에 없어 별도 상태 도입 전까지 투표 제한에 반영할 수 없다.
 - [group-discover-001.yaml](group-discover-001.yaml)은 DISCOVER-001·002 목록과 필터의 제안 계약이다. 20개 커서 조회, 행정구역 하위 확장, 단일 동 인접 우선 정렬, 실제 멤버 성별 구성, 관심사 OR 필터를 제공한다. 평균 연령은 출생 연도 API/저장 계약이 없어 제외했다. 지역 인접 및 제한 그룹 상태가 없는 일반 프로필은 실패 폐쇄한다. `group-mock`은 `domeet.group.mock.discovery-allow-all=true`와 `domeet.group.mock.adjacency-fixtures=선택동=인접동1,인접동2` 같은 명시 fixture 설정에서만 목록을 허용한다.
 - [group-006.yaml](group-006.yaml)은 GROUP-006의 미정 API 경로·본문·응답을 제안한 계약이다. 투표 대상·표·마감은 변경하지 않으며 실제 알림 연동은 아직 없다.
-- [group-007.yaml](group-007.yaml)은 GROUP-007·008의 Notion API 계약이 없어 본인 탈퇴 API와 마지막 멤버 자동 해체 동작을 제안한 계약이다. 채팅·투표·탐색 실제 adapter는 아직 연결되지 않으며 일반 프로필은 503으로 실패 폐쇄한다.
+- [group-007.yaml](group-007.yaml)은 GROUP-007·008의 Notion API 계약이 없어 본인 탈퇴 API와 마지막 멤버 자동 해체 동작을 제안한 계약이다. 일반 탈퇴 시 채팅 접근 종료와 매칭 투표 자격 갱신은 모든 프로필에서 동작한다. 마지막 멤버의 자동 해체는 별도 해체 연동이 필요해 일반 프로필에서 503을 반환한다.
 - [group-004.yaml](group-004.yaml)은 초대 발급·공개 미리보기·명시적 수락의 실제 구현 계약이다. 초대 토큰은 URL에서 자격 증명처럼 보호하고 접근 로그에 남기지 않는다. 실제 제재 연동은 아직이며 group-mock 프로필에서만 allowlist를 제공하고 일반 프로필은 503으로 실패 처리한다. 그룹 생성 시 방·최초 참여 저장은 실제 DB를 사용한다.
 - [auth-002.yaml](auth-002.yaml)은 현재 Google 로그인 세션 발급·갱신·가입 재개와 카카오·Apple 예정 계약을 포함한다. `social-login-attempts`는 아직 서버에 구현되지 않았다.
 - [auth-001.yaml](auth-001.yaml)은 현재 가입 검증 API의 계약이다. 관심사 제출 성공 시 회원을 활성화한다. 세션 발급은 기존 회원의 AUTH-002 로그인에서 수행한다.

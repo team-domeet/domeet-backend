@@ -1,0 +1,99 @@
+package com.domeet.backend.domain.matching.repository;
+
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@SpringBootTest
+class MatchVoteMigrationPostgresTests {
+	@Autowired
+	DataSource dataSource;
+
+	@Test
+	void upgradesActiveSnapshotsUsingMembershipHistoryAndFailsBothVoteGroups() throws Exception {
+		String schema = "match_vote_" + UUID.randomUUID().toString().replace("-", "");
+		try (var connection = dataSource.getConnection()) {
+			var jdbc = JdbcClient.create(new SingleConnectionDataSource(connection, true));
+			var previousSchema = connection.getSchema();
+			try {
+				migrate(schema, "13");
+				connection.setSchema(schema);
+				jdbc.sql("INSERT INTO users (status) SELECT 'ACTIVE' FROM generate_series(1,6)").update();
+				jdbc.sql("INSERT INTO regions (code,name,level,is_active) VALUES ('test-dong','테스트동','EUPMYEONDONG',true)").update();
+				jdbc.sql("""
+						INSERT INTO groups (id,name,region_code,leader_user_id,status,creation_request_id,creation_request_hash)
+						SELECT id,'투표 그룹','test-dong',1,'ACTIVE',gen_random_uuid(),repeat('a',64)
+						FROM generate_series(1,3) AS id
+						""").update();
+				jdbc.sql("""
+						INSERT INTO match_requests (id,requester_group_id,target_group_id,requested_by,status,started_at,expires_at)
+						VALUES (1,1,2,1,'VOTING',now()-interval '4 hours',now()+interval '20 hours'),
+						       (2,1,3,1,'VOTING',now()-interval '3 days',now()-interval '2 days')
+						""").update();
+				jdbc.sql("""
+						INSERT INTO match_vote_groups (id,match_request_id,group_id,status)
+						VALUES (1,1,1,'VOTING'),(2,1,2,'VOTING'),(3,2,1,'VOTING'),(4,2,3,'VOTING')
+						""").update();
+				jdbc.sql("""
+						INSERT INTO group_members (id,group_id,user_id,joined_at,left_at,leave_reason)
+						VALUES (1,1,1,now()-interval '5 days',NULL,NULL),
+						       (2,1,2,now()-interval '5 days',now()-interval '3 hours','VOLUNTARY'),
+						       (3,1,2,now()-interval '2 hours',NULL,NULL),
+						       (4,1,3,now()-interval '5 days',NULL,NULL),
+						       (5,2,3,now()-interval '2 hours',now()-interval '1 hour','VOLUNTARY'),
+						       (6,2,4,now()-interval '5 days',NULL,NULL),
+						       (7,2,5,now()-interval '5 days',NULL,NULL),
+						       (8,2,1,now()-interval '5 days',now()-interval '5 hours','VOLUNTARY'),
+						       (9,1,6,now()-interval '5 days',NULL,NULL),
+						       (10,2,6,now()-interval '5 days',NULL,NULL)
+						""").update();
+				jdbc.sql("""
+						INSERT INTO match_vote_eligibilities (id,match_vote_group_id,group_member_id,user_id,is_eligible)
+						VALUES (1,1,1,1,true),(2,1,2,2,true),(3,1,4,3,true),(4,2,6,4,true),(5,2,7,5,true),
+						       (6,3,2,2,true),(7,1,9,6,true),(8,2,10,6,true)
+						""").update();
+
+				migrate(schema, "14");
+
+				assertEquals("GROUP_LEFT", jdbc.sql("SELECT coalesce(invalid_reason,'') FROM match_vote_eligibilities WHERE id=2")
+						.query(String.class).single());
+				assertEquals("COMMON_MEMBER", jdbc.sql("SELECT coalesce(invalid_reason,'') FROM match_vote_eligibilities WHERE id=3")
+						.query(String.class).single());
+				assertTrue(jdbc.sql("""
+						SELECT e.invalidated_at=m.left_at FROM match_vote_eligibilities e
+						JOIN group_members m ON m.id=e.group_member_id WHERE e.id=2
+						""").query(Boolean.class).single());
+				assertTrue(jdbc.sql("""
+						SELECT e.invalidated_at=m.joined_at FROM match_vote_eligibilities e
+						JOIN group_members m ON m.user_id=e.user_id AND m.group_id=2 WHERE e.id=3
+						""").query(Boolean.class).single());
+				assertEquals(2, jdbc.sql("SELECT count(*) FROM match_vote_eligibilities WHERE user_id=6 AND invalid_reason='COMMON_MEMBER'")
+						.query(Integer.class).single());
+				assertEquals(4, jdbc.sql("SELECT count(*) FROM match_vote_eligibilities WHERE NOT is_eligible AND invalidated_at IS NOT NULL")
+						.query(Integer.class).single());
+				assertTrue(jdbc.sql("""
+						SELECT status='FAILED' AND failure_reason='INSUFFICIENT_VOTERS' AND vote_ended_at=ended_at
+						FROM match_requests WHERE id=1
+						""").query(Boolean.class).single());
+				assertEquals(2, jdbc.sql("SELECT count(*) FROM match_vote_groups WHERE match_request_id=1 AND status='FAILED'")
+						.query(Integer.class).single());
+				assertEquals("VOTING", jdbc.sql("SELECT status FROM match_requests WHERE id=2").query(String.class).single());
+			} finally {
+				connection.setSchema(previousSchema);
+				jdbc.sql("DROP SCHEMA IF EXISTS " + schema + " CASCADE").update();
+			}
+		}
+	}
+
+	private void migrate(String schema, String target) {
+		Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).target(target).load().migrate();
+	}
+}

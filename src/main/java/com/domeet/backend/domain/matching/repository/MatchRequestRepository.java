@@ -17,8 +17,13 @@ public interface MatchRequestRepository extends JpaRepository<MatchRequest, Long
 	Optional<MatchRequest> lockById(long id);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
-	@Query("select m from MatchRequest m where (m.requesterGroupId=:groupId or m.targetGroupId=:groupId) and m.status='VOTING' order by m.id")
-	List<MatchRequest> lockVotingByGroupId(long groupId);
+	@Query("""
+			select m from MatchRequest m
+			where (m.requesterGroupId = :groupId or m.targetGroupId = :groupId)
+			  and m.status = 'VOTING' and m.expiresAt > :changedAt
+			order by m.id
+			""")
+	List<MatchRequest> lockVotingByGroupId(long groupId, Instant changedAt);
 
 	@Query("""
 			select count(m) from MatchRequest m

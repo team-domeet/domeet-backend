@@ -12,6 +12,8 @@ import org.springframework.dao.DuplicateKeyException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -152,7 +154,7 @@ class MatchRequestPostgresTests {
 				.header("Authorization", authorization(FIRST_USER_ID + 1)))
 				.andExpect(status().isNoContent());
 
-		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_vote_eligibilities e JOIN match_vote_groups g ON g.id=e.match_vote_group_id WHERE g.match_request_id=:id AND e.user_id=:user AND NOT e.is_eligible AND e.invalid_reason='MEMBER_LEFT'")
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_vote_eligibilities e JOIN match_vote_groups g ON g.id=e.match_vote_group_id WHERE g.match_request_id=:id AND e.user_id=:user AND NOT e.is_eligible AND e.invalid_reason='GROUP_LEFT'")
 				.param("id", requestId).param("user", FIRST_USER_ID + 1).query(Integer.class).single());
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_votes v JOIN match_vote_groups g ON g.id=v.match_vote_group_id WHERE g.match_request_id=:id AND v.user_id=:user")
 				.param("id", requestId).param("user", FIRST_USER_ID + 1).query(Integer.class).single());
@@ -305,6 +307,45 @@ class MatchRequestPostgresTests {
 		mvc.perform(post(votePath(expiredRequestId)).header("Authorization", authorization(FIRST_USER_ID + 1))
 				.contentType("application/json").content("{\"choice\":\"APPROVE\"}"))
 				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_VOTE_CLOSED"));
+	}
+
+	@Test
+	void membershipChangesAfterTheDeadlinePreserveTheRequestForExpiryProcessing() throws Exception {
+		long requester = createGroup(FIRST_USER_ID);
+		addMember(requester, FIRST_USER_ID);
+		addMember(requester, FIRST_USER_ID + 1);
+		long target = createGroup(FIRST_USER_ID + 2);
+		addMember(target, FIRST_USER_ID + 2);
+		addMember(target, FIRST_USER_ID + 3);
+		chats.create(target, FIRST_USER_ID + 2);
+		long requestId = createMatchRequest(target, FIRST_USER_ID);
+		jdbc.sql("UPDATE match_requests SET started_at=statement_timestamp()-interval '1 day',expires_at=statement_timestamp() WHERE id=:id")
+				.param("id", requestId).update();
+
+		var invitation = mvc.perform(post("/api/v1/groups/{groupId}/invitations", target)
+				.header("Authorization", authorization(FIRST_USER_ID + 2))).andExpect(status().isCreated()).andReturn();
+		String token = tools.jackson.databind.json.JsonMapper.shared().readTree(invitation.getResponse().getContentAsString())
+				.path("token").asString();
+		mvc.perform(post("/api/v1/group-invitations/{token}/accept", token)
+				.header("Authorization", authorization(FIRST_USER_ID))).andExpect(status().isCreated());
+		mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+				.delete("/api/v1/groups/{groupId}/members/me", requester)
+				.header("Authorization", authorization(FIRST_USER_ID + 1))).andExpect(status().isNoContent());
+
+		assertEquals("VOTING", jdbc.sql("SELECT status FROM match_requests WHERE id=:id")
+				.param("id", requestId).query(String.class).single());
+		assertEquals(4, jdbc.sql("""
+				SELECT count(*) FROM match_vote_eligibilities e JOIN match_vote_groups g ON g.id=e.match_vote_group_id
+				WHERE g.match_request_id=:id AND e.is_eligible AND g.status='VOTING'
+				""").param("id", requestId).query(Integer.class).single());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"0", "1", "\"0\"", "\"1\""})
+	void rejectsNumericVoteChoices(String choice) throws Exception {
+		var voter = post(votePath(1)).header("Authorization", authorization(FIRST_USER_ID)).contentType("application/json");
+		mvc.perform(voter.content("{\"choice\":" + choice + "}"))
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("HTTP_400"));
 	}
 
 	@Test

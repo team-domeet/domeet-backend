@@ -7,7 +7,7 @@ info:
 paths:
   /api/v1/match-requests/{matchRequestId}/votes:
     post:
-      operationId: recordInitialMatchVote
+      operationId: recordMatchVote
       tags: [매칭]
       summary: 그룹 간 찬반 투표 제출
       description: >-
@@ -42,15 +42,49 @@ paths:
                 required: [recorded]
                 properties:
                   recorded: {type: boolean, const: true}
-        '400': {description: 잘못된 경로 값 또는 선택값}
-        '401': {description: 유효하지 않은 토큰·세션·회원 상태}
-        '403': {description: 고정 자격 없음, 무효화됨 또는 현재 활성 소속이 아님}
-        '404': {description: 매칭 요청 없음}
-        '409': {description: 요청·투표 종료 또는 최초 선택이 이미 기록됨}
+        '400':
+          description: HTTP_400 또는 INVALID_REQUEST. 잘못된 경로 값 또는 선택값
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: INVALID_ACCESS_TOKEN. 유효하지 않은 토큰·세션·회원 상태
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '403':
+          description: MATCH_VOTE_FORBIDDEN. 유효 투표 자격 또는 활성 소속 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: MATCH_REQUEST_NOT_FOUND. 매칭 요청 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: MATCH_VOTE_CLOSED 또는 MATCH_VOTE_ALREADY_CAST. 투표 종료 또는 최초 투표 중복
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: INTERNAL_SERVER_ERROR. 예상하지 못한 서버 오류
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
 components:
   securitySchemes:
     accessBearer:
       type: http
       scheme: bearer
       bearerFormat: JWT
-
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}
