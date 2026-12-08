@@ -42,8 +42,13 @@ class OpenApiTests {
 				"/api/v1/group-invitations/{token}/accept", "/api/v1/groups/{groupId}/members/me",
 				"/api/v1/groups/{groupId}/leadership-delegations", "/api/v1/groups/{groupId}/leadership-delegations/pending",
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/accept",
-				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/reject"),
+				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/reject", "/api/v1/chat-rooms"),
 				document.path("paths").propertyNames());
+		JsonNode chatRooms = document.at("/paths/" + pointer("/api/v1/chat-rooms") + "/get");
+		assertTrue(chatRooms.at("/security/0").has("accessBearer"));
+		assertEquals(Set.of("200", "401", "500"), chatRooms.path("responses").propertyNames());
+		assertEquals("#/components/schemas/ChatRoomSummary",
+				chatRooms.at("/responses/200/content/application~1json/schema/items/$ref").asString());
 		assertEquals(Set.of("201", "400", "401", "403", "404", "500"),
 				document.at("/paths/~1api~1v1~1groups~1{groupId}~1invitations/post/responses").propertyNames());
 		assertEquals(Set.of("200", "404", "409", "410", "500"),

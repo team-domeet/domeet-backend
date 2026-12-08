@@ -57,6 +57,8 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 
 문서 작성 위치와 예시는 [백엔드 컨벤션](../backend-conventions.md#api-인터페이스와-swagger)을 따른다.
 
+- [chat-001.yaml](chat-001.yaml)은 현재 참여 중인 우리 그룹 채팅방의 목록 조회 계약이다.
+
 ## 오류 응답
 
 `global/exception`의 `ErrorCode`, `CustomException`, `ErrorResponse`, `GlobalExceptionHandler`를 모든 도메인이 공통으로 사용한다. 오류 응답은 `code`·`message` 두 필드로 통일한다.
