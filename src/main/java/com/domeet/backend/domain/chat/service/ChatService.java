@@ -22,10 +22,10 @@ public class ChatService {
 		long userId = sessions.requireActiveMember(authorization);
 		return rooms.findRoomsForMember(userId, GroupStatus.ACTIVE).stream()
 				.map(room -> new RoomSummary(room.getRoomId(), room.getGroupId(), room.getGroupName(),
-						room.getProfileImageKey()))
+						room.getProfileImageKey(), room.getUnreadCount()))
 				.toList();
 	}
 
-	public record RoomSummary(long roomId, long groupId, String groupName, String profileImageKey) {
+	public record RoomSummary(long roomId, long groupId, String groupName, String profileImageKey, long unreadCount) {
 	}
 }

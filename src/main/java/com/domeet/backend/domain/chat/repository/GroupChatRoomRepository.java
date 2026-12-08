@@ -12,10 +12,18 @@ public interface GroupChatRoomRepository extends JpaRepository<GroupChatRoom, Lo
 	Optional<GroupChatRoom> findByGroupId(long groupId);
 
 	@Query("""
-			select room.id as roomId, g.id as groupId, g.name as groupName, g.profileImageKey as profileImageKey
+			select room.id as roomId, g.id as groupId, g.name as groupName, g.profileImageKey as profileImageKey,
+				(select count(message.id) from ChatMessage message
+				 join GroupChatMember sender on sender.id = message.senderParticipantId
+				 where message.chatRoomId = room.id and sender.userId <> :userId
+				 and message.createdAt >= member.joinedAt
+				 and (lastRead.id is null or message.createdAt > lastRead.createdAt
+				  or (message.createdAt = lastRead.createdAt and message.id > lastRead.id))) as unreadCount
 			from GroupChatMember member
 			join GroupChatRoom room on room.id = member.chatRoomId
 			join Group g on g.id = room.groupId
+			left join ChatReadPosition position on position.participantId = member.id
+			left join position.lastReadMessage lastRead
 			where member.userId = :userId and member.leftAt is null and g.status = :status
 			and exists (
 				select 1 from GroupMember membership
@@ -30,5 +38,6 @@ public interface GroupChatRoomRepository extends JpaRepository<GroupChatRoom, Lo
 		long getGroupId();
 		String getGroupName();
 		String getProfileImageKey();
+		long getUnreadCount();
 	}
 }
