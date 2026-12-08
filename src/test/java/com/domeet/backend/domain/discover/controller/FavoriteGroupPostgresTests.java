@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,16 +47,20 @@ class FavoriteGroupPostgresTests {
 
 	@BeforeEach
 	void fixtures() {
-		jdbc.sql("DELETE FROM favorite_groups WHERE user_id=:userId OR group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-d03%')")
-				.param("userId", USER_ID).update();
+		clearGroups();
 		jdbc.sql("DELETE FROM user_sessions WHERE user_id=:userId").param("userId", USER_ID).update();
-		jdbc.sql("DELETE FROM group_members WHERE group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-d03%')").update();
-		jdbc.sql("DELETE FROM groups WHERE region_code LIKE 'test-d03%'").update();
 		jdbc.sql("DELETE FROM users WHERE id=:userId").param("userId", USER_ID).update();
 		jdbc.sql("INSERT INTO users (id,status) OVERRIDING SYSTEM VALUE VALUES (:userId,'ACTIVE')")
 				.param("userId", USER_ID).update();
 		jdbc.sql("INSERT INTO regions (code,name,level,is_active) VALUES (:code,'테스트동','EUPMYEONDONG',true) ON CONFLICT (code) DO UPDATE SET is_active=true")
 				.param("code", REGION_CODE).update();
+	}
+
+	@AfterEach
+	void cleanupFixtures() {
+		clearGroups();
+		jdbc.sql("DELETE FROM user_sessions WHERE user_id=:userId").param("userId", USER_ID).update();
+		jdbc.sql("DELETE FROM users WHERE id=:userId").param("userId", USER_ID).update();
 	}
 
 	@Test
@@ -126,6 +131,14 @@ class FavoriteGroupPostgresTests {
 			groupIds.add(seedGroup());
 		}
 		return groupIds;
+	}
+
+	private void clearGroups() {
+		jdbc.sql("DELETE FROM favorite_groups WHERE user_id=:userId OR group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-d03%')")
+				.param("userId", USER_ID).update();
+		jdbc.sql("DELETE FROM group_interests WHERE group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-d03%')").update();
+		jdbc.sql("DELETE FROM group_members WHERE group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-d03%')").update();
+		jdbc.sql("DELETE FROM groups WHERE region_code LIKE 'test-d03%'").update();
 	}
 
 	private long seedGroup() {
