@@ -30,11 +30,12 @@ public class GroupDepartureService {
 	private final GroupLeadershipDelegationRepository delegations;
 	private final DatabaseClock clock;
 	private final GroupDepartureEffects effects;
+	private final GroupChatAccessRemover chats;
 	private final GroupDisbandmentEffects disbandments;
 
 	public GroupDepartureService(LoginSessionService sessions, UserRepository users, GroupRepository groups,
 			GroupMemberRepository members, GroupLeadershipDelegationRepository delegations, DatabaseClock clock,
-			GroupDepartureEffects effects, GroupDisbandmentEffects disbandments) {
+			GroupDepartureEffects effects, GroupDisbandmentEffects disbandments, GroupChatAccessRemover chats) {
 		this.sessions = sessions;
 		this.users = users;
 		this.groups = groups;
@@ -42,6 +43,7 @@ public class GroupDepartureService {
 		this.delegations = delegations;
 		this.clock = clock;
 		this.effects = effects;
+		this.chats = chats;
 		this.disbandments = disbandments;
 	}
 
@@ -59,10 +61,10 @@ public class GroupDepartureService {
 			throw new CustomException(ErrorCode.GROUP_LEADER_DELEGATION_REQUIRED);
 		}
 		Instant leftAt = clock.statementTime();
+		chats.removeChatAccess(groupId, userId, leftAt);
 		if (activeMemberCount == 1) {
 			disband(group, leftAt);
 		} else {
-			effects.removeChatAccess(groupId, userId);
 			effects.removeVotingEligibility(groupId, userId, leftAt);
 		}
 		membership.leave(leftAt, VOLUNTARY);
@@ -120,7 +122,7 @@ public class GroupDepartureService {
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_DELEGATION_CONFLICT));
 		members.lockActiveMembership(groupId, userId)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_DELEGATION_CONFLICT));
-		effects.removeChatAccess(groupId, requesterId);
+		chats.removeChatAccess(groupId, requesterId, now);
 		effects.removeVotingEligibility(groupId, requesterId, now);
 		group.transferLeadership(userId);
 		requesterMembership.leave(now, VOLUNTARY);
