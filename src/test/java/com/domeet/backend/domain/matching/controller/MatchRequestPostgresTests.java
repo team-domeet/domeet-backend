@@ -230,6 +230,91 @@ class MatchRequestPostgresTests {
 	}
 
 	@Test
+	void matchSucceedsOnlyAfterBothGroupsMeetTheirApprovalThreshold() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		addMember(requesterGroup, FIRST_USER_ID + 2);
+		long targetGroup = createGroup(FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 4);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+
+		castVote(requestId, FIRST_USER_ID + 1, "APPROVE").andExpect(status().isCreated());
+		castVote(requestId, FIRST_USER_ID + 2, "APPROVE").andExpect(status().isCreated());
+		assertEquals("VOTING", matchRequestStatus(requestId));
+		castVote(requestId, FIRST_USER_ID + 1, "REJECT").andExpect(status().isCreated());
+		assertEquals("VOTING", matchRequestStatus(requestId));
+		castVote(requestId, FIRST_USER_ID + 1, "APPROVE").andExpect(status().isCreated());
+		assertEquals("VOTING", matchRequestStatus(requestId));
+
+		castVote(requestId, FIRST_USER_ID + 3, "APPROVE").andExpect(status().isCreated());
+
+		assertEquals("MATCHED", matchRequestStatus(requestId));
+		mvc.perform(get(voteStatusPath(requestId)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("MATCHED"));
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_requests WHERE id=:id AND vote_ended_at IS NOT NULL AND ended_at IS NULL")
+				.param("id", requestId).query(Integer.class).single());
+		assertEquals(2, jdbc.sql("SELECT count(*) FROM match_vote_groups WHERE match_request_id=:id AND status='PASSED' AND passed_at IS NOT NULL")
+				.param("id", requestId).query(Integer.class).single());
+	}
+
+	@Test
+	void rejectsVoteChangesAfterMatchSucceeds() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+
+		castVote(requestId, FIRST_USER_ID + 1, "APPROVE").andExpect(status().isCreated());
+		castVote(requestId, FIRST_USER_ID + 2, "APPROVE").andExpect(status().isCreated());
+		assertEquals("MATCHED", matchRequestStatus(requestId));
+
+		castVote(requestId, FIRST_USER_ID + 1, "REJECT").andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("MATCH_VOTE_CLOSED"));
+		assertEquals("APPROVE", jdbc.sql("SELECT choice FROM match_votes WHERE user_id=:user")
+				.param("user", FIRST_USER_ID + 1).query(String.class).single());
+	}
+
+	@Test
+	void serializesConcurrentLastApprovalsAndCompletesTheMatchOnce() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		addMember(requesterGroup, FIRST_USER_ID + 2);
+		long targetGroup = createGroup(FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 4);
+		addMember(targetGroup, FIRST_USER_ID + 5);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		castVote(requestId, FIRST_USER_ID + 1, "APPROVE").andExpect(status().isCreated());
+		castVote(requestId, FIRST_USER_ID + 4, "APPROVE").andExpect(status().isCreated());
+
+		var start = new CountDownLatch(1);
+		String requesterAuthorization = authorization(FIRST_USER_ID + 2);
+		String targetAuthorization = authorization(FIRST_USER_ID + 5);
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			var requesterApproval = executor.submit(() -> voteWhenReleased(start, requestId,
+					requesterAuthorization, "APPROVE"));
+			var targetApproval = executor.submit(() -> voteWhenReleased(start, requestId,
+					targetAuthorization, "APPROVE"));
+			start.countDown();
+			assertEquals(List.of(201, 201), List.of(requesterApproval.get(), targetApproval.get()).stream().sorted().toList());
+		}
+
+		assertEquals("MATCHED", matchRequestStatus(requestId));
+		assertEquals(2, jdbc.sql("SELECT count(*) FROM match_vote_groups WHERE match_request_id=:id AND status='PASSED'")
+				.param("id", requestId).query(Integer.class).single());
+		assertEquals(2, jdbc.sql("""
+				SELECT count(*) FROM match_vote_groups g JOIN match_requests r ON r.id=g.match_request_id
+				WHERE g.match_request_id=:id AND g.passed_at=r.vote_ended_at
+				""").param("id", requestId).query(Integer.class).single());
+	}
+
+	@Test
 	void startsOneRequestAndBothGroupsVotingWithEligibleMemberSnapshots() throws Exception {
 		long requesterGroup = createGroup(FIRST_USER_ID);
 		addMember(requesterGroup, FIRST_USER_ID);
@@ -802,6 +887,16 @@ class MatchRequestPostgresTests {
 
 	private String authorization(long userId) {
 		return "Bearer " + sessions.issue(userId).accessToken();
+	}
+
+	private org.springframework.test.web.servlet.ResultActions castVote(long requestId, long userId, String choice) throws Exception {
+		return mvc.perform(post(votePath(requestId)).header("Authorization", authorization(userId))
+				.contentType("application/json").content("{\"choice\":\"" + choice + "\"}"));
+	}
+
+	private String matchRequestStatus(long requestId) {
+		return jdbc.sql("SELECT status FROM match_requests WHERE id=:id")
+				.param("id", requestId).query(String.class).single();
 	}
 
 	private int createWhenReleased(CountDownLatch start, long targetGroupId, String authorization) throws Exception {

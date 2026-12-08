@@ -90,9 +90,10 @@ public class MatchRequestService {
 		if (existingVote.isPresent()) {
 			existingVote.get().changeChoice(choice);
 			votes.flush();
-			return;
+		} else {
+			votes.saveAndFlush(new MatchVote(voteGroup.getId(), userId, choice));
 		}
-		votes.saveAndFlush(new MatchVote(voteGroup.getId(), userId, choice));
+		completeMatchIfApproved(request, now);
 	}
 
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -239,6 +240,20 @@ public class MatchRequestService {
 			return 0;
 		}
 		return remaining.getSeconds() + (remaining.getNano() == 0 ? 0 : 1);
+	}
+
+	static long requiredApprovals(long eligibleVoterCount) {
+		return (eligibleVoterCount + 1) / 2;
+	}
+
+	private void completeMatchIfApproved(MatchRequest request, java.time.Instant at) {
+		var statuses = voteGroups.findVoteStatus(request.getId(), MatchVoteChoice.APPROVE, MatchVoteChoice.REJECT);
+		if (statuses.size() != 2 || statuses.stream().anyMatch(status -> status.getEligibleVoterCount() < MIN_ELIGIBLE_VOTERS
+				|| status.getApproveCount() < requiredApprovals(status.getEligibleVoterCount()))) {
+			return;
+		}
+		request.markMatched(at);
+		voteGroups.findAllByMatchRequestId(request.getId()).forEach(group -> group.pass(at));
 	}
 
 	public record MatchCreated(long matchRequestId, MatchRequestStatus status, java.time.Instant startedAt,
