@@ -189,14 +189,44 @@ class MatchRequestPostgresTests {
 		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
 		jdbc.sql("UPDATE match_requests SET status='FAILED', failure_reason='EXPIRED', vote_ended_at=statement_timestamp(), ended_at=statement_timestamp() WHERE id=:id")
 				.param("id", requestId).update();
+		jdbc.sql("UPDATE match_requests SET expires_at=statement_timestamp()+interval '1 hour' WHERE id=:id")
+				.param("id", requestId).update();
 		jdbc.sql("UPDATE match_vote_groups SET status='FAILED' WHERE match_request_id=:id")
 				.param("id", requestId).update();
 
 		mvc.perform(get(voteStatusPath(requestId)).header("Authorization", authorization(FIRST_USER_ID)))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("FAILED"))
+				.andExpect(jsonPath("$.remainingSeconds").value(0))
 				.andExpect(jsonPath("$.groups[0].eligibleVoterCount").value(2))
 				.andExpect(jsonPath("$.groups[0].pendingCount").value(2));
+	}
+
+	@Test
+	void countsDownFromDatabaseExpiryAndClampsExpiredVotingRequestWithoutTransition() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		jdbc.sql("UPDATE match_requests SET expires_at=statement_timestamp()+interval '30 seconds' WHERE id=:id")
+				.param("id", requestId).update();
+
+		MvcResult futureExpiry = mvc.perform(get(voteStatusPath(requestId)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("VOTING")).andReturn();
+		long remainingSeconds = tools.jackson.databind.json.JsonMapper.shared()
+				.readTree(futureExpiry.getResponse().getContentAsString()).path("remainingSeconds").asLong();
+		assertTrue(remainingSeconds > 0 && remainingSeconds <= 30);
+
+		jdbc.sql("UPDATE match_requests SET started_at=statement_timestamp()-interval '25 hours', expires_at=statement_timestamp()-interval '1 second' WHERE id=:id")
+				.param("id", requestId).update();
+		mvc.perform(get(voteStatusPath(requestId)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("VOTING"))
+				.andExpect(jsonPath("$.remainingSeconds").value(0));
+		assertEquals("VOTING", jdbc.sql("SELECT status FROM match_requests WHERE id=:id")
+				.param("id", requestId).query(String.class).single());
 	}
 
 	@Test
