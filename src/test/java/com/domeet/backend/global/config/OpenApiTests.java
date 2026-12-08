@@ -45,7 +45,8 @@ class OpenApiTests {
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/reject", "/api/v1/chat-rooms",
 				"/api/v1/users/me/favorite-groups/{groupId}", "/api/v1/groups/{targetGroupId}/match-requests",
 				"/api/v1/chat-rooms/{roomId}/messages", "/api/v1/chat-rooms/{roomId}/read-position",
-				"/api/v1/match-requests/{matchRequestId}/votes"),
+				"/api/v1/match-requests/{matchRequestId}/votes",
+				"/api/v1/match-requests/{matchRequestId}/vote-status"),
 				document.path("paths").propertyNames());
 		JsonNode favoriteGroup = document.at("/paths/" + pointer("/api/v1/users/me/favorite-groups/{groupId}"));
 		assertEquals(Set.of("put", "delete"), favoriteGroup.propertyNames());
@@ -68,6 +69,27 @@ class OpenApiTests {
 		assertEquals("#/components/schemas/MatchVoteRecordedResponse",
 				matchVote.at("/responses/201/content/application~1json/schema/$ref").asString());
 		assertEquals(Set.of("recorded"), document.at("/components/schemas/MatchVoteRecordedResponse/properties").propertyNames());
+		JsonNode matchVoteStatus = document.at("/paths/" + pointer("/api/v1/match-requests/{matchRequestId}/vote-status") + "/get");
+		assertTrue(matchVoteStatus.at("/security/0").has("accessBearer"));
+		assertTrue(matchVoteStatus.path("description").asString().contains("개별 선택"));
+		assertEquals(Set.of("200", "400", "401", "403", "404", "500"), matchVoteStatus.path("responses").propertyNames());
+		assertEquals("no-store", matchVoteStatus.at("/responses/200/headers/Cache-Control/schema/example").asString());
+		assertEquals("#/components/schemas/MatchVoteStatusResponse",
+				matchVoteStatus.at("/responses/200/content/application~1json/schema/$ref").asString());
+		assertEquals(Set.of("matchRequestId", "status", "myChoice", "groups"),
+				document.at("/components/schemas/MatchVoteStatusResponse/properties").propertyNames());
+		JsonNode myChoiceEnum = document.at("/components/schemas/MatchVoteStatusResponse/properties/myChoice/enum");
+		assertEquals(3, myChoiceEnum.size());
+		assertTrue(myChoiceEnum.toString().contains("APPROVE"));
+		assertTrue(myChoiceEnum.toString().contains("REJECT"));
+		assertTrue(myChoiceEnum.toString().contains("null"));
+		assertEquals(Set.of("string", "null"),
+				strings(document.at("/components/schemas/MatchVoteStatusResponse/properties/myChoice/type")));
+		for (String responseCode : Set.of("400", "401", "403", "404", "500")) {
+			assertEquals("no-store", matchVoteStatus.at("/responses/" + responseCode + "/headers/Cache-Control/schema/example").asString());
+		}
+		assertEquals(Set.of("groupId", "eligibleVoterCount", "approveCount", "rejectCount", "pendingCount"),
+				document.at("/components/schemas/MatchVoteGroupStatus/properties").propertyNames());
 		JsonNode chatRooms = document.at("/paths/" + pointer("/api/v1/chat-rooms") + "/get");
 		JsonNode readPosition = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/read-position") + "/put");
 		assertTrue(readPosition.at("/security/0").has("accessBearer"));

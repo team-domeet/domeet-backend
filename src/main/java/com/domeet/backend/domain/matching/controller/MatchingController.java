@@ -31,4 +31,15 @@ public class MatchingController implements MatchingApi {
 		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
 				.body(new MatchingResponse.VoteRecorded(true));
 	}
+
+	@Override
+	public ResponseEntity<MatchingResponse.VoteStatus> voteStatus(String authorization, long matchRequestId) {
+		var status = matchRequests.findVoteStatus(authorization, matchRequestId);
+		var groups = status.groups().stream()
+				.map(group -> new MatchingResponse.VoteGroupStatus(group.groupId(), group.eligibleVoterCount(),
+						group.approveCount(), group.rejectCount(), group.pendingCount()))
+				.toList();
+		return ResponseEntity.ok()
+				.body(new MatchingResponse.VoteStatus(status.matchRequestId(), status.status(), status.myChoice(), groups));
+	}
 }

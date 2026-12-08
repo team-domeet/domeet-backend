@@ -4,6 +4,9 @@ import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.info.Info;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import io.swagger.v3.oas.models.media.Schema;
+import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
@@ -14,4 +17,13 @@ import org.springframework.context.annotation.Configuration;
 @SecurityScheme(name = "accessBearer", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT",
 		description = "로그인 또는 토큰 갱신 응답의 accessToken을 입력합니다.")
 public class OpenApiConfig {
+
+	@Bean
+	OpenApiCustomizer nullableMatchVoteChoice() {
+		return openApi -> {
+			Schema<?> schema = (Schema<?>) openApi.getComponents().getSchemas().get("MatchVoteStatusResponse")
+					.getProperties().get("myChoice");
+			schema.addEnumItemObject(null);
+		};
+	}
 }
