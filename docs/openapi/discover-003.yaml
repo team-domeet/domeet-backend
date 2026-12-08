@@ -1,0 +1,109 @@
+openapi: 3.1.0
+info:
+  title: 두밋 DISCOVER-003 관심 그룹 등록·해제
+  version: v1
+  description: >-
+    기능 명세와 기술 설계에는 관심 관계 정책이 있으나 API 명세에 상세 경로가 없어 제안한 계약이다.
+    현재 구현은 인증 사용자의 관계만 변경하며 사용자당 100개 제한을 적용한다.
+paths:
+  /api/v1/users/me/favorite-groups/{groupId}:
+    put:
+      operationId: favoriteGroup
+      tags: [탐색]
+      summary: 그룹 관심 등록
+      description: >-
+        인증 사용자의 관심 그룹으로 등록한다. 이미 등록된 관계는 변경하지 않는다.
+        새 관계만 사용자 행 잠금 후 개수를 검사하고 저장하며 100개를 넘으면 거부한다.
+      security:
+        - accessBearer: []
+      parameters:
+        - in: path
+          name: groupId
+          required: true
+          description: 관심 등록할 그룹 ID
+          schema: {type: integer, format: int64}
+      responses:
+        '204':
+          description: 등록 완료 또는 이미 등록된 상태
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+        '400':
+          description: 그룹 ID 경로 값이 올바르지 않음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: INVALID_ACCESS_TOKEN. 유효하지 않은 토큰·세션·회원 상태
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: GROUP_NOT_FOUND. 존재하지 않거나 해체된 그룹
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: FAVORITE_GROUP_LIMIT_EXCEEDED. 관심 그룹 100개 한도 초과
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 예상하지 못한 서버 오류
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+    delete:
+      operationId: unfavoriteGroup
+      tags: [탐색]
+      summary: 그룹 관심 해제
+      description: >-
+        인증 사용자의 관계만 삭제한다. 이미 관계가 없거나 그룹이 해체된 뒤여도 204로 응답한다.
+      security:
+        - accessBearer: []
+      parameters:
+        - in: path
+          name: groupId
+          required: true
+          description: 관심 해제할 그룹 ID
+          schema: {type: integer, format: int64}
+      responses:
+        '204':
+          description: 해제 완료 또는 이미 해제된 상태
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+        '400':
+          description: 그룹 ID 경로 값이 올바르지 않음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: INVALID_ACCESS_TOKEN. 유효하지 않은 토큰·세션·회원 상태
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 예상하지 못한 서버 오류
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}

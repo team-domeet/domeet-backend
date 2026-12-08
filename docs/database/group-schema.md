@@ -48,6 +48,12 @@ GroupService는 사용자 잠금을 얻은 후 활성 회원·세션을 다시 �
 
 V11은 `group_chat_rooms`와 `group_chat_members`를 생성한다. 그룹당 방 하나는 group_id UNIQUE로, 방 안의 활성 사용자 중복은 부분 UNIQUE로 보호한다. 각 테이블은 그룹·회원 FK와 생성 시각을 가진다. `JpaGroupChatCreator`가 그룹 생성 트랜잭션에 참여해 방·그룹장 참여를 저장하며, 실제 PostgreSQL 통합 테스트에서 재시도·동시성·전체 롤백을 검증한다.
 
+## DISCOVER-003 관심 그룹 상태
+
+V12는 `favorite_groups`를 추가한다. `(user_id, group_id)` 복합 기본 키와 사용자·그룹 FK가 중복을 막고, DB 기본값으로 `created_at`을 기록한다. 사용자별 최근 등록 조회를 위해 `(user_id, created_at DESC, group_id DESC)` 인덱스를, 그룹 해체 정리를 위해 `group_id` 인덱스를 둔다. 관심 관계는 물리 cascade 삭제 대신 그룹 해체 트랜잭션의 탐색 정리 단계에서 삭제한다.
+
+사용자당 100개 제한은 관계 행만으로 검사할 수 없으므로 등록 Service가 사용자 행을 먼저 잠그고 개수 확인과 삽입을 같은 트랜잭션에서 수행한다. 그룹 행도 잠가 해체와 신규 등록을 직렬화한다.
+
 ## GROUP-007 위임 상태
 
 V9은 그룹장 위임 요청 이력을 저장하는 group_leadership_delegations를 추가한다. 그룹 FK와 요청자·대상 회원 FK, PENDING/ACCEPTED/REJECTED/EXPIRED/CANCELLED 상태, 만료·생성·처리 시각을 저장한다. 그룹당 대기 요청은 부분 UNIQUE로 하나만 허용한다. 새 요청은 기존 대기 요청을 취소한 뒤 만든다.

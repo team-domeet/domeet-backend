@@ -25,6 +25,7 @@ public interface DiscoverApi {
 	@Operation(operationId = "favoriteGroup", summary = "그룹 관심 등록", description = "현재 로그인 사용자의 관심 그룹으로 등록합니다. 이미 등록했거나 100개 한도인 경우 외에는 204로 응답합니다.")
 	@ApiResponse(responseCode = "204", description = "등록 완료 또는 이미 등록된 상태",
 			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")))
+	@ApiResponse(responseCode = "400", description = "그룹 ID 경로 값이 올바르지 않음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션",
 			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
 			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
@@ -40,6 +41,7 @@ public interface DiscoverApi {
 	@Operation(operationId = "unfavoriteGroup", summary = "그룹 관심 해제", description = "현재 로그인 사용자의 관심 관계만 해제합니다. 이미 해제된 경우에도 204로 응답합니다.")
 	@ApiResponse(responseCode = "204", description = "해제 완료 또는 이미 해제된 상태",
 			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")))
+	@ApiResponse(responseCode = "400", description = "그룹 ID 경로 값이 올바르지 않음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션",
 			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
 			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
