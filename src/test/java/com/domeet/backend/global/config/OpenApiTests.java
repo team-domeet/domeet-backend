@@ -78,10 +78,16 @@ class OpenApiTests {
 				matchVoteStatus.at("/responses/200/content/application~1json/schema/$ref").asString());
 		assertEquals(Set.of("matchRequestId", "status", "myChoice", "groups"),
 				document.at("/components/schemas/MatchVoteStatusResponse/properties").propertyNames());
-		assertEquals(Set.of("APPROVE", "REJECT"),
-				strings(document.at("/components/schemas/MatchVoteStatusResponse/properties/myChoice/enum")));
+		JsonNode myChoiceEnum = document.at("/components/schemas/MatchVoteStatusResponse/properties/myChoice/enum");
+		assertEquals(3, myChoiceEnum.size());
+		assertTrue(myChoiceEnum.toString().contains("APPROVE"));
+		assertTrue(myChoiceEnum.toString().contains("REJECT"));
+		assertTrue(myChoiceEnum.toString().contains("null"));
 		assertEquals(Set.of("string", "null"),
 				strings(document.at("/components/schemas/MatchVoteStatusResponse/properties/myChoice/type")));
+		for (String responseCode : Set.of("400", "401", "403", "404", "500")) {
+			assertEquals("no-store", matchVoteStatus.at("/responses/" + responseCode + "/headers/Cache-Control/schema/example").asString());
+		}
 		assertEquals(Set.of("groupId", "eligibleVoterCount", "approveCount", "rejectCount", "pendingCount"),
 				document.at("/components/schemas/MatchVoteGroupStatus/properties").propertyNames());
 		JsonNode chatRooms = document.at("/paths/" + pointer("/api/v1/chat-rooms") + "/get");

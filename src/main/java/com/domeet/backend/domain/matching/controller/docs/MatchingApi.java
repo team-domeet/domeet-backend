@@ -69,13 +69,22 @@ public interface MatchingApi {
 	@ApiResponse(responseCode = "200", description = "타인의 개별 선택 없이 그룹별 합계와 본인 선택 반환",
 			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
 			content = @Content(mediaType = "application/json", schema = @Schema(implementation = MatchingResponse.VoteStatus.class)))
-	@ApiResponse(responseCode = "400", description = "매칭 요청 ID가 올바르지 않음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션",
-			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+	@ApiResponse(responseCode = "400", description = "매칭 요청 ID가 올바르지 않음",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
 			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@ApiResponse(responseCode = "403", description = "매칭 요청의 그룹에 속한 활성 회원이 아님", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@ApiResponse(responseCode = "404", description = "매칭 요청 없음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션",
+			headers = {@Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+				@Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store"))},
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "403", description = "매칭 요청의 그룹에 속한 활성 회원이 아님",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "매칭 요청 없음",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@GetMapping("/api/v1/match-requests/{matchRequestId}/vote-status")
 	ResponseEntity<MatchingResponse.VoteStatus> voteStatus(
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,

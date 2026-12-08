@@ -168,10 +168,14 @@ class MatchRequestPostgresTests {
 		addMember(targetGroup, FIRST_USER_ID + 3);
 		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
 
+		mvc.perform(get(voteStatusPath(requestId))).andExpect(status().isUnauthorized())
+				.andExpect(header().string("Cache-Control", "no-store"));
 		mvc.perform(get(voteStatusPath(requestId)).header("Authorization", authorization(FIRST_USER_ID + 5)))
-				.andExpect(status().isForbidden());
+				.andExpect(status().isForbidden()).andExpect(header().string("Cache-Control", "no-store"));
 		mvc.perform(get(voteStatusPath(requestId + 1000)).header("Authorization", authorization(FIRST_USER_ID)))
-				.andExpect(status().isNotFound());
+				.andExpect(status().isNotFound()).andExpect(header().string("Cache-Control", "no-store"));
+		mvc.perform(get(voteStatusPath(0)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control", "no-store"));
 	}
 
 	@Test

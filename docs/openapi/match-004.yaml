@@ -30,6 +30,9 @@ paths:
               schema: {$ref: '#/components/schemas/MatchVoteStatusResponse'}
         '400':
           description: HTTP_400 또는 INVALID_REQUEST. 잘못된 매칭 요청 ID
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -38,21 +41,32 @@ paths:
           headers:
             WWW-Authenticate:
               schema: {type: string, example: Bearer}
+            Cache-Control:
+              schema: {type: string, example: no-store}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '403':
           description: MATCH_VOTE_FORBIDDEN. 요청 그룹에 현재 소속되지 않은 회원
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '404':
           description: MATCH_REQUEST_NOT_FOUND. 매칭 요청 없음
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
           description: INTERNAL_SERVER_ERROR. 예상하지 못한 서버 오류
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -65,7 +79,7 @@ components:
   schemas:
     MatchVoteStatusResponse:
       type: object
-      required: [matchRequestId, status, groups]
+      required: [matchRequestId, status, myChoice, groups]
       properties:
         matchRequestId: {type: integer, format: int64}
         status: {type: string, enum: [VOTING, MATCHED, FAILED, ENDED]}
