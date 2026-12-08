@@ -123,7 +123,7 @@ public class GroupInvitationService {
 		members.saveAndFlush(new GroupMember(candidate.getGroupId(), userId, joinedAt));
 		invitation.consume(userId, joinedAt);
 		invitations.saveAndFlush(invitation);
-		chats.addMember(candidate.getGroupId(), userId);
+		chats.addMember(candidate.getGroupId(), userId, joinedAt);
 		return new InviteAccepted(candidate.getGroupId(), joinedAt);
 	}
 

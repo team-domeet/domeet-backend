@@ -1,20 +1,14 @@
 package com.domeet.backend.domain.group.controller;
 
-import com.domeet.backend.domain.group.service.GroupChatMemberAdder;
-import com.domeet.backend.global.exception.CustomException;
-import com.domeet.backend.global.exception.ErrorCode;
 import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -23,9 +17,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("group-mock")
 class GroupInvitationRollbackPostgresTests extends GroupTestSupport {
-
-	@MockitoBean
-	private GroupChatMemberAdder chats;
 
 	@Test
 	void doesNotConsumeInviteWhenEligibilityRejectsMember() throws Exception {
@@ -36,12 +27,23 @@ class GroupInvitationRollbackPostgresTests extends GroupTestSupport {
 	}
 
 	@Test
-	void rollsBackMembershipAndInviteConsumptionWhenChatIntegrationFails() throws Exception {
+	void rollsBackMembershipAndInviteConsumptionWhenLegacyGroupHasNoChatRoom() throws Exception {
 		long groupId = seedGroup(900000001);
 		String token = issue(groupId);
-		doThrow(new CustomException(ErrorCode.GROUP_INTEGRATION_UNAVAILABLE)).when(chats).addMember(groupId, 900000002);
 		accept(token, 900000002).andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.code").value("GROUP_INTEGRATION_UNAVAILABLE"));
+		assertNotConsumed(token, groupId, 900000002);
+	}
+
+	@Test
+	void rollsBackMembershipAndInviteConsumptionWhenChatInsertFails() throws Exception {
+		long groupId = seedGroupWithChat(900000001);
+		String token = issue(groupId);
+		jdbc.sql("""
+				INSERT INTO group_chat_members (chat_room_id,user_id,joined_at,created_at)
+				SELECT id,900000002,statement_timestamp(),statement_timestamp() FROM group_chat_rooms WHERE group_id=:groupId
+				""").param("groupId", groupId).update();
+		accept(token, 900000002).andExpect(status().isInternalServerError());
 		assertNotConsumed(token, groupId, 900000002);
 	}
 
