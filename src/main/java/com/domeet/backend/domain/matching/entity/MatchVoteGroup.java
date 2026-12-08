@@ -42,4 +42,12 @@ public class MatchVoteGroup {
 	public Long getId() {
 		return id;
 	}
+
+	public long getGroupId() {
+		return groupId;
+	}
+
+	public MatchVoteGroupStatus getStatus() {
+		return status;
+	}
 }

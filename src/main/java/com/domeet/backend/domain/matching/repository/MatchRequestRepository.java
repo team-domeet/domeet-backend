@@ -5,9 +5,15 @@ import com.domeet.backend.domain.matching.enums.MatchRequestStatus;
 import java.time.Instant;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import jakarta.persistence.LockModeType;
 
 public interface MatchRequestRepository extends JpaRepository<MatchRequest, Long> {
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select m from MatchRequest m where m.id = :id")
+	Optional<MatchRequest> lockById(long id);
 
 	@Query("""
 			select count(m) from MatchRequest m

@@ -42,4 +42,12 @@ public class MatchVoteEligibility {
 		this.invalidReason = eligible ? null : "USER_INACTIVE";
 		this.invalidatedAt = eligible ? null : snapshotAt;
 	}
+
+	public long getMatchVoteGroupId() {
+		return matchVoteGroupId;
+	}
+
+	public boolean isEligible() {
+		return eligible;
+	}
 }

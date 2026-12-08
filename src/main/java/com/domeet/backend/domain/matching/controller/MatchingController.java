@@ -1,6 +1,7 @@
 package com.domeet.backend.domain.matching.controller;
 
 import com.domeet.backend.domain.matching.controller.docs.MatchingApi;
+import com.domeet.backend.domain.matching.dto.MatchingRequest;
 import com.domeet.backend.domain.matching.dto.MatchingResponse;
 import com.domeet.backend.domain.matching.service.MatchRequestService;
 import org.springframework.http.CacheControl;
@@ -21,5 +22,13 @@ public class MatchingController implements MatchingApi {
 		var created = matchRequests.create(authorization, targetGroupId);
 		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
 				.body(new MatchingResponse.Created(created.matchRequestId(), created.status(), created.startedAt(), created.expiresAt()));
+	}
+
+	@Override
+	public ResponseEntity<MatchingResponse.VoteRecorded> recordVote(String authorization, long matchRequestId,
+			MatchingRequest.Vote vote) {
+		matchRequests.recordVote(authorization, matchRequestId, vote.choice());
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+				.body(new MatchingResponse.VoteRecorded(true));
 	}
 }

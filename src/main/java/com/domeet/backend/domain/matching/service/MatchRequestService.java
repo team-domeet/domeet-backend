@@ -9,9 +9,12 @@ import com.domeet.backend.domain.matching.entity.MatchRequest;
 import com.domeet.backend.domain.matching.entity.MatchVoteEligibility;
 import com.domeet.backend.domain.matching.entity.MatchVoteGroup;
 import com.domeet.backend.domain.matching.enums.MatchRequestStatus;
+import com.domeet.backend.domain.matching.enums.MatchVoteChoice;
 import com.domeet.backend.domain.matching.repository.MatchRequestRepository;
 import com.domeet.backend.domain.matching.repository.MatchVoteEligibilityRepository;
 import com.domeet.backend.domain.matching.repository.MatchVoteGroupRepository;
+import com.domeet.backend.domain.matching.repository.MatchVoteRepository;
+import com.domeet.backend.domain.matching.entity.MatchVote;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
@@ -39,12 +42,13 @@ public class MatchRequestService {
 	private final MatchRequestRepository requests;
 	private final MatchVoteGroupRepository voteGroups;
 	private final MatchVoteEligibilityRepository eligibilities;
+	private final MatchVoteRepository votes;
 	private final DatabaseClock clock;
 
 	public MatchRequestService(LoginSessionService sessions, CurrentGroupSelection currentGroupSelection,
 			GroupRepository groups, GroupMemberRepository members,
 			MatchRequestRepository requests, MatchVoteGroupRepository voteGroups,
-			MatchVoteEligibilityRepository eligibilities, DatabaseClock clock) {
+			MatchVoteEligibilityRepository eligibilities, MatchVoteRepository votes, DatabaseClock clock) {
 		this.sessions = sessions;
 		this.currentGroupSelection = currentGroupSelection;
 		this.groups = groups;
@@ -52,7 +56,39 @@ public class MatchRequestService {
 		this.requests = requests;
 		this.voteGroups = voteGroups;
 		this.eligibilities = eligibilities;
+		this.votes = votes;
 		this.clock = clock;
+	}
+
+	@Transactional
+	public void recordVote(String authorization, long matchRequestId, MatchVoteChoice choice) {
+		if (matchRequestId <= 0 || choice == null) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		long userId = sessions.requireActiveMember(authorization);
+		var request = requests.lockById(matchRequestId)
+				.orElseThrow(() -> new CustomException(ErrorCode.MATCH_REQUEST_NOT_FOUND));
+		var now = clock.statementTime();
+		if (request.getStatus() != MatchRequestStatus.VOTING || !request.getExpiresAt().isAfter(now)) {
+			throw new CustomException(ErrorCode.MATCH_VOTE_CLOSED);
+		}
+		sessions.requireActiveMember(authorization);
+		var eligibleSnapshots = eligibilities.lockByMatchRequestIdAndUserId(matchRequestId, userId).stream()
+				.filter(MatchVoteEligibility::isEligible).toList();
+		if (eligibleSnapshots.size() != 1) {
+			throw new CustomException(ErrorCode.MATCH_VOTE_FORBIDDEN);
+		}
+		var eligibility = eligibleSnapshots.getFirst();
+		var voteGroup = voteGroups.findById(eligibility.getMatchVoteGroupId())
+				.orElseThrow(() -> new CustomException(ErrorCode.MATCH_VOTE_FORBIDDEN));
+		if (voteGroup.getStatus() != com.domeet.backend.domain.matching.enums.MatchVoteGroupStatus.VOTING
+				|| !members.existsByGroupIdAndUserIdAndLeftAtIsNull(voteGroup.getGroupId(), userId)) {
+			throw new CustomException(ErrorCode.MATCH_VOTE_FORBIDDEN);
+		}
+		if (votes.existsByMatchVoteGroupIdAndUserId(voteGroup.getId(), userId)) {
+			throw new CustomException(ErrorCode.MATCH_VOTE_ALREADY_CAST);
+		}
+		votes.saveAndFlush(new MatchVote(voteGroup.getId(), userId, choice));
 	}
 
 	@Transactional
