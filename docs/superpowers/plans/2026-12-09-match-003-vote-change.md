@@ -72,4 +72,4 @@
 - [x] Run full `./gradlew test` against an isolated PostgreSQL database.
 - [x] Run `git diff --check` and inspect the full branch diff.
 - [x] Request a fresh read-only code review; reviewer found no Critical or Important findings.
-- [ ] Push the feature branch and open a PR linked with `Closes #67`.
+- [x] Push the feature branch and open [PR #69](https://github.com/team-domeet/domeet-backend/pull/69) linked with `Closes #67`.
