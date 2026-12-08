@@ -11,13 +11,20 @@ import com.domeet.backend.domain.group.repository.GroupRepository;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
+import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
 import java.time.Instant;
+import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ChatMessageService {
+	private static final int HISTORY_PAGE_SIZE = 30;
+	private static final Instant CURSOR_LIMIT = Instant.parse("+10000-01-01T00:00:00Z");
 	private final LoginSessionService sessions;
 	private final GroupChatRoomRepository rooms;
 	private final GroupRepository groups;
@@ -61,5 +68,61 @@ public class ChatMessageService {
 	}
 
 	public record SentMessage(long id, long roomId, UUID clientMessageId, String content, Instant createdAt) {
+	}
+
+	@Transactional(readOnly = true)
+	public History listHistory(String authorization, long roomId, String cursor) {
+		long userId = sessions.requireActiveMember(authorization);
+		var before = cursor == null ? new HistoryCursor(Instant.EPOCH, 0) : decodeCursor(roomId, cursor);
+		var rows = messages.findVisibleHistory(roomId, userId, GroupStatus.ACTIVE, cursor == null,
+				before.createdAt(), before.id(), PageRequest.of(0, HISTORY_PAGE_SIZE + 1));
+		if (rows.isEmpty()) {
+			throw new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND);
+		}
+		if (rows.getFirst().getId() == null) {
+			return new History(List.of(), null);
+		}
+		var items = rows.stream().limit(HISTORY_PAGE_SIZE)
+				.map(row -> new HistoryMessage(row.getId(), row.getSenderUserId(), row.getContent(), row.getCreatedAt()))
+				.toList();
+		var last = items.getLast();
+		String nextCursor = rows.size() > HISTORY_PAGE_SIZE ? encodeCursor(roomId, last.createdAt(), last.id()) : null;
+		return new History(items, nextCursor);
+	}
+
+	private HistoryCursor decodeCursor(long roomId, String cursor) {
+		try {
+			if (cursor.length() > 100) {
+				throw new IllegalArgumentException();
+			}
+			String value = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
+			String[] fields = value.split(",", -1);
+			if (fields.length != 3 || Long.parseLong(fields[0]) != roomId) {
+				throw new IllegalArgumentException();
+			}
+			Instant time = Instant.parse(fields[1]);
+			long id = Long.parseLong(fields[2]);
+			if (id <= 0 || time.isBefore(Instant.EPOCH) || !time.isBefore(CURSOR_LIMIT)
+					|| !encodeCursor(roomId, time, id).equals(cursor)) {
+				throw new IllegalArgumentException();
+			}
+			return new HistoryCursor(time, id);
+		} catch (IllegalArgumentException | DateTimeException exception) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST, exception);
+		}
+	}
+
+	private String encodeCursor(long roomId, Instant time, long id) {
+		String value = roomId + "," + time + "," + id;
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(value.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private record HistoryCursor(Instant createdAt, long id) {
+	}
+
+	public record History(List<HistoryMessage> messages, String nextCursor) {
+	}
+
+	public record HistoryMessage(long id, long senderUserId, String content, Instant createdAt) {
 	}
 }

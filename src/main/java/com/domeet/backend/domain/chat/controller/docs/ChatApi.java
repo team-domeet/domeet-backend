@@ -22,9 +22,29 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @RequestMapping("/api/v1/chat-rooms")
 public interface ChatApi {
+	@Operation(operationId = "listChatMessageHistory", summary = "우리 그룹 채팅방 이전 메시지 조회",
+			description = "현재 참여 시작 이후 메시지를 최신순으로 한 페이지에 최대 30건 반환한다.",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "200", description = "텍스트 메시지와 이전 페이지 커서",
+			headers = @Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(schema = @Schema(implementation = ChatResponse.MessageHistory.class)))
+	@ApiResponse(responseCode = "400", description = "INVALID_REQUEST", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN",
+			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "CHAT_ROOM_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping(path = "/{roomId}/messages", produces = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<ChatResponse.MessageHistory> listMessages(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("roomId") long roomId,
+			@Parameter(description = "같은 채팅방의 이전 응답에서 받은 nextCursor")
+			@RequestParam(value = "cursor", required = false) String cursor);
+
 	@Operation(operationId = "sendChatTextMessage", summary = "우리 그룹 채팅방 텍스트 메시지 전송",
 			security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "201", description = "메시지 전송 완료 또는 동일 요청의 기존 결과",
