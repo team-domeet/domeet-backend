@@ -45,8 +45,8 @@ public interface MatchingApi {
 
 	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "recordMatchVote", summary = "그룹 간 매칭 찬반 투표 제출·변경",
-			description = "고정 투표 대상자가 진행 중인 매칭 요청에 찬반을 제출합니다. 다시 제출하면 마지막 선택으로 변경하며, 개인 선택은 응답에 포함하지 않습니다.")
-	@ApiResponse(responseCode = "201", description = "투표 기록 생성 또는 선택 변경",
+			description = "고정 투표 대상자가 진행 중인 매칭 요청에 찬반을 제출합니다. 다시 제출하면 마지막 선택으로 변경합니다. 양쪽 그룹이 각각 유효 투표자 ceil(n / 2)명 이상 찬성하면 매칭이 성공하고 이후 투표를 잠급니다. 자격 변경 후에도 기준을 재판정합니다. 개인 선택은 응답에 포함하지 않습니다.")
+	@ApiResponse(responseCode = "201", description = "투표 기록 생성 또는 선택 변경. 양측 기준 충족 시 매칭 성공으로 전이",
 			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
 			content = @Content(mediaType = "application/json", schema = @Schema(implementation = MatchingResponse.VoteRecorded.class)))
 	@ApiResponse(responseCode = "400", description = "잘못된 요청 본문", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))

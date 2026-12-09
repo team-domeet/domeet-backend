@@ -54,4 +54,9 @@ public class MatchVoteGroup {
 	public void fail() {
 		this.status = MatchVoteGroupStatus.FAILED;
 	}
+
+	public void pass(Instant passedAt) {
+		this.status = MatchVoteGroupStatus.PASSED;
+		this.passedAt = passedAt;
+	}
 }

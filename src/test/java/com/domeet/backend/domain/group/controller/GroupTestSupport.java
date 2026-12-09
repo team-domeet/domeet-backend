@@ -64,6 +64,7 @@ abstract class GroupTestSupport {
 		}
 		jdbc.sql("DELETE FROM interests WHERE id BETWEEN 31003 AND 31006").update();
 		jdbc.sql("DELETE FROM user_sessions WHERE user_id BETWEEN 900000001 AND 900000020").update();
+		jdbc.sql("DELETE FROM user_interests WHERE user_id BETWEEN 900000001 AND 900000020").update();
 		jdbc.sql("DELETE FROM user_profiles WHERE user_id BETWEEN 900000001 AND 900000020").update();
 		jdbc.sql("DELETE FROM users WHERE id BETWEEN 900000001 AND 900000020").update();
 		for (long id = 900000001; id <= 900000020; id++) {

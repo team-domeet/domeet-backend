@@ -18,6 +18,66 @@ class MatchVoteMigrationPostgresTests {
 	DataSource dataSource;
 
 	@Test
+	void reconcilesQualifiedActiveVotingRequestsWhenSuccessRulesAreRolledOut() throws Exception {
+		String schema = "match_vote_success_" + UUID.randomUUID().toString().replace("-", "");
+		try (var connection = dataSource.getConnection()) {
+			var jdbc = JdbcClient.create(new SingleConnectionDataSource(connection, true));
+			var previousSchema = connection.getSchema();
+			try {
+				migrate(schema, "17");
+				connection.setSchema(schema);
+				jdbc.sql("INSERT INTO users (status) SELECT 'ACTIVE' FROM generate_series(1,13)").update();
+				jdbc.sql("INSERT INTO regions (code,name,level,is_active) VALUES ('test-dong','테스트동','EUPMYEONDONG',true)").update();
+				jdbc.sql("""
+						INSERT INTO groups (id,name,region_code,leader_user_id,status,creation_request_id,creation_request_hash)
+						SELECT id,'투표 그룹','test-dong',id,'ACTIVE',gen_random_uuid(),repeat('a',64)
+						FROM generate_series(1,6) AS id
+						""").update();
+				jdbc.sql("""
+						INSERT INTO match_requests (id,requester_group_id,target_group_id,requested_by,status,started_at,expires_at)
+						VALUES (1,1,2,1,'VOTING',statement_timestamp()-interval '1 hour',statement_timestamp()+interval '23 hours'),
+						       (2,3,4,5,'VOTING',statement_timestamp()-interval '1 hour',statement_timestamp()+interval '23 hours'),
+						       (3,5,6,10,'VOTING',statement_timestamp()-interval '25 hours',statement_timestamp()-interval '1 hour')
+						""").update();
+				jdbc.sql("""
+						INSERT INTO match_vote_groups (id,match_request_id,group_id,status)
+						VALUES (1,1,1,'VOTING'),(2,1,2,'VOTING'),(3,2,3,'VOTING'),
+						       (4,2,4,'VOTING'),(5,3,5,'VOTING'),(6,3,6,'VOTING')
+						""").update();
+				jdbc.sql("""
+						INSERT INTO group_members (group_id,user_id,joined_at)
+						VALUES (1,1,now()),(1,2,now()),(2,3,now()),(2,4,now()),
+						       (3,5,now()),(3,6,now()),(3,7,now()),(4,8,now()),(4,9,now()),
+						       (5,10,now()),(5,11,now()),(6,12,now()),(6,13,now())
+						""").update();
+				jdbc.sql("""
+						INSERT INTO match_vote_eligibilities (match_vote_group_id,group_member_id,user_id,is_eligible)
+						SELECT g.id,m.id,m.user_id,true FROM match_vote_groups g
+						JOIN group_members m ON m.group_id=g.group_id
+						""").update();
+				jdbc.sql("""
+						INSERT INTO match_votes (match_vote_group_id,user_id,choice)
+						VALUES (1,1,'APPROVE'),(2,3,'APPROVE'),(3,5,'APPROVE'),
+						       (4,8,'APPROVE'),(5,10,'APPROVE'),(6,12,'APPROVE')
+						""").update();
+
+				migrate(schema, "18");
+
+				assertEquals("MATCHED", jdbc.sql("SELECT status FROM match_requests WHERE id=1").query(String.class).single());
+				assertEquals(2, jdbc.sql("SELECT count(*) FROM match_vote_groups WHERE match_request_id=1 AND status='PASSED' AND passed_at IS NOT NULL")
+						.query(Integer.class).single());
+				assertEquals(2, jdbc.sql("SELECT count(*) FROM match_vote_groups g JOIN match_requests r ON r.id=g.match_request_id WHERE g.match_request_id=1 AND g.passed_at=r.vote_ended_at")
+						.query(Integer.class).single());
+				assertEquals("VOTING", jdbc.sql("SELECT status FROM match_requests WHERE id=2").query(String.class).single());
+				assertEquals("VOTING", jdbc.sql("SELECT status FROM match_requests WHERE id=3").query(String.class).single());
+			} finally {
+				connection.setSchema(previousSchema);
+				jdbc.sql("DROP SCHEMA IF EXISTS " + schema + " CASCADE").update();
+			}
+		}
+	}
+
+	@Test
 	void upgradesActiveSnapshotsUsingMembershipHistoryAndFailsBothVoteGroups() throws Exception {
 		String schema = "match_vote_" + UUID.randomUUID().toString().replace("-", "");
 		try (var connection = dataSource.getConnection()) {
