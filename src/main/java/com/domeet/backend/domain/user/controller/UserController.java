@@ -21,10 +21,20 @@ public class UserController implements UserApi {
 	@Override
 	public ResponseEntity<UserResponse.Profile> getMyProfile(String authorization) {
 		var profile = users.getProfile(access.requireProfileMember(authorization));
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(toResponse(profile));
+	}
+
+	@Override
+	public ResponseEntity<UserResponse.ProfileEdit> getMyProfileForEdit(String authorization) {
+		var details = users.getProfileForEdit(access.requireProfileMember(authorization));
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new UserResponse.ProfileEdit(toResponse(details.profile()), details.gender(), details.birthYear()));
+	}
+
+	private UserResponse.Profile toResponse(UserService.Profile profile) {
 		var region = new UserResponse.Region(profile.region().code(), profile.region().name());
 		var interests = profile.interests().stream()
 				.map(interest -> new UserResponse.Interest(interest.id(), interest.name())).toList();
-		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-				.body(new UserResponse.Profile(profile.nickname(), profile.profileImageKey(), profile.bio(), region, interests));
+		return new UserResponse.Profile(profile.nickname(), profile.profileImageKey(), profile.bio(), region, interests);
 	}
 }

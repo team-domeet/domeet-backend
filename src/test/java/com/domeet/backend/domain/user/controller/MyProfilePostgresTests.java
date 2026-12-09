@@ -51,15 +51,27 @@ class MyProfilePostgresTests {
 				.andExpect(jsonPath("$.gender").doesNotExist())
 				.andExpect(jsonPath("$.birthYear").doesNotExist())
 				.andExpect(jsonPath("$.verifiedIdentityKey").doesNotExist());
+		mvc.perform(get(PATH + "/edit-details").param("userId", Long.toString(other)).header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(jsonPath("$.profile.nickname").value("viewer"))
+				.andExpect(jsonPath("$.profile.interests[0].id").value(31801))
+				.andExpect(jsonPath("$.gender").value("FEMALE"))
+				.andExpect(jsonPath("$.birthYear").value(1999))
+				.andExpect(jsonPath("$.verifiedIdentityKey").doesNotExist());
 	}
 
 	@Test
 	void distinguishesMissingAuthenticationIncompleteSignupAndMissingProfile() throws Exception {
 		mvc.perform(get(PATH)).andExpect(status().isUnauthorized());
+		mvc.perform(get(PATH + "/edit-details")).andExpect(status().isUnauthorized());
 		String token = signupTokens.issueForGoogle("test-profile-new-signup");
 		mvc.perform(get(PATH).header("Authorization", "Bearer " + token))
 				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PROFILE_SIGNUP_REQUIRED"));
+		mvc.perform(get(PATH + "/edit-details").header("Authorization", "Bearer " + token))
+				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PROFILE_SIGNUP_REQUIRED"));
 		mvc.perform(get(PATH).header("Authorization", authorization(createUser())))
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("USER_PROFILE_NOT_FOUND"));
+		mvc.perform(get(PATH + "/edit-details").header("Authorization", authorization(createUser())))
 				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("USER_PROFILE_NOT_FOUND"));
 	}
 

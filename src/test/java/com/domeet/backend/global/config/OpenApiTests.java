@@ -39,6 +39,7 @@ class OpenApiTests {
 		assertEquals(Set.of(LOGIN, "/api/v1/auth/token-refreshes", "/api/v1/auth/logouts", TERMS, IDENTITY, IDENTITY + "/{id}/confirm", "/api/v1/terms",
 				"/api/v1/auth/all-device-logouts",
 				"/api/v1/users/me/profile",
+				"/api/v1/users/me/profile/edit-details",
 				"/api/v1/auth/signup/profile-photos", "/api/v1/auth/signup/profile", "/api/v1/auth/signup/completions", "/api/v1/groups",
 				"/api/v1/groups/{groupId}", "/api/v1/groups/{groupId}/invitations", "/api/v1/group-invitations/{token}",
 				"/api/v1/group-invitations/{token}/accept", "/api/v1/groups/{groupId}/members/me",
@@ -54,6 +55,9 @@ class OpenApiTests {
 				document.path("paths").propertyNames());
 		assertEquals(Set.of("nickname", "profileImageKey", "bio", "region", "interests"),
 				document.at("/components/schemas/MyProfileResponse/properties").propertyNames());
+		assertEquals(Set.of("profile", "gender", "birthYear"),
+				document.at("/components/schemas/MyProfileEditResponse/properties").propertyNames());
+		assertTrue(document.at("/components/schemas/MyProfileEditResponse/properties/birthYear/readOnly").asBoolean());
 		JsonNode allDeviceLogout = document.at("/paths/" + pointer("/api/v1/auth/all-device-logouts") + "/post");
 		assertTrue(allDeviceLogout.at("/security/0").has("accessBearer"));
 		assertEquals(Set.of("204", "401", "500", "503"), allDeviceLogout.path("responses").propertyNames());

@@ -7,17 +7,32 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 public interface UserProfileRepository extends JpaRepository<UserProfile, Long> {
-	@Query("""
+	String PROFILE_FIELDS = """
 			select p.nickname as nickname, p.profileImageKey as profileImageKey, p.bio as bio,
 				r.code as regionCode, r.name as regionName, i.id as interestId, i.name as interestName
+			""";
+	String PROFILE_JOINS = """
 			from UserProfile p
 			join Region r on r.code = p.regionCode
 			left join p.interests interestId
 			left join Interest i on i.id = interestId
+			""";
+	String PROFILE_BY_MEMBER = """
 			where p.userId = :userId
 			order by i.displayOrder, i.id
-			""")
+			""";
+
+	@Query(PROFILE_FIELDS + PROFILE_JOINS + PROFILE_BY_MEMBER)
 	List<ProfileRow> findProfileDetails(long userId);
+
+	@Query(PROFILE_FIELDS + ", p.gender as gender, u.birthYear as birthYear " + PROFILE_JOINS
+			+ "join User u on u.id = p.userId " + PROFILE_BY_MEMBER)
+	List<ProfileEditRow> findProfileEditDetails(long userId);
+
+	interface ProfileEditRow extends ProfileRow {
+		String getGender();
+		Short getBirthYear();
+	}
 
 	interface ProfileRow {
 		String getNickname();

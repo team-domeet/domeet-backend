@@ -27,7 +27,18 @@ public class UserService {
 
 	@Transactional(readOnly = true)
 	public Profile getProfile(long userId) {
-		var rows = profiles.findProfileDetails(userId);
+		return profileOf(profiles.findProfileDetails(userId));
+	}
+
+	@Transactional(readOnly = true)
+	public ProfileEditDetails getProfileForEdit(long userId) {
+		var rows = profiles.findProfileEditDetails(userId);
+		var profile = profileOf(rows);
+		var fields = rows.getFirst();
+		return new ProfileEditDetails(profile, fields.getGender(), fields.getBirthYear());
+	}
+
+	private Profile profileOf(List<? extends UserProfileRepository.ProfileRow> rows) {
 		if (rows.isEmpty()) {
 			throw new CustomException(ErrorCode.USER_PROFILE_NOT_FOUND);
 		}
@@ -46,5 +57,8 @@ public class UserService {
 	}
 
 	public record InterestDetail(short id, String name) {
+	}
+
+	public record ProfileEditDetails(Profile profile, String gender, Short birthYear) {
 	}
 }
