@@ -1,5 +1,7 @@
 package com.domeet.backend.domain.matching.service;
 
+import com.domeet.backend.domain.notification.service.NotificationService;
+
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.group.entity.Group;
 import com.domeet.backend.domain.group.enums.GroupStatus;
@@ -51,12 +53,14 @@ public class MatchRequestService {
 	private final DatabaseClock clock;
 	private final MatchOfficialChatCreator officialChats;
 	private final MatchVoteHistoryQueryRepository voteHistory;
+	private final NotificationService notifications;
 
 	public MatchRequestService(LoginSessionService sessions, CurrentGroupSelection currentGroupSelection,
 			GroupRepository groups, GroupMemberRepository members,
 			MatchRequestRepository requests, MatchVoteGroupRepository voteGroups,
 			MatchVoteEligibilityRepository eligibilities, MatchVoteRepository votes, DatabaseClock clock,
-			MatchOfficialChatCreator officialChats, MatchVoteHistoryQueryRepository voteHistory) {
+			MatchOfficialChatCreator officialChats, MatchVoteHistoryQueryRepository voteHistory,
+			NotificationService notifications) {
 		this.sessions = sessions;
 		this.currentGroupSelection = currentGroupSelection;
 		this.groups = groups;
@@ -68,6 +72,7 @@ public class MatchRequestService {
 		this.clock = clock;
 		this.officialChats = officialChats;
 		this.voteHistory = voteHistory;
+		this.notifications = notifications;
 	}
 
 	@Transactional
@@ -279,6 +284,7 @@ public class MatchRequestService {
 			if (request.getExpiresAt().isAfter(failedAt)) {
 				request.failInsufficientVoters(failedAt);
 				voteGroups.findAllByMatchRequestId(request.getId()).forEach(MatchVoteGroup::fail);
+				notifications.recordMatchFailure(request.getId(), eligibilities.findActiveResultRecipients(request.getId()), failedAt);
 			}
 		}
 	}

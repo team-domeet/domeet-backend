@@ -10,8 +10,6 @@ import java.time.Instant;
 @Entity
 @Table(name = "notification_events")
 public class NotificationEvent {
-	public static final String MATCH_SUCCEEDED = "MATCH_SUCCEEDED";
-
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
@@ -25,10 +23,10 @@ public class NotificationEvent {
 	protected NotificationEvent() {
 	}
 
-	public static NotificationEvent matchSucceeded(long matchId, Instant at) {
+	public static NotificationEvent matchResult(long matchId, MatchNotificationType type, Instant at) {
 		var event = new NotificationEvent();
-		event.eventKey = MATCH_SUCCEEDED + ":" + matchId;
-		event.type = MATCH_SUCCEEDED;
+		event.eventKey = type.name() + ":" + matchId;
+		event.type = type.name();
 		event.referenceType = "MATCH_REQUEST";
 		event.referenceId = matchId;
 		event.createdAt = at;

@@ -28,14 +28,14 @@ public class InboxNotification {
 	protected InboxNotification() {
 	}
 
-	public static InboxNotification matchSucceeded(long userId, long eventId, long roomId, Instant at) {
+	public static InboxNotification matchResult(long userId, long eventId, MatchNotificationType type, Long roomId, Instant at) {
 		var notification = new InboxNotification();
 		notification.userId = userId;
 		notification.eventId = eventId;
-		notification.type = NotificationEvent.MATCH_SUCCEEDED;
-		notification.title = "매칭이 성사됐어요";
-		notification.body = "공식 매칭 채팅방에서 대화를 시작해 보세요.";
-		notification.targetType = "CHAT_ROOM";
+		notification.type = type.name();
+		notification.title = type.title();
+		notification.body = type.body();
+		notification.targetType = roomId == null ? null : "CHAT_ROOM";
 		notification.targetId = roomId;
 		notification.createdAt = at;
 		notification.expiresAt = at.plus(30, ChronoUnit.DAYS);
