@@ -124,4 +124,4 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 AUTH-002 세션 발급에는 `DOMEET_ACCESS_TOKEN_SECRET`이 필요하다. 가입 토큰 키와 별도로 생성한
 무작위 32바이트 이상을 표준 Base64로 인코딩해 설정한다. Access Token은 30분 동안 유효하고,
 세션의 초기 만료는 로그인 시각부터 30일이다. 로그인 요청마다 별도의 세션을 만들며
-갱신 성공 시 활동 및 만료 시각을 갱신한다. 현재 기기 로그아웃은 [AUTH-003 계약](auth-003.yaml)을 따른다. 보호 API 구현 시 `LoginSessionService.requireActiveMember`로 토큰, 세션, 회원 상태를 검증한다.
+갱신 성공 시 활동 및 만료 시각을 갱신한다. 현재 기기 및 모든 기기 로그아웃은 [AUTH-003 계약](auth-003.yaml)을 따른다. 보호 API 구현 시 `LoginSessionService.requireActiveMember`로 토큰, 세션, 회원 상태를 검증한다.

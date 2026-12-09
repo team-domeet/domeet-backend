@@ -19,6 +19,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -43,6 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class LoginSessionPostgresTests {
 
 	private static final String LOGOUT_PATH = "/api/v1/auth/logouts";
+	private static final String ALL_DEVICE_LOGOUT_PATH = "/api/v1/auth/all-device-logouts";
 	private static final String REFRESH_PATH = "/api/v1/auth/token-refreshes";
 	private static final byte[] SIGNING_KEY = new byte[32];
 
@@ -230,6 +233,34 @@ class LoginSessionPostgresTests {
 	}
 
 	@Test
+	void logsOutAllDevicesForOnlyTheAuthenticatedMember() throws Exception {
+		long userId = createUser("ACTIVE");
+		long otherUserId = createUser("ACTIVE");
+		try {
+			var current = loginSessions.issue(userId);
+			var second = loginSessions.issue(userId);
+			var other = loginSessions.issue(otherUserId);
+			String authorization = "Bearer " + current.accessToken();
+			mvc.perform(post(ALL_DEVICE_LOGOUT_PATH).header("Authorization", authorization))
+					.andExpect(status().isNoContent()).andExpect(header().string("Cache-Control", "no-store"));
+			assertThrows(CustomException.class, () -> loginSessions.requireActiveMember(authorization));
+			assertThrows(CustomException.class, () -> loginSessions.requireActiveMember("Bearer " + second.accessToken()));
+			mvc.perform(refreshRequest(current.refreshToken())).andExpect(status().isUnauthorized());
+			mvc.perform(refreshRequest(second.refreshToken())).andExpect(status().isUnauthorized());
+			assertEquals(otherUserId, loginSessions.requireActiveMember("Bearer " + other.accessToken()));
+			mvc.perform(refreshRequest(other.refreshToken())).andExpect(status().isOk());
+
+			var newSession = loginSessions.issue(userId);
+			mvc.perform(post(ALL_DEVICE_LOGOUT_PATH).header("Authorization", authorization))
+					.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_ACCESS_TOKEN"));
+			assertEquals(userId, loginSessions.requireActiveMember("Bearer " + newSession.accessToken()));
+		} finally {
+			removeUserAndSessions(userId);
+			removeUserAndSessions(otherUserId);
+		}
+	}
+
+	@Test
 	void rejectsMissingOrWrongTokenForLogout() throws Exception {
 		mvc.perform(post(LOGOUT_PATH)).andExpect(status().isUnauthorized())
 				.andExpect(header().string("WWW-Authenticate", "Bearer"))
@@ -272,20 +303,22 @@ class LoginSessionPostgresTests {
 				.andExpect(jsonPath("$.code").value("INVALID_ACCESS_TOKEN"));
 	}
 
-	@Test
-	void concurrentRefreshCannotLeaveTheSessionUsableAfterLogout() throws Exception {
+	@ParameterizedTest
+	@ValueSource(strings = {LOGOUT_PATH, ALL_DEVICE_LOGOUT_PATH})
+	void concurrentRefreshCannotLeaveTheSessionUsableAfterLogout(String logoutPath) throws Exception {
 		long userId = createUser("ACTIVE");
 		try (var executor = Executors.newFixedThreadPool(2)) {
 			var original = loginSessions.issue(userId);
 			String authorization = "Bearer " + original.accessToken();
+			var refreshingSession = ALL_DEVICE_LOGOUT_PATH.equals(logoutPath) ? loginSessions.issue(userId) : original;
 			var start = new CountDownLatch(1);
 			var refresh = executor.submit(() -> {
 				assertTrue(start.await(10, TimeUnit.SECONDS));
-				return mvc.perform(refreshRequest(original.refreshToken())).andReturn().getResponse();
+				return mvc.perform(refreshRequest(refreshingSession.refreshToken())).andReturn().getResponse();
 			});
 			var logout = executor.submit(() -> {
 				assertTrue(start.await(10, TimeUnit.SECONDS));
-				return mvc.perform(post(LOGOUT_PATH).header("Authorization", authorization))
+				return mvc.perform(post(logoutPath).header("Authorization", authorization))
 						.andReturn().getResponse().getStatus();
 			});
 			start.countDown();
@@ -299,6 +332,7 @@ class LoginSessionPostgresTests {
 						() -> loginSessions.requireActiveMember("Bearer " + rotated.get("accessToken").asString()));
 			}
 			mvc.perform(refreshRequest(original.refreshToken())).andExpect(status().isUnauthorized());
+			mvc.perform(refreshRequest(refreshingSession.refreshToken())).andExpect(status().isUnauthorized());
 			assertThrows(CustomException.class, () -> loginSessions.requireActiveMember(authorization));
 		} finally {
 			removeUserAndSessions(userId);

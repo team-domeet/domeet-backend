@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -29,4 +30,8 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select s from UserSession s where s.refreshTokenHash = :hash")
 	Optional<UserSession> lockByRefreshTokenHash(String hash);
+
+	@Modifying(flushAutomatically = true)
+	@Query("update UserSession s set s.revokedAt = :now where s.userId = :userId and s.revokedAt is null")
+	int revokeAllForUser(long userId, Instant now);
 }
