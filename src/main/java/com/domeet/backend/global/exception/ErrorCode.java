@@ -7,6 +7,8 @@ public enum ErrorCode {
 	// Common
 	SIGNUP_PHOTO_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "가입 사진 저장소를 사용할 수 없습니다."),
 	INVALID_REQUEST(HttpStatus.BAD_REQUEST, "잘못된 요청입니다."),
+	PROFILE_SIGNUP_REQUIRED(HttpStatus.FORBIDDEN, "회원가입을 완료해 주세요."),
+	USER_PROFILE_NOT_FOUND(HttpStatus.NOT_FOUND, "프로필을 찾을 수 없습니다."),
 	CHAT_ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "채팅방을 찾을 수 없습니다."),
 	CHAT_MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "메시지를 찾을 수 없습니다."),
 	CHAT_MESSAGE_DELETE_FORBIDDEN(HttpStatus.FORBIDDEN, "자신이 보낸 메시지만 삭제할 수 있습니다."),

@@ -14,6 +14,7 @@ import com.domeet.backend.domain.auth.dto.AuthResponse.LoginResult;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedGoogleToken;
 import com.domeet.backend.domain.terms.service.TermsService.Term;
 import com.domeet.backend.domain.terms.service.TermsService;
+import com.domeet.backend.domain.user.service.ProfileAccess;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import java.util.UUID;
@@ -25,7 +26,7 @@ import org.springframework.transaction.TransactionException;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
-public class AuthService {
+public class AuthService implements ProfileAccess {
 
 	private final OAuthClientFactory oauthClients;
 	private final SocialLoginUserLookup users;
@@ -87,6 +88,31 @@ public class AuthService {
 			sessions.logoutAll(authorization);
 		} catch (DataAccessException | TransactionException exception) {
 			throw new CustomException(ErrorCode.LOGOUT_UNAVAILABLE, exception);
+		}
+	}
+
+	@Override
+	public long requireProfileMember(String authorization) {
+		try {
+			return sessions.requireActiveMember(authorization);
+		} catch (CustomException exception) {
+			if (exception.getErrorCode() == ErrorCode.INVALID_ACCESS_TOKEN && isIncompleteSignup(authorization)) {
+				throw new CustomException(ErrorCode.PROFILE_SIGNUP_REQUIRED);
+			}
+			throw exception;
+		}
+	}
+
+	private boolean isIncompleteSignup(String authorization) {
+		if (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
+			return false;
+		}
+		try {
+			var result = users.findGoogleUser(tokens.verifyGoogleSubject(authorization.substring(7)));
+			return result.state() == SocialLoginUserLookup.State.SIGNUP_INCOMPLETE
+					|| result.state() == SocialLoginUserLookup.State.NO_LINKED_USER;
+		} catch (BadJwtException | JwtEncodingException exception) {
+			return false;
 		}
 	}
 
