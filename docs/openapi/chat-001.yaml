@@ -14,6 +14,7 @@ paths:
         볼 수 있는 메시지가 없는 방은 목록 뒤에 두며 방 생성 시각과 방 ID 내림차순으로 정렬한다.
         조회할 방이 없으면 빈 배열을 반환한다.
         참여 인원 수는 해당 방에 활성 채팅 참여와 활성 그룹 소속이 모두 있는 활성 회원 수다.
+        참여자 목록은 참여 시작 시각과 참여 이력 ID 오름차순으로 정렬한다. 공개 프로필이 없으면 필드에 null을 반환한다.
         미읽음 수는 현재 참여 시작 이후 다른 회원이 보낸 메시지 중 읽음 위치보다 최신인 메시지 수다.
         읽음 위치가 없으면 현재 참여 구간 전체를 집계한다.
       security:
@@ -51,7 +52,7 @@ components:
   schemas:
     ChatRoomSummary:
       type: object
-      required: [roomId, groupId, groupName, unreadCount, participantCount]
+      required: [roomId, groupId, groupName, unreadCount, participantCount, participants]
       properties:
         roomId: {type: integer, format: int64}
         groupId: {type: integer, format: int64}
@@ -59,8 +60,16 @@ components:
         profileImageKey: {type: string, nullable: true}
         unreadCount: {type: integer, format: int64, minimum: 0}
         participantCount: {type: integer, format: int64, minimum: 0}
+        participants:
+          type: array
+          items: {$ref: '#/components/schemas/ChatRoomParticipant'}
         lastMessagePreview: {type: string, nullable: true, description: 최근 텍스트 메시지 본문. 삭제된 메시지는 삭제 안내 문구를 반환하고 볼 수 있는 메시지가 없으면 null.}
         lastMessageAt: {type: string, format: date-time, nullable: true, description: 최근 메시지 전송 시각. 볼 수 있는 메시지가 없으면 null.}
+    ChatRoomParticipant:
+      type: object
+      properties:
+        nickname: {type: string, nullable: true}
+        profileImageKey: {type: string, nullable: true}
     ErrorResponse:
       type: object
       required: [code, message]

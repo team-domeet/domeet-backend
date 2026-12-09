@@ -65,10 +65,16 @@ public class ChatController implements ChatApi {
 	@Override
 	public ResponseEntity<List<ChatResponse.RoomSummary>> listRooms(String authorization) {
 		var rooms = chats.listRooms(authorization).stream()
-				.map(room -> new ChatResponse.RoomSummary(room.roomId(), room.groupId(), room.groupName(),
-						room.profileImageKey(), room.unreadCount(), room.participantCount(),
-						room.lastMessagePreview(), room.lastMessageAt()))
+				.map(this::roomSummary)
 				.toList();
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(rooms);
+	}
+
+	private ChatResponse.RoomSummary roomSummary(ChatService.RoomSummary room) {
+		var participants = room.participants().stream()
+				.map(participant -> new ChatResponse.RoomParticipant(participant.nickname(), participant.profileImageKey()))
+				.toList();
+		return new ChatResponse.RoomSummary(room.roomId(), room.groupId(), room.groupName(), room.profileImageKey(),
+				room.unreadCount(), participants.size(), participants, room.lastMessagePreview(), room.lastMessageAt());
 	}
 }

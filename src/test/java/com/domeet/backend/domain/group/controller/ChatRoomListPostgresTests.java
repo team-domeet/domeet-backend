@@ -55,19 +55,32 @@ class ChatRoomListPostgresTests extends GroupTestSupport {
 		list(member).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
 		list(leader).andExpect(status().isOk()).andExpect(jsonPath("$[0].participantCount").value(1));
 
+		jdbc.sql("""
+				INSERT INTO user_profiles (user_id,nickname,profile_image_key,gender,region_code,bio,updated_at)
+				VALUES (900000002,'Member','profile/member.jpg','FEMALE','test-g34-dong','private bio',statement_timestamp())
+				""").update();
 		join(groupId, leader, member);
 		list(member).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
 				.andExpect(jsonPath("$[0].groupId").value(groupId))
-				.andExpect(jsonPath("$[0].participantCount").value(2));
+				.andExpect(jsonPath("$[0].participantCount").value(2))
+				.andExpect(jsonPath("$[0].participants.length()").value(2))
+				.andExpect(jsonPath("$[0].participants[0].nickname").value(nullValue()))
+				.andExpect(jsonPath("$[0].participants[0].profileImageKey").value(nullValue()))
+				.andExpect(jsonPath("$[0].participants[1].nickname").value("Member"))
+				.andExpect(jsonPath("$[0].participants[1].profileImageKey").value("profile/member.jpg"))
+				.andExpect(jsonPath("$[0].participants[1].bio").doesNotExist())
+				.andExpect(jsonPath("$[0].participants[1].userId").doesNotExist());
 
 		jdbc.sql("UPDATE users SET status='WITHDRAWN' WHERE id=900000002").update();
-		list(leader).andExpect(status().isOk()).andExpect(jsonPath("$[0].participantCount").value(1));
+		list(leader).andExpect(status().isOk()).andExpect(jsonPath("$[0].participantCount").value(1))
+				.andExpect(jsonPath("$[0].participants.length()").value(1));
 		jdbc.sql("UPDATE users SET status='ACTIVE' WHERE id=900000002").update();
 
 		leave(groupId, member);
 		list(member).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
 		list(leader).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
-				.andExpect(jsonPath("$[0].participantCount").value(1));
+				.andExpect(jsonPath("$[0].participantCount").value(1))
+				.andExpect(jsonPath("$[0].participants.length()").value(1));
 
 		join(groupId, leader, member);
 		list(leader).andExpect(status().isOk()).andExpect(jsonPath("$[0].participantCount").value(2));
