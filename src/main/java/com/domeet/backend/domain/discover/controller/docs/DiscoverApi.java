@@ -28,6 +28,7 @@ public interface DiscoverApi {
 	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "getFavoriteGroups", summary = "관심 그룹 목록 조회", description = "현재 로그인 사용자의 활성 관심 그룹을 최근 등록 순으로 20개씩 반환합니다.")
 	@ApiResponse(responseCode = "200", description = "관심 그룹 목록과 다음 페이지 cursor",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
 			content = @Content(schema = @Schema(implementation = DiscoverResponse.FavoriteGroups.class)))
 	@ApiResponse(responseCode = "400", description = "cursor 형식 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션",

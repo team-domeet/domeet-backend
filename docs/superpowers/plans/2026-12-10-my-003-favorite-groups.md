@@ -33,6 +33,6 @@
 ### Task 2: OpenAPI, review and PR
 - [ ] Add `docs/openapi/my-003.yaml`; update README and OpenApiTests path/schema assertions.
 - [ ] Run full `./gradlew test` and `git diff --check`.
-- [ ] Complete code review and address findings.
+- [x] Complete independent code review; document Cache-Control in generated OpenAPI and assert active-member count excludes left/withdrawn members.
 - [ ] Commit with Korean conventional message, push branch, update issue #122, create PR targeting `develop`.
 - [ ] Merge only after tests/review pass; verify merge and close issue.

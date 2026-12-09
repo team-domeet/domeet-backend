@@ -51,6 +51,7 @@ class FavoriteGroupPostgresTests {
 		clearGroups();
 		jdbc.sql("DELETE FROM user_sessions WHERE user_id=:userId").param("userId", USER_ID).update();
 		jdbc.sql("DELETE FROM users WHERE id=910000002").update();
+		jdbc.sql("DELETE FROM users WHERE id IN (910000003,910000004,910000005)").update();
 		jdbc.sql("DELETE FROM users WHERE id=:userId").param("userId", USER_ID).update();
 		jdbc.sql("INSERT INTO users (id,status) OVERRIDING SYSTEM VALUE VALUES (:userId,'ACTIVE')")
 				.param("userId", USER_ID).update();
@@ -63,6 +64,7 @@ class FavoriteGroupPostgresTests {
 		clearGroups();
 		jdbc.sql("DELETE FROM user_sessions WHERE user_id=:userId").param("userId", USER_ID).update();
 		jdbc.sql("DELETE FROM users WHERE id=910000002").update();
+		jdbc.sql("DELETE FROM users WHERE id IN (910000003,910000004,910000005)").update();
 		jdbc.sql("DELETE FROM users WHERE id=:userId").param("userId", USER_ID).update();
 	}
 
@@ -122,17 +124,23 @@ class FavoriteGroupPostgresTests {
 		long disbandedGroup = seedGroup();
 		long otherUserGroup = seedGroup();
 		jdbc.sql("INSERT INTO users (id,status) OVERRIDING SYSTEM VALUE VALUES (910000002,'ACTIVE')").update();
+		jdbc.sql("INSERT INTO users (id,status) OVERRIDING SYSTEM VALUE VALUES (910000003,'ACTIVE'),(910000004,'WITHDRAWN'),(910000005,'ACTIVE')").update();
 		insertFavorite(USER_ID, activeGroup, "2026-12-10T00:00:00Z");
 		insertFavorite(USER_ID, disbandedGroup, "2026-12-10T00:00:01Z");
 		insertFavorite(910000002, otherUserGroup, "2026-12-10T00:00:02Z");
 		jdbc.sql("UPDATE groups SET status='DISBANDED', disbanded_at=statement_timestamp() WHERE id=:groupId")
 				.param("groupId", disbandedGroup).update();
+		jdbc.sql("INSERT INTO group_members (group_id,user_id,joined_at) VALUES (:groupId,910000003,statement_timestamp()),(:groupId,910000004,statement_timestamp())")
+				.param("groupId", activeGroup).update();
+		jdbc.sql("INSERT INTO group_members (group_id,user_id,joined_at,left_at,leave_reason) VALUES (:groupId,910000005,statement_timestamp()-interval '1 second',statement_timestamp(),'LEFT')")
+				.param("groupId", activeGroup).update();
 
 		var response = mvc.perform(get(favoriteListPath()).header("Authorization", authorization()))
 				.andExpect(status().isOk()).andReturn();
 		var body = tools.jackson.databind.json.JsonMapper.shared().readTree(response.getResponse().getContentAsString());
 		assertEquals(1, body.path("groups").size());
 		assertEquals(activeGroup, body.path("groups").get(0).path("groupId").asLong());
+		assertEquals(1, body.path("groups").get(0).path("memberCount").asInt());
 		assertTrue(body.path("nextCursor").isNull());
 	}
 

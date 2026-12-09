@@ -74,6 +74,7 @@ class OpenApiTests {
 		assertEquals(Set.of("200", "400", "401", "500"), favoriteGroups.path("responses").propertyNames());
 		assertEquals("#/components/schemas/FavoriteGroupsResponse",
 				favoriteGroups.at("/responses/200/content/*~1*/schema/$ref").asString());
+		assertEquals("no-store", favoriteGroups.at("/responses/200/headers/Cache-Control/schema/example").asString());
 		JsonNode myGroups = document.at("/paths/" + pointer("/api/v1/users/me/groups") + "/get");
 		assertTrue(myGroups.at("/security/0").has("accessBearer"));
 		assertEquals(Set.of("200", "401", "500"), myGroups.path("responses").propertyNames());
