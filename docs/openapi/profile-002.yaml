@@ -1,0 +1,58 @@
+openapi: 3.0.3
+info:
+  title: PROFILE-002 내 프로필 수정 화면 초기값 조회
+  version: 1.0.0
+paths:
+  /api/v1/users/me/profile/edit-details:
+    get:
+      operationId: getMyProfileForEdit
+      summary: 내 프로필 수정 화면 초기값 조회
+      description: 본인의 기존 프로필과 성별·본인확인 출생 연도를 반환한다. 출생 연도가 없으면 null을 반환한다.
+      security:
+        - accessBearer: []
+      responses:
+        '200':
+          description: 수정 화면에 필요한 본인 프로필
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MyProfileEditResponse'}
+        '401':
+          description: INVALID_ACCESS_TOKEN
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: './profile-001.yaml#/components/schemas/ErrorResponse'}
+        '403':
+          description: PROFILE_SIGNUP_REQUIRED
+          content:
+            application/json:
+              schema: {$ref: './profile-001.yaml#/components/schemas/ErrorResponse'}
+        '404':
+          description: USER_PROFILE_NOT_FOUND
+          content:
+            application/json:
+              schema: {$ref: './profile-001.yaml#/components/schemas/ErrorResponse'}
+        '500':
+          description: 예상하지 못한 서버 오류
+          content:
+            application/json:
+              schema: {$ref: './profile-001.yaml#/components/schemas/ErrorResponse'}
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    MyProfileEditResponse:
+      type: object
+      required: [profile, gender]
+      properties:
+        profile: {$ref: './profile-001.yaml#/components/schemas/MyProfileResponse'}
+        gender: {type: string, enum: [MALE, FEMALE]}
+        birthYear: {type: integer, format: int32, nullable: true, readOnly: true}

@@ -7,6 +7,13 @@ public final class UserResponse {
 	private UserResponse() {
 	}
 
+	@Schema(name = "MyProfileEditResponse")
+	public record ProfileEdit(
+			@Schema(description = "현재 프로필") Profile profile,
+			@Schema(description = "현재 성별") String gender,
+			@Schema(description = "본인확인 출생 연도", nullable = true, accessMode = Schema.AccessMode.READ_ONLY) Short birthYear) {
+	}
+
 	@Schema(name = "MyProfileResponse")
 	public record Profile(
 			@Schema(description = "닉네임") String nickname,

@@ -31,4 +31,19 @@ public interface UserApi {
 	@GetMapping(path = "/me/profile", produces = MediaType.APPLICATION_JSON_VALUE)
 	ResponseEntity<UserResponse.Profile> getMyProfile(
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
+
+	@Operation(operationId = "getMyProfileForEdit", summary = "내 프로필 수정 화면 초기값 조회",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "200", description = "수정 화면에 필요한 본인 프로필",
+			headers = @Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(schema = @Schema(implementation = UserResponse.ProfileEdit.class)))
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN",
+			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "403", description = "PROFILE_SIGNUP_REQUIRED", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "USER_PROFILE_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping(path = "/me/profile/edit-details", produces = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<UserResponse.ProfileEdit> getMyProfileForEdit(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
 }
