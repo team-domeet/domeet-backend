@@ -6,6 +6,13 @@ import java.util.List;
 import java.util.UUID;
 
 public final class ChatResponse {
+	@Schema(name = "ChatReinviteCandidate")
+	public record ReinviteCandidate(
+			@Schema(description = "재초대 요청에 사용할 회원 ID") long userId,
+			@Schema(description = "공개 닉네임", nullable = true) String nickname,
+			@Schema(description = "공개 사진 키", nullable = true) String profileImageKey) {
+	}
+
 	@Schema(name = "ChatMessageSync")
 	public record MessageSync(
 			@Schema(description = "오래된 순서의 누락 메시지") List<HistoryMessage> messages,

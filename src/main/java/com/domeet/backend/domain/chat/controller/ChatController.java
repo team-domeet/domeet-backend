@@ -34,6 +34,14 @@ public class ChatController implements ChatApi {
 	}
 
 	@Override
+	public ResponseEntity<List<ChatResponse.ReinviteCandidate>> listReinviteCandidates(String authorization, long roomId) {
+		var candidates = messages.listReinviteCandidates(authorization, roomId).stream()
+				.map(item -> new ChatResponse.ReinviteCandidate(item.userId(), item.nickname(), item.profileImageKey()))
+				.toList();
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(candidates);
+	}
+
+	@Override
 	public ResponseEntity<Void> deleteMessage(String authorization, long roomId, long messageId) {
 		messages.deleteForEveryone(authorization, roomId, messageId);
 		return ResponseEntity.noContent().build();

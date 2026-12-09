@@ -40,10 +40,6 @@ public class GroupChatMember {
 		return leftAt;
 	}
 
-	public boolean leftVoluntarily() {
-		return leftAt != null && leaveReason == ChatLeaveReason.VOLUNTARY;
-	}
-
 	protected GroupChatMember() {
 	}
 

@@ -47,7 +47,43 @@ paths:
           description: CHAT_REINVITE_FORBIDDEN. 동일 그룹과 자발적 퇴장 요건 미충족 또는 대상 계정 비활성.
         '404':
           description: CHAT_ROOM_NOT_FOUND. 종료되었거나 요청자가 접근할 수 없는 방.
+  /api/v1/chat-rooms/{roomId}/reinvite-candidates:
+    get:
+      operationId: listOfficialChatReinviteCandidates
+      description: 현재 공식방 참여자에게만 동일 그룹의 재초대 대상을 최근 퇴장 순서로 반환한다.
+      security:
+        - accessBearer: []
+      parameters:
+        - in: path
+          name: roomId
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: 재초대 대상 목록. 대상이 없으면 빈 배열.
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ChatReinviteCandidate'}
+        '401':
+          description: INVALID_ACCESS_TOKEN
+        '403':
+          description: CHAT_REINVITE_FORBIDDEN. 공식 매칭 채팅이 아닌 방.
+        '404':
+          description: CHAT_ROOM_NOT_FOUND. 종료되었거나 요청자가 접근할 수 없는 방.
 components:
+  schemas:
+    ChatReinviteCandidate:
+      type: object
+      required: [userId, nickname, profileImageKey]
+      properties:
+        userId: {type: integer, format: int64}
+        nickname: {type: [string, 'null']}
+        profileImageKey: {type: [string, 'null']}
   securitySchemes:
     accessBearer:
       type: http

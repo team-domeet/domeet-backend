@@ -131,17 +131,36 @@ public class ChatMessageService {
 		var latest = participants.findFirstByChatRoomIdAndUserIdOrderByJoinedAtDescIdDesc(roomId, targetUserId)
 				.orElseThrow(() -> new CustomException(ErrorCode.CHAT_REINVITE_FORBIDDEN));
 		boolean alreadyActive = latest.getLeftAt() == null;
-		if (!alreadyActive && !latest.leftVoluntarily()) {
+		if (alreadyActive) {
+			if (!groupMembers.sharesActiveGroupMembershipSince(access.participant().getUserId(), targetUserId,
+					List.of(match.getRequesterGroupId(), match.getTargetGroupId()), access.now())) {
+				throw new CustomException(ErrorCode.CHAT_REINVITE_FORBIDDEN);
+			}
+			return;
+		}
+		if (reinviteCandidates(access).stream().noneMatch(candidate -> candidate.getUserId() == targetUserId)) {
 			throw new CustomException(ErrorCode.CHAT_REINVITE_FORBIDDEN);
 		}
-		var groupIds = List.of(match.getRequesterGroupId(), match.getTargetGroupId());
-		var membershipCutoff = alreadyActive ? access.now() : latest.getLeftAt();
-		if (!groupMembers.sharesActiveGroupMembershipSince(access.participant().getUserId(), targetUserId, groupIds, membershipCutoff)) {
+		participants.save(new GroupChatMember(roomId, targetUserId, access.now()));
+	}
+
+	@Transactional
+	public List<ReinviteCandidate> listReinviteCandidates(String authorization, long roomId) {
+		return reinviteCandidates(lockActiveParticipation(authorization, roomId)).stream()
+				.map(row -> new ReinviteCandidate(row.getUserId(), row.getNickname(), row.getProfileImageKey()))
+				.toList();
+	}
+
+	private List<GroupChatMemberRepository.ReinviteCandidateRow> reinviteCandidates(WriteAccess access) {
+		var match = access.match();
+		if (match == null) {
 			throw new CustomException(ErrorCode.CHAT_REINVITE_FORBIDDEN);
 		}
-		if (!alreadyActive) {
-			participants.save(new GroupChatMember(roomId, targetUserId, access.now()));
-		}
+		return participants.findReinviteCandidates(access.room().getId(), access.participant().getUserId(),
+				List.of(match.getRequesterGroupId(), match.getTargetGroupId()));
+	}
+
+	public record ReinviteCandidate(long userId, String nickname, String profileImageKey) {
 	}
 
 	private WriteAccess lockActiveParticipation(String authorization, long roomId) {
