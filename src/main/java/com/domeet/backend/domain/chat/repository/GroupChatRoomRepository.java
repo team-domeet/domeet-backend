@@ -16,14 +16,7 @@ public interface GroupChatRoomRepository extends JpaRepository<GroupChatRoom, Lo
 	@Query("""
 			select room.id as roomId, g.id as groupId, g.name as groupName, g.profileImageKey as profileImageKey,
 				latest.content as lastMessagePreview, latest.createdAt as lastMessageAt,
-				(select count(participant.id) from GroupChatMember participant
-				 join User account on account.id = participant.userId and account.status = :userStatus
-				 where participant.chatRoomId = room.id and participant.leftAt is null
-				 and exists (
-				  select 1 from GroupMember membership
-				  where membership.groupId = room.groupId and membership.userId = participant.userId
-				  and membership.leftAt is null
-				 )) as participantCount,
+				profile.nickname as participantNickname, profile.profileImageKey as participantProfileImageKey,
 				(select count(message.id) from ChatMessage message
 				 join GroupChatMember sender on sender.id = message.senderParticipantId
 				 where message.chatRoomId = room.id and sender.userId <> :userId
@@ -33,6 +26,9 @@ public interface GroupChatRoomRepository extends JpaRepository<GroupChatRoom, Lo
 			from GroupChatMember member
 			join GroupChatRoom room on room.id = member.chatRoomId
 			join Group g on g.id = room.groupId
+			join GroupChatMember participant on participant.chatRoomId = room.id and participant.leftAt is null
+			join User account on account.id = participant.userId and account.status = :userStatus
+			left join UserProfile profile on profile.userId = participant.userId
 			left join ChatReadPosition position on position.participantId = member.id
 			left join position.lastReadMessage lastRead
 			left join lateral (
@@ -47,18 +43,23 @@ public interface GroupChatRoomRepository extends JpaRepository<GroupChatRoom, Lo
 				select 1 from GroupMember membership
 				where membership.groupId = g.id and membership.userId = :userId and membership.leftAt is null
 			)
-			order by latest.createdAt desc nulls last, room.createdAt desc, room.id desc
+			and exists (
+				select 1 from GroupMember membership
+				where membership.groupId = g.id and membership.userId = participant.userId and membership.leftAt is null
+			)
+			order by latest.createdAt desc nulls last, room.createdAt desc, room.id desc, participant.joinedAt, participant.id
 			""")
-	List<RoomSummary> findRoomsForMember(@Param("userId") long userId, @Param("status") GroupStatus status,
+	List<RoomParticipantRow> findRoomParticipantsForMember(@Param("userId") long userId, @Param("status") GroupStatus status,
 			@Param("userStatus") UserStatus userStatus);
 
-	interface RoomSummary {
+	interface RoomParticipantRow {
 		long getRoomId();
 		long getGroupId();
 		String getGroupName();
 		String getProfileImageKey();
 		long getUnreadCount();
-		long getParticipantCount();
+		String getParticipantNickname();
+		String getParticipantProfileImageKey();
 		String getLastMessagePreview();
 		Instant getLastMessageAt();
 	}
