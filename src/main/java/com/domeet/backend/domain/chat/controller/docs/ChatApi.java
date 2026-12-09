@@ -28,6 +28,20 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 @RequestMapping("/api/v1/chat-rooms")
 public interface ChatApi {
+	@Operation(operationId = "listOfficialChatReinviteCandidates", summary = "공식 매칭 채팅방 재초대 대상 조회",
+			description = "같은 그룹 소속을 유지한 활성 회원 중 현재 공식방에 재초대할 수 있는 대상만 반환한다.",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "200", description = "최근 퇴장 순서의 재초대 대상",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(array = @ArraySchema(schema = @Schema(implementation = ChatResponse.ReinviteCandidate.class))))
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "403", description = "CHAT_REINVITE_FORBIDDEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "CHAT_ROOM_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping(path = "/{roomId}/reinvite-candidates", produces = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<List<ChatResponse.ReinviteCandidate>> listReinviteCandidates(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("roomId") long roomId);
+
 	@Operation(operationId = "reinviteOfficialChatRoomMember", summary = "공식 매칭 채팅방 재초대",
 			description = "같은 그룹의 현재 참여자가 자발적으로 퇴장한 회원을 즉시 재입장시킨다. 이미 참여 중이면 기존 참여를 유지한다.",
 			security = @SecurityRequirement(name = "accessBearer"))

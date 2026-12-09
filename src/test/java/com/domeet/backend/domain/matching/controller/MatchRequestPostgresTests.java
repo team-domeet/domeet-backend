@@ -473,6 +473,15 @@ class MatchRequestPostgresTests {
 		mvc.perform(put(invitePath, roomId, targetUserId).header("Authorization", sender))
 				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CHAT_REINVITE_FORBIDDEN"));
 		String sameGroupParticipant = authorization(FIRST_USER_ID + 3);
+		String candidatesPath = "/api/v1/chat-rooms/{roomId}/reinvite-candidates";
+		mvc.perform(get(candidatesPath, roomId).header("Authorization", sameGroupParticipant))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+				.andExpect(jsonPath("$[0].userId").value(targetUserId))
+				.andExpect(jsonPath("$[0].gender").doesNotExist())
+				.andExpect(jsonPath("$[0].region").doesNotExist());
+		mvc.perform(get(candidatesPath, roomId).header("Authorization", sender))
+				.andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+		mvc.perform(get(candidatesPath, roomId).header("Authorization", departing)).andExpect(status().isNotFound());
 		var inviteStart = new CountDownLatch(1);
 		try (var executor = Executors.newFixedThreadPool(2)) {
 			java.util.concurrent.Callable<Integer> reinvite = () -> {
@@ -488,6 +497,8 @@ class MatchRequestPostgresTests {
 		}
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM group_chat_members WHERE chat_room_id=:room AND user_id=:user AND left_at IS NULL")
 				.param("room", roomId).param("user", targetUserId).query(Integer.class).single());
+		mvc.perform(get(candidatesPath, roomId).header("Authorization", sameGroupParticipant))
+				.andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
 		mvc.perform(get(searchPath, roomId).header("Authorization", departing).param("keyword", "fixture"))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.messages").isEmpty());
 		mvc.perform(get(sourcePath, roomId, messageId).header("Authorization", departing)).andExpect(status().isNotFound());
@@ -499,6 +510,7 @@ class MatchRequestPostgresTests {
 				.param("id", targetGroup).query(Integer.class).single());
 		mvc.perform(get(sourcePath, roomId, messageId).header("Authorization", sender)).andExpect(status().isNotFound());
 		mvc.perform(put(invitePath, roomId, targetUserId).header("Authorization", sender)).andExpect(status().isNotFound());
+		mvc.perform(get(candidatesPath, roomId).header("Authorization", sender)).andExpect(status().isNotFound());
 	}
 
 	@Test
