@@ -18,3 +18,9 @@
 - [#84](https://github.com/team-domeet/domeet-backend/issues/84) · [API 계약](../openapi/chat-002.yaml)
 - 삭제 시 `content`를 제거하고 `is_deleted`와 `deleted_at`을 저장한다. 메시지 ID와 전송 시각을 유지해 조회 순서와 읽음 위치를 보존한다.
 - 기존 채팅 전송과 같은 그룹 잠금을 사용한다. 삭제된 요청 ID는 유지하며 전송 재시도 시 409를 반환한다.
+
+## 공식 매칭 채팅방 참여 이력
+
+- V22는 [논리 ERD](https://app.notion.com/p/416f7bfe3aab811f85fcd50d790cdb53)의 채팅 참여 이력 사유를 기존 `group_chat_members.leave_reason`에 반영한다. 자발적 퇴장은 `VOLUNTARY`, 그룹 소속 종료는 `GROUP_MEMBERSHIP_ENDED`를 저장한다.
+- 기존 퇴장 이력의 사유는 NULL로 보존한다. 자발적 퇴장 기록이 확인된 경우에만 재초대한다.
+- 공식방 재초대는 기존 매칭 행 잠금 안에서 동일 그룹의 연속 소속과 활성 계정을 확인하고 별도 참여 이력을 생성한다. 기존 부분 유일 인덱스로 사용자별 활성 참여 한 건을 유지한다.

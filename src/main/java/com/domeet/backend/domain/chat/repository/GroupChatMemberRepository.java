@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface GroupChatMemberRepository extends JpaRepository<GroupChatMember, Long> {
 	Optional<GroupChatMember> findByChatRoomIdAndUserIdAndLeftAtIsNull(long chatRoomId, long userId);
 
+	Optional<GroupChatMember> findFirstByChatRoomIdAndUserIdOrderByJoinedAtDescIdDesc(long chatRoomId, long userId);
+
 	@org.springframework.data.jpa.repository.Query("""
 			select count(member) from GroupChatMember member, User account
 			where member.chatRoomId = :roomId and member.leftAt is null and member.userId <> :departingUserId

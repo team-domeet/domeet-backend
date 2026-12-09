@@ -2,6 +2,7 @@ package com.domeet.backend.domain.chat.service;
 
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.chat.entity.ChatMessage;
+import com.domeet.backend.domain.chat.entity.ChatLeaveReason;
 import com.domeet.backend.domain.chat.entity.ChatReadPosition;
 import com.domeet.backend.domain.chat.entity.GroupChatMember;
 import com.domeet.backend.domain.chat.entity.GroupChatRoom;
@@ -111,12 +112,35 @@ public class ChatMessageService {
 			throw new CustomException(ErrorCode.CHAT_ROOM_LEAVE_UNSUPPORTED);
 		}
 		var participant = access.participant();
-		participant.leave(access.now());
+		participant.leave(access.now(), ChatLeaveReason.VOLUNTARY);
 		long userId = participant.getUserId();
 		if (participants.countActiveParticipantsFromGroupExcluding(roomId, match.getRequesterGroupId(), userId) == 0
 				|| participants.countActiveParticipantsFromGroupExcluding(roomId, match.getTargetGroupId(), userId) == 0) {
 			access.room().close(access.now());
 			match.end(access.now());
+		}
+	}
+
+	@Transactional
+	public void reinviteOfficialRoomMember(String authorization, long roomId, long targetUserId) {
+		var access = lockActiveParticipation(authorization, roomId);
+		var match = access.match();
+		if (match == null) {
+			throw new CustomException(ErrorCode.CHAT_REINVITE_FORBIDDEN);
+		}
+		var latest = participants.findFirstByChatRoomIdAndUserIdOrderByJoinedAtDescIdDesc(roomId, targetUserId)
+				.orElseThrow(() -> new CustomException(ErrorCode.CHAT_REINVITE_FORBIDDEN));
+		boolean alreadyActive = latest.getLeftAt() == null;
+		if (!alreadyActive && !latest.leftVoluntarily()) {
+			throw new CustomException(ErrorCode.CHAT_REINVITE_FORBIDDEN);
+		}
+		var groupIds = List.of(match.getRequesterGroupId(), match.getTargetGroupId());
+		var membershipCutoff = alreadyActive ? access.now() : latest.getLeftAt();
+		if (!groupMembers.sharesActiveGroupMembershipSince(access.participant().getUserId(), targetUserId, groupIds, membershipCutoff)) {
+			throw new CustomException(ErrorCode.CHAT_REINVITE_FORBIDDEN);
+		}
+		if (!alreadyActive) {
+			participants.save(new GroupChatMember(roomId, targetUserId, access.now()));
 		}
 	}
 

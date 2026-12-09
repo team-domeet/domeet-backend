@@ -41,6 +41,19 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 
 	boolean existsByGroupIdAndUserIdAndLeftAtIsNull(long groupId, long userId);
 
+	@Query("""
+			select count(target) > 0 from GroupMember target
+			join Group g on g.id = target.groupId
+			join User account on account.id = target.userId
+			where target.userId = :targetUserId and target.leftAt is null
+				and target.groupId in :groupIds and target.joinedAt <= :membershipCutoff
+				and g.status = com.domeet.backend.domain.group.enums.GroupStatus.ACTIVE
+				and account.status = com.domeet.backend.domain.user.enums.UserStatus.ACTIVE
+				and exists (select inviter.id from GroupMember inviter
+					where inviter.groupId = target.groupId and inviter.userId = :inviterUserId and inviter.leftAt is null)
+			""")
+	boolean sharesActiveGroupMembershipSince(long inviterUserId, long targetUserId, List<Long> groupIds, Instant membershipCutoff);
+
 	@Query("select distinct m.userId from GroupMember m, User u, Group g where m.groupId in (:groupIds) and m.leftAt is null and u.id = m.userId and u.status = :status and g.id = m.groupId and g.status = com.domeet.backend.domain.group.enums.GroupStatus.ACTIVE order by m.userId")
 	List<Long> findActiveUserIds(List<Long> groupIds, UserStatus status);
 

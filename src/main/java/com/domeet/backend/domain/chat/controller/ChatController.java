@@ -28,6 +28,12 @@ public class ChatController implements ChatApi {
 	}
 
 	@Override
+	public ResponseEntity<Void> reinviteOfficialRoomMember(String authorization, long roomId, long userId) {
+		messages.reinviteOfficialRoomMember(authorization, roomId, userId);
+		return ResponseEntity.noContent().build();
+	}
+
+	@Override
 	public ResponseEntity<Void> deleteMessage(String authorization, long roomId, long messageId) {
 		messages.deleteForEveryone(authorization, roomId, messageId);
 		return ResponseEntity.noContent().build();

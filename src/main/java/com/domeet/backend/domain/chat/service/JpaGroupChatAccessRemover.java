@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.chat.service;
 
+import com.domeet.backend.domain.chat.entity.ChatLeaveReason;
 import com.domeet.backend.domain.chat.repository.GroupChatMemberRepository;
 import com.domeet.backend.domain.chat.repository.GroupChatRoomRepository;
 import com.domeet.backend.domain.group.service.GroupChatAccessRemover;
@@ -30,7 +31,7 @@ public class JpaGroupChatAccessRemover implements GroupChatAccessRemover {
 	public void removeChatAccess(long groupId, long userId, Instant leftAt) {
 		rooms.findByGroupId(groupId)
 				.flatMap(room -> members.findByChatRoomIdAndUserIdAndLeftAtIsNull(room.getId(), userId))
-				.ifPresent(member -> member.leave(leftAt));
+				.ifPresent(member -> member.leave(leftAt, ChatLeaveReason.GROUP_MEMBERSHIP_ENDED));
 		for (var match : matches.lockMatchedByGroupId(groupId)) {
 			var room = rooms.findByMatchRequestId(match.getId()).orElse(null);
 			if (room == null || room.isClosed()) {
@@ -41,7 +42,7 @@ public class JpaGroupChatAccessRemover implements GroupChatAccessRemover {
 			boolean remainsInOtherGroup = groupMembers.existsByGroupIdAndUserIdAndLeftAtIsNull(otherGroupId, userId);
 			if (!remainsInOtherGroup) {
 				members.findByChatRoomIdAndUserIdAndLeftAtIsNull(room.getId(), userId)
-						.ifPresent(member -> member.leave(leftAt));
+						.ifPresent(member -> member.leave(leftAt, ChatLeaveReason.GROUP_MEMBERSHIP_ENDED));
 			}
 			if (members.countActiveParticipantsFromGroupExcluding(room.getId(), groupId, userId) == 0) {
 				room.close(leftAt);
