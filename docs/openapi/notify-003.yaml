@@ -27,6 +27,24 @@ paths:
           description: 잘못된 beforeId
         '401':
           description: INVALID_ACCESS_TOKEN
+  /api/v1/notifications/{notificationId}/read:
+    put:
+      operationId: markMyNotificationRead
+      description: 본인의 미만료 알림을 읽음 처리한다. 최초 읽음 시각을 유지하며 읽음 후 다음 목록 응답에 readAt이 표시된다.
+      security:
+        - accessBearer: []
+      parameters:
+        - in: path
+          name: notificationId
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '204':
+          description: 읽음 처리 완료
+        '401':
+          description: INVALID_ACCESS_TOKEN
+        '404':
+          description: NOTIFICATION_NOT_FOUND. 존재하지 않거나 기간이 지났거나 다른 회원의 알림.
 components:
   securitySchemes:
     accessBearer:

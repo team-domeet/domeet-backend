@@ -16,6 +16,12 @@ public class NotificationController implements NotificationApi {
 	}
 
 	@Override
+	public ResponseEntity<Void> markRead(String authorization, long notificationId) {
+		notifications.markRead(authorization, notificationId);
+		return ResponseEntity.noContent().build();
+	}
+
+	@Override
 	public ResponseEntity<NotificationResponse.InboxPage> list(String authorization, Long beforeId) {
 		var page = notifications.listInbox(authorization, beforeId);
 		var items = page.notifications().stream().map(item -> new NotificationResponse.InboxItem(item.id(),
