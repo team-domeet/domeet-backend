@@ -9,6 +9,17 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface InboxNotificationRepository extends JpaRepository<InboxNotification, Long> {
+	// Another cleanup worker can process a separate batch without waiting for locked rows.
+	@Modifying(flushAutomatically = true)
+	@Query(value = """
+			DELETE FROM notifications WHERE id IN (
+				SELECT id FROM notifications WHERE expires_at <= :now
+				ORDER BY expires_at, id
+				LIMIT :batchSize FOR UPDATE SKIP LOCKED
+			)
+			""", nativeQuery = true)
+	int deleteExpiredBatch(Instant now, int batchSize);
+
 	// PostgreSQL rechecks the row under the update lock, preserving the first concurrent read.
 	@Modifying
 	@Query(value = """
