@@ -73,7 +73,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         senderUserId: {type: integer, format: int64}
-        content: {type: string}
+        content: {type: string, description: 삭제된 메시지는 삭제 안내 문구 반환.}
         createdAt: {type: string, format: date-time}
         unreadParticipantCount:
           type: integer

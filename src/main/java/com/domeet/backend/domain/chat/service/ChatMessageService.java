@@ -16,6 +16,7 @@ import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ChatMessageService {
 	private static final int HISTORY_PAGE_SIZE = 30;
+	private static final Duration DELETION_WINDOW = Duration.ofHours(24);
 	private static final Instant CURSOR_LIMIT = Instant.parse("+10000-01-01T00:00:00Z");
 	private final LoginSessionService sessions;
 	private final GroupChatRoomRepository rooms;
@@ -56,10 +58,31 @@ public class ChatMessageService {
 		long participantId = access.participant().getId();
 		var message = messages.findByChatRoomIdAndSenderParticipantIdAndClientMessageId(roomId, participantId, clientMessageId)
 				.orElseGet(() -> messages.save(new ChatMessage(roomId, participantId, clientMessageId, content, access.now())));
+		if (message.isDeleted()) {
+			throw new CustomException(ErrorCode.CHAT_MESSAGE_DELETED);
+		}
 		if (!message.getContent().equals(content)) {
 			throw new CustomException(ErrorCode.CHAT_MESSAGE_ID_CONFLICT);
 		}
 		return new SentMessage(message.getId(), roomId, clientMessageId, message.getContent(), message.getCreatedAt());
+	}
+
+	@Transactional
+	public void deleteForEveryone(String authorization, long roomId, long messageId) {
+		var access = lockActiveParticipation(authorization, roomId);
+		var participant = access.participant();
+		var message = messages.findByIdAndChatRoomIdAndCreatedAtGreaterThanEqual(messageId, roomId, participant.getJoinedAt())
+				.orElseThrow(() -> new CustomException(ErrorCode.CHAT_MESSAGE_NOT_FOUND));
+		if (!message.wasSentBy(participant.getId())) {
+			throw new CustomException(ErrorCode.CHAT_MESSAGE_DELETE_FORBIDDEN);
+		}
+		if (message.isDeleted()) {
+			return;
+		}
+		if (access.now().isAfter(message.getCreatedAt().plus(DELETION_WINDOW))) {
+			throw new CustomException(ErrorCode.CHAT_MESSAGE_DELETE_EXPIRED);
+		}
+		message.deleteForEveryone(access.now());
 	}
 
 	@Transactional
@@ -108,7 +131,8 @@ public class ChatMessageService {
 			return new History(List.of(), null);
 		}
 		var items = rows.stream().limit(HISTORY_PAGE_SIZE)
-				.map(row -> new HistoryMessage(row.getId(), row.getSenderUserId(), row.getContent(), row.getCreatedAt(),
+				.map(row -> new HistoryMessage(row.getId(), row.getSenderUserId(),
+						row.getContent() == null ? ChatMessage.DELETED_CONTENT : row.getContent(), row.getCreatedAt(),
 						row.getUnreadParticipantCount()))
 				.toList();
 		var last = items.getLast();

@@ -22,6 +22,12 @@ public class ChatController implements ChatApi {
 	}
 
 	@Override
+	public ResponseEntity<Void> deleteMessage(String authorization, long roomId, long messageId) {
+		messages.deleteForEveryone(authorization, roomId, messageId);
+		return ResponseEntity.noContent().build();
+	}
+
+	@Override
 	public ResponseEntity<Void> markRead(String authorization, long roomId, ChatRequest.ReadPosition request) {
 		messages.markRead(authorization, roomId, request.messageId());
 		return ResponseEntity.noContent().build();

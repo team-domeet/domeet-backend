@@ -45,6 +45,7 @@ class OpenApiTests {
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/reject", "/api/v1/chat-rooms",
 				"/api/v1/users/me/favorite-groups/{groupId}", "/api/v1/groups/{targetGroupId}/match-requests",
 				"/api/v1/chat-rooms/{roomId}/messages", "/api/v1/chat-rooms/{roomId}/read-position",
+				"/api/v1/chat-rooms/{roomId}/messages/{messageId}",
 				"/api/v1/match-requests/{matchRequestId}/votes",
 				"/api/v1/match-requests/{matchRequestId}/vote-status"),
 				document.path("paths").propertyNames());
@@ -99,6 +100,9 @@ class OpenApiTests {
 		assertEquals(Set.of("204", "400", "401", "404", "500"), readPosition.path("responses").propertyNames());
 		assertTrue(chatRooms.at("/security/0").has("accessBearer"));
 		JsonNode sendMessage = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/messages") + "/post");
+		JsonNode deleteMessage = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/messages/{messageId}") + "/delete");
+		assertTrue(deleteMessage.at("/security/0").has("accessBearer"));
+		assertEquals(Set.of("204", "400", "401", "403", "404", "409", "500"), deleteMessage.path("responses").propertyNames());
 		JsonNode messageHistory = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/messages") + "/get");
 		assertTrue(messageHistory.at("/security/0").has("accessBearer"));
 		assertEquals(Set.of("200", "400", "401", "404", "500"), messageHistory.path("responses").propertyNames());

@@ -48,7 +48,59 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: CHAT_MESSAGE_ID_CONFLICT. 같은 참여 이력에서 동일 ID가 다른 본문에 사용됨.
+          description: CHAT_MESSAGE_ID_CONFLICT 또는 CHAT_MESSAGE_DELETED. 동일 ID가 다른 본문에 사용됐거나 이미 삭제된 메시지의 ID임.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 예상하지 못한 서버 오류
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /api/v1/chat-rooms/{roomId}/messages/{messageId}:
+    delete:
+      operationId: deleteChatMessageForEveryone
+      summary: 우리 그룹 채팅 메시지 모두에게 삭제
+      description: 최초 전송 후 정확히 24시간까지 현재 참여 구간의 본인 메시지를 삭제한다. 이미 삭제한 본인 메시지는 같은 권한이 유효한 동안 재요청할 수 있다.
+      security:
+        - accessBearer: []
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema: {type: integer, format: int64}
+        - name: messageId
+          in: path
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '204':
+          description: 삭제 완료 또는 이미 삭제된 본인 메시지
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: INVALID_ACCESS_TOKEN
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '403':
+          description: CHAT_MESSAGE_DELETE_FORBIDDEN
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: CHAT_ROOM_NOT_FOUND 또는 CHAT_MESSAGE_NOT_FOUND
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: CHAT_MESSAGE_DELETE_EXPIRED
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}

@@ -12,6 +12,8 @@ import java.util.UUID;
 @Entity
 @Table(name = "chat_messages")
 public class ChatMessage {
+	public static final String DELETED_CONTENT = "삭제된 메시지입니다.";
+
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
@@ -21,8 +23,12 @@ public class ChatMessage {
 	private Long senderParticipantId;
 	@Column(name = "client_message_id", nullable = false, updatable = false)
 	private UUID clientMessageId;
-	@Column(nullable = false, updatable = false, columnDefinition = "text")
+	@Column(columnDefinition = "text")
 	private String content;
+	@Column(name = "is_deleted", nullable = false)
+	private boolean deleted;
+	@Column(name = "deleted_at")
+	private Instant deletedAt;
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
@@ -43,6 +49,20 @@ public class ChatMessage {
 
 	public String getContent() {
 		return content;
+	}
+
+	public boolean isDeleted() {
+		return deleted;
+	}
+
+	public boolean wasSentBy(long participantId) {
+		return senderParticipantId == participantId;
+	}
+
+	public void deleteForEveryone(Instant deletedAt) {
+		this.content = null;
+		this.deleted = true;
+		this.deletedAt = deletedAt;
 	}
 
 	public Instant getCreatedAt() {
