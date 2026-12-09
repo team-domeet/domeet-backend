@@ -70,6 +70,23 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 		Long getAnchorId();
 	}
 
+	@Query(MESSAGE_FIELDS + ACTIVE_ROOM + """
+			left join ChatMessage message on message.chatRoomId = room.id and message.createdAt >= viewer.joinedAt
+				and message.deleted = false and locate(lower(:keyword), lower(message.content)) > 0
+				and (:firstPage = true or message.createdAt < :beforeTime
+					or (message.createdAt = :beforeTime and message.id < :beforeId))
+			""" + ACTIVE_VIEWER + """
+			order by message.createdAt desc, message.id desc
+			""")
+	List<HistoryRow> findSearchResults(long roomId, long userId, GroupStatus status, String keyword,
+			boolean firstPage, Instant beforeTime, long beforeId, Pageable pageable);
+
+	@Query(MESSAGE_FIELDS + ACTIVE_ROOM + """
+			left join ChatMessage message on message.id = :messageId and message.chatRoomId = room.id
+				and message.createdAt >= viewer.joinedAt and message.deleted = false and message.content is not null
+			""" + ACTIVE_VIEWER)
+	Optional<HistoryRow> findSearchSource(long roomId, long userId, GroupStatus status, long messageId);
+
 	interface HistoryRow {
 		Long getId();
 		Long getSenderUserId();

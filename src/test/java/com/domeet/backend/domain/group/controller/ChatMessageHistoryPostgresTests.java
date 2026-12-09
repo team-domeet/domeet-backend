@@ -28,6 +28,38 @@ class ChatMessageHistoryPostgresTests extends GroupTestSupport {
 	private static final long MEMBER = 900000002;
 
 	@Test
+	void searchesLiteralTextAndRechecksAccessWhenOpeningTheSource() throws Exception {
+		long groupId = seedGroupWithChat(LEADER);
+		long roomId = roomId(groupId);
+		String leader = authorization(LEADER);
+		String member = authorization(MEMBER);
+		long earlier = send(roomId, leader, "prior % text");
+		join(groupId, leader, member);
+		send(roomId, leader, "unrelated text");
+		long visible = send(roomId, leader, "current % text");
+		var search = "/api/v1/chat-rooms/{roomId}/messages/search";
+		var source = "/api/v1/chat-rooms/{roomId}/messages/{messageId}";
+
+		mvc.perform(get(search, roomId).header("Authorization", member).param("keyword", " % "))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.messages.length()").value(1))
+				.andExpect(jsonPath("$.messages[0].id").value(visible));
+		mvc.perform(get(source, roomId, visible).header("Authorization", member))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.content").value("current % text"));
+		mvc.perform(get(source, roomId, earlier).header("Authorization", member))
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("CHAT_MESSAGE_NOT_FOUND"));
+		mvc.perform(delete(source, roomId, visible).header("Authorization", leader)).andExpect(status().isNoContent());
+		mvc.perform(get(search, roomId).header("Authorization", member).param("keyword", "%"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.messages").isEmpty());
+		mvc.perform(get(source, roomId, visible).header("Authorization", member))
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("CHAT_MESSAGE_NOT_FOUND"));
+		jdbc.sql("UPDATE groups SET status='DISBANDED', disbanded_at=statement_timestamp() WHERE id=:id")
+				.param("id", groupId).update();
+		mvc.perform(get(search, roomId).header("Authorization", member).param("keyword", "%"))
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("CHAT_ROOM_NOT_FOUND"));
+	}
+
+	@Test
 	void pagesWithoutDuplicatesOrGapsWhenTimestampsTie() throws Exception {
 		long roomId = roomId(seedGroupWithChat(LEADER));
 		String leader = authorization(LEADER);
@@ -41,7 +73,11 @@ class ChatMessageHistoryPostgresTests extends GroupTestSupport {
 		JsonNode first = body(history(roomId, leader, null).andExpect(header().string("Cache-Control", "no-store")));
 		assertEquals(30, first.path("messages").size());
 		String cursor = first.path("nextCursor").asString();
+		var search = "/api/v1/chat-rooms/{roomId}/messages/search";
+		assertEquals(first, body(mvc.perform(get(search, roomId).header("Authorization", leader).param("keyword", "MESSAGE"))));
 		JsonNode second = body(history(roomId, leader, cursor));
+		assertEquals(second, body(mvc.perform(get(search, roomId).header("Authorization", leader)
+				.param("keyword", "message").param("cursor", cursor))));
 		assertEquals(5, second.path("messages").size());
 		assertTrue(second.path("nextCursor").isNull());
 		var ids = new HashSet<Long>();

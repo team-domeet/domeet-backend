@@ -124,6 +124,34 @@ public class ChatMessageService {
 		var before = cursor == null ? new HistoryCursor(Instant.EPOCH, 0) : decodeCursor(roomId, cursor);
 		var rows = messages.findVisibleHistory(roomId, userId, GroupStatus.ACTIVE, cursor == null,
 				before.createdAt(), before.id(), PageRequest.of(0, HISTORY_PAGE_SIZE + 1));
+		return historyPage(roomId, rows);
+	}
+
+	@Transactional(readOnly = true)
+	public History search(String authorization, long roomId, String keyword, String cursor) {
+		long userId = sessions.requireActiveMember(authorization);
+		String query = keyword.strip();
+		if (query.isEmpty() || query.codePointCount(0, query.length()) > 100 || query.indexOf(0) >= 0) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		var before = cursor == null ? new HistoryCursor(Instant.EPOCH, 0) : decodeCursor(roomId, cursor);
+		var rows = messages.findSearchResults(roomId, userId, GroupStatus.ACTIVE, query, cursor == null,
+				before.createdAt(), before.id(), PageRequest.of(0, HISTORY_PAGE_SIZE + 1));
+		return historyPage(roomId, rows);
+	}
+
+	@Transactional(readOnly = true)
+	public HistoryMessage searchSource(String authorization, long roomId, long messageId) {
+		long userId = sessions.requireActiveMember(authorization);
+		var row = messages.findSearchSource(roomId, userId, GroupStatus.ACTIVE, messageId)
+				.orElseThrow(() -> new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND));
+		if (row.getId() == null) {
+			throw new CustomException(ErrorCode.CHAT_MESSAGE_NOT_FOUND);
+		}
+		return historyMessage(row);
+	}
+
+	private History historyPage(long roomId, List<ChatMessageRepository.HistoryRow> rows) {
 		if (rows.isEmpty()) {
 			throw new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND);
 		}

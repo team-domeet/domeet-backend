@@ -1,0 +1,74 @@
+openapi: 3.1.0
+info:
+  title: 두밋 CHAT-004 채팅방 텍스트 메시지 검색
+  version: v1
+paths:
+  /api/v1/chat-rooms/{roomId}/messages/search:
+    get:
+      operationId: searchChatMessages
+      description: 현재 구현된 우리 그룹 채팅방의 접근 가능한 텍스트를 검색한다. 삭제된 메시지와 현재 참여 이전 메시지는 제외한다. 최대 30건을 전송 시각과 메시지 ID 내림차순으로 반환한다.
+      security:
+        - accessBearer: []
+      parameters:
+        - {$ref: '#/components/parameters/RoomId'}
+        - in: query
+          name: keyword
+          required: true
+          description: 앞뒤 공백을 제거한 1~100자. 대소문자를 무시하고 입력 문자열 그대로 부분 일치 검색한다.
+          schema: {type: string}
+        - in: query
+          name: cursor
+          description: 같은 검색어로 다음 페이지를 요청할 때 직전 응답의 nextCursor 사용.
+          schema: {type: string}
+      responses:
+        '200':
+          description: 검색 결과
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: './chat-003.yaml#/components/schemas/ChatMessageHistory'}
+        '400':
+          description: 잘못된 검색어 또는 커서
+        '401':
+          description: INVALID_ACCESS_TOKEN
+        '404':
+          description: CHAT_ROOM_NOT_FOUND
+  /api/v1/chat-rooms/{roomId}/messages/{messageId}:
+    get:
+      operationId: getChatSearchSource
+      description: 원문 조회 시점에 현재 참여 이력 및 메시지 삭제 여부를 다시 확인한다.
+      security:
+        - accessBearer: []
+      parameters:
+        - {$ref: '#/components/parameters/RoomId'}
+        - in: path
+          name: messageId
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: 선택한 원문 메시지
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: './chat-003.yaml#/components/schemas/ChatHistoryMessage'}
+        '401':
+          description: INVALID_ACCESS_TOKEN
+        '404':
+          description: CHAT_ROOM_NOT_FOUND 또는 CHAT_MESSAGE_NOT_FOUND
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    RoomId:
+      in: path
+      name: roomId
+      required: true
+      schema: {type: integer, format: int64}

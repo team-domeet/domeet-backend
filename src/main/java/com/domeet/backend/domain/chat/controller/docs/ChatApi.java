@@ -28,6 +28,34 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 @RequestMapping("/api/v1/chat-rooms")
 public interface ChatApi {
+	@Operation(operationId = "searchChatMessages", summary = "채팅방 텍스트 메시지 검색",
+			description = "현재 참여 구간에서 삭제되지 않은 텍스트를 최신순으로 최대 30건 반환한다.",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "200", description = "검색 결과와 다음 페이지 커서",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(schema = @Schema(implementation = ChatResponse.MessageHistory.class)))
+	@ApiResponse(responseCode = "400", description = "잘못된 검색어 또는 커서", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "CHAT_ROOM_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping(path = "/{roomId}/messages/search", produces = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<ChatResponse.MessageHistory> searchMessages(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("roomId") long roomId, @RequestParam("keyword") String keyword,
+			@RequestParam(value = "cursor", required = false) String cursor);
+
+	@Operation(operationId = "getChatSearchSource", summary = "채팅 검색 결과 원문 조회",
+			description = "선택한 메시지가 현재 참여 구간에 속하고 삭제되지 않았는지 다시 확인한다.",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "200", description = "선택한 원문 메시지",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(schema = @Schema(implementation = ChatResponse.HistoryMessage.class)))
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "CHAT_ROOM_NOT_FOUND 또는 CHAT_MESSAGE_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping(path = "/{roomId}/messages/{messageId}", produces = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<ChatResponse.HistoryMessage> getSearchSource(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("roomId") long roomId, @PathVariable("messageId") long messageId);
+
 	@Operation(operationId = "syncChatMessages", summary = "채팅 재연결 시 누락 메시지 조회",
 			description = "같은 방의 현재 참여 구간에 속한 기준 메시지 이후 메시지를 오래된 순서로 최대 30건 반환한다.",
 			security = @SecurityRequirement(name = "accessBearer"))
