@@ -26,6 +26,16 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 			""")
 	List<Long> findActiveGroupIdsNewestFirst(long userId);
 
+	@Query("""
+			select m.groupId as groupId, g.name as name, g.profileImageKey as profileImageKey, m.joinedAt as joinedAt
+			from GroupMember m, Group g, User u
+			where m.groupId = g.id and m.userId = :userId and m.leftAt is null
+				and g.status = com.domeet.backend.domain.group.enums.GroupStatus.ACTIVE
+				and u.id = m.userId and u.status = com.domeet.backend.domain.user.enums.UserStatus.ACTIVE
+			order by m.joinedAt desc, m.createdAt desc, m.groupId desc
+			""")
+	List<ActiveGroupContext> findActiveGroupContexts(long userId);
+
 	@Query("select count(m) from GroupMember m, User u where m.groupId = :groupId and m.leftAt is null and u.id = m.userId and u.status = :status")
 	long countActiveMembers(long groupId, UserStatus status);
 
@@ -93,5 +103,12 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 		Long getGroupMemberId();
 		Long getUserId();
 		Boolean getEligible();
+	}
+
+	interface ActiveGroupContext {
+		Long getGroupId();
+		String getName();
+		String getProfileImageKey();
+		Instant getJoinedAt();
 	}
 }

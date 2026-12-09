@@ -76,7 +76,6 @@ public enum ErrorCode {
 	MATCH_GROUP_ACTIVE_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "그룹당 진행 중인 매칭은 최대 5건까지 가능합니다."),
 	MATCH_PAIR_ALREADY_IN_PROGRESS(HttpStatus.CONFLICT, "두 그룹 간 진행 중인 매칭 신청이 있습니다."),
 	MATCH_REAPPLICATION_COOLDOWN(HttpStatus.CONFLICT, "이전 투표 종료 후 7일이 지나야 다시 신청할 수 있습니다."),
-	MATCH_INTEGRATION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "현재 선택 그룹 정보를 사용할 수 없습니다."),
 	MATCH_REQUEST_NOT_FOUND(HttpStatus.NOT_FOUND, "매칭 요청을 찾을 수 없습니다."),
 	MATCH_VOTE_FORBIDDEN(HttpStatus.FORBIDDEN, "현재 이 투표에 참여할 수 없습니다."),
 	MATCH_VOTE_CLOSED(HttpStatus.CONFLICT, "투표가 종료되었거나 마감되었습니다."),

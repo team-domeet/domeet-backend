@@ -509,6 +509,32 @@ class MatchRequestPostgresTests {
 	}
 
 	@Test
+	void usesThePersistedCurrentGroupWhenApplyingToAnotherGroup() throws Exception {
+		long selectedGroup = createGroup(FIRST_USER_ID);
+		addMember(selectedGroup, FIRST_USER_ID);
+		addMember(selectedGroup, FIRST_USER_ID + 1);
+		long moreRecentlyJoinedGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(moreRecentlyJoinedGroup, FIRST_USER_ID);
+		addMember(moreRecentlyJoinedGroup, FIRST_USER_ID + 3);
+		long targetGroup = createGroup(FIRST_USER_ID + 4);
+		addMember(targetGroup, FIRST_USER_ID + 4);
+		addMember(targetGroup, FIRST_USER_ID + 5);
+		String authorization = authorization(FIRST_USER_ID);
+		mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+				.put("/api/v1/users/me/groups/selected").header("Authorization", authorization)
+				.contentType("application/json").content("{\"groupId\":" + selectedGroup + "}"))
+			.andExpect(status().isOk());
+
+		MvcResult result = mvc.perform(post(requestPath(targetGroup)).header("Authorization", authorization)).andReturn();
+		assertEquals(201, result.getResponse().getStatus(), result.getResponse().getContentAsString());
+		long requestId = tools.jackson.databind.json.JsonMapper.shared().readTree(result.getResponse().getContentAsString())
+				.path("matchRequestId").asLong();
+
+		assertEquals(selectedGroup, jdbc.sql("SELECT requester_group_id FROM match_requests WHERE id=:id")
+				.param("id", requestId).query(Long.class).single());
+	}
+
+	@Test
 	void excludesMembersSharedByBothGroupsFromTheInitialVotingSnapshot() throws Exception {
 		long requesterGroup = createGroup(FIRST_USER_ID);
 		addMember(requesterGroup, FIRST_USER_ID);
@@ -1305,6 +1331,8 @@ class MatchRequestPostgresTests {
 	}
 
 	private void clearFixtures() {
+		jdbc.sql("DELETE FROM user_group_contexts WHERE user_id BETWEEN :first AND :last")
+				.param("first", FIRST_USER_ID).param("last", FIRST_USER_ID + 19).update();
 		jdbc.sql("DELETE FROM chat_read_positions WHERE chat_room_id IN (SELECT id FROM group_chat_rooms WHERE match_request_id IN (SELECT id FROM match_requests WHERE requester_group_id IN (SELECT id FROM groups WHERE region_code=:region) OR target_group_id IN (SELECT id FROM groups WHERE region_code=:region)))")
 				.param("region", REGION_CODE).update();
 		jdbc.sql("DELETE FROM chat_messages WHERE chat_room_id IN (SELECT id FROM group_chat_rooms WHERE match_request_id IN (SELECT id FROM match_requests WHERE requester_group_id IN (SELECT id FROM groups WHERE region_code=:region) OR target_group_id IN (SELECT id FROM groups WHERE region_code=:region)))")
