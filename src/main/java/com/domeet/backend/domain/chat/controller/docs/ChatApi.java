@@ -76,7 +76,7 @@ public interface ChatApi {
 			@Parameter(description = "마지막으로 받은 메시지 ID 또는 직전 응답의 nextAfterMessageId")
 			@RequestParam("afterMessageId") long afterMessageId);
 
-	@Operation(operationId = "deleteChatMessageForEveryone", summary = "우리 그룹 채팅 메시지 모두에게 삭제",
+	@Operation(operationId = "deleteChatMessageForEveryone", summary = "채팅 메시지 모두에게 삭제",
 			description = "현재 참여 구간의 본인 메시지를 최초 전송 후 24시간 이내에 삭제한다.",
 			security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "204", description = "삭제 완료 또는 이미 삭제된 본인 메시지")
@@ -94,7 +94,7 @@ public interface ChatApi {
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@PathVariable("roomId") long roomId, @PathVariable("messageId") long messageId);
 
-	@Operation(operationId = "markChatReadPosition", summary = "우리 그룹 채팅방 읽음 위치 갱신",
+	@Operation(operationId = "markChatReadPosition", summary = "채팅방 읽음 위치 갱신",
 			security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "204", description = "읽음 위치 처리 완료")
 	@ApiResponse(responseCode = "400", description = "INVALID_REQUEST", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
@@ -109,7 +109,7 @@ public interface ChatApi {
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@PathVariable("roomId") long roomId, @Valid @RequestBody ChatRequest.ReadPosition request);
 
-	@Operation(operationId = "listChatMessageHistory", summary = "우리 그룹 채팅방 이전 메시지 조회",
+	@Operation(operationId = "listChatMessageHistory", summary = "채팅방 이전 메시지 조회",
 			description = "현재 참여 시작 이후 메시지를 최신순으로 한 페이지에 최대 30건 반환한다.",
 			security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "200", description = "텍스트 메시지와 이전 페이지 커서",
@@ -128,7 +128,7 @@ public interface ChatApi {
 			@Parameter(description = "같은 채팅방의 이전 응답에서 받은 nextCursor")
 			@RequestParam(value = "cursor", required = false) String cursor);
 
-	@Operation(operationId = "sendChatTextMessage", summary = "우리 그룹 채팅방 텍스트 메시지 전송",
+	@Operation(operationId = "sendChatTextMessage", summary = "채팅방 텍스트 메시지 전송",
 			security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "201", description = "메시지 전송 완료 또는 동일 요청의 기존 결과",
 			headers = @Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")),

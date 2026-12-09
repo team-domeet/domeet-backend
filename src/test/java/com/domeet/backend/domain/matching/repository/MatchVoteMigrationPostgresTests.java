@@ -18,6 +18,46 @@ class MatchVoteMigrationPostgresTests {
 	DataSource dataSource;
 
 	@Test
+	void createsOfficialRoomsForExistingMatchedRequestsAndDeduplicatesSharedMembers() throws Exception {
+		String schema = "match_official_chat_" + UUID.randomUUID().toString().replace("-", "");
+		try (var connection = dataSource.getConnection()) {
+			var jdbc = JdbcClient.create(new SingleConnectionDataSource(connection, true));
+			var previousSchema = connection.getSchema();
+			try {
+				migrate(schema, "18");
+				connection.setSchema(schema);
+				jdbc.sql("INSERT INTO users (status) SELECT 'ACTIVE' FROM generate_series(1,4)").update();
+				jdbc.sql("INSERT INTO regions (code,name,level,is_active) VALUES ('test-dong','테스트동','EUPMYEONDONG',true)").update();
+				jdbc.sql("""
+						INSERT INTO groups (id,name,region_code,leader_user_id,status,creation_request_id,creation_request_hash)
+						VALUES (1,'그룹1','test-dong',1,'ACTIVE',gen_random_uuid(),repeat('a',64)),
+						       (2,'그룹2','test-dong',2,'ACTIVE',gen_random_uuid(),repeat('b',64)),
+						       (3,'그룹3','test-dong',4,'ACTIVE',gen_random_uuid(),repeat('c',64))
+						""").update();
+				jdbc.sql("""
+						INSERT INTO match_requests (id,requester_group_id,target_group_id,requested_by,status,started_at,expires_at,vote_ended_at)
+						VALUES (1,1,2,1,'MATCHED',now()-interval '2 days',now()-interval '1 day',now()-interval '1 day'),
+						       (2,1,3,1,'MATCHED',now()-interval '2 days',now()-interval '1 day',now()-interval '1 day')
+						""").update();
+				jdbc.sql("INSERT INTO group_members (group_id,user_id,joined_at) VALUES (1,1,now()-interval '3 days'),(1,3,now()-interval '3 days'),(2,2,now()-interval '3 days'),(2,3,now()-interval '3 days')").update();
+
+				migrate(schema, "19");
+
+				assertEquals(1, jdbc.sql("SELECT count(*) FROM group_chat_rooms WHERE match_request_id=1 AND room_type='OFFICIAL'").query(Integer.class).single());
+				assertEquals(3, jdbc.sql("SELECT count(*) FROM group_chat_members member JOIN group_chat_rooms room ON room.id=member.chat_room_id WHERE room.match_request_id=1 AND member.left_at IS NULL").query(Integer.class).single());
+				assertEquals(1, jdbc.sql("SELECT count(*) FROM group_chat_members member JOIN group_chat_rooms room ON room.id=member.chat_room_id WHERE room.match_request_id=1 AND member.user_id=3 AND member.left_at IS NULL").query(Integer.class).single());
+				assertEquals(1, jdbc.sql("SELECT count(*) FROM match_success_events WHERE match_request_id=1").query(Integer.class).single());
+				assertEquals("ENDED", jdbc.sql("SELECT status FROM match_requests WHERE id=2").query(String.class).single());
+				assertEquals(1, jdbc.sql("SELECT count(*) FROM group_chat_rooms WHERE match_request_id=2 AND closed_at IS NOT NULL").query(Integer.class).single());
+				assertEquals(1, jdbc.sql("SELECT count(*) FROM match_success_events WHERE match_request_id=2").query(Integer.class).single());
+			} finally {
+				connection.setSchema(previousSchema);
+				jdbc.sql("DROP SCHEMA IF EXISTS " + schema + " CASCADE").update();
+			}
+		}
+	}
+
+	@Test
 	void reconcilesQualifiedActiveVotingRequestsWhenSuccessRulesAreRolledOut() throws Exception {
 		String schema = "match_vote_success_" + UUID.randomUUID().toString().replace("-", "");
 		try (var connection = dataSource.getConnection()) {

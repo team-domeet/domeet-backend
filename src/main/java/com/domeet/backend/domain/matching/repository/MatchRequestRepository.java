@@ -25,6 +25,10 @@ public interface MatchRequestRepository extends JpaRepository<MatchRequest, Long
 			""")
 	List<MatchRequest> lockVotingByGroupId(long groupId, Instant changedAt);
 
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select m from MatchRequest m where (m.requesterGroupId = :groupId or m.targetGroupId = :groupId) and m.status = 'MATCHED' order by m.id")
+	List<MatchRequest> lockMatchedByGroupId(long groupId);
+
 	@Query("""
 			select count(m) from MatchRequest m
 			where (m.requesterGroupId = :groupId or m.targetGroupId = :groupId)

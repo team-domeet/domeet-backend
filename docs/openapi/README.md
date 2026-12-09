@@ -27,7 +27,8 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | `POST /api/v1/groups` | 그룹·최초 가입·관심사와 그룹 채팅방·최초 참여 기록 실제 저장. 회원 생성 자격·사진 검증은 명시적 group-mock fixture이며 일반 환경은 관련 연동 전 503 |
 | `GET /api/v1/groups/{groupId}` | 활성 회원의 활성 그룹 상세 조회. 비멤버도 조회 가능하며 해체 그룹은 동일 404. 멤버는 닉네임·사진 키만 반환 |
 | `POST /api/v1/groups/{targetGroupId}/match-requests` | MATCH-001 자격 검증 후 매칭 요청·양측 투표 그룹·자격 스냅샷 생성. API 명세에 경로와 응답이 없어 제안 계약이며, MY-001 선택 그룹은 group-mock에서 최신 소속으로 대체하고 일반 프로필은 503 |
-| `POST /api/v1/match-requests/{matchRequestId}/votes` | MATCH-002 고정 자격 회원의 APPROVE/REJECT 저장, MATCH-003 진행 중 요청에서 마지막 선택 변경, MATCH-006 양측 각각 `ceil(n / 2)` 찬성 시 성공·투표 잠금 및 자격 변경 후 기준 재판정. 제출 응답에는 선택값을 포함하지 않는 제안 계약 |
+| `POST /api/v1/match-requests/{matchRequestId}/votes` | MATCH-002 고정 자격 회원의 APPROVE/REJECT 저장, MATCH-003 진행 중 요청에서 마지막 선택 변경, MATCH-006 양측 각각 `ceil(n / 2)` 찬성 시 성공·투표 잠금 및 MATCH-007 공식 채팅방·성공 이벤트 생성. 자격 변경 후 기준 재판정. 제출 응답에는 선택값을 포함하지 않는 제안 계약 |
+| `GET /api/v1/chat-rooms` | CHAT-001 그룹·공식 채팅 목록. `roomType`으로 구분하고 공식 방은 `matchRequestId`를 반환 |
 | `GET /api/v1/match-requests/{matchRequestId}/vote-status` | MATCH-004 참여 그룹 활성 회원에게 양쪽 그룹 합계와 본인의 유효한 투표 선택을 제공하고 MATCH-005 DB 시각 기준 잔여 초를 반환. 타인의 개별 선택은 제외한 제안 계약 |
 | `PUT /api/v1/users/me/favorite-groups/{groupId}` | 현재 사용자의 그룹 관심 등록. 멱등, 사용자당 최대 100개 |
 | `DELETE /api/v1/users/me/favorite-groups/{groupId}` | 현재 사용자의 그룹 관심 해제. 멱등 |

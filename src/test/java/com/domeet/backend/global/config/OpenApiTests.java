@@ -133,6 +133,10 @@ class OpenApiTests {
 		assertEquals(Set.of("200", "401", "500"), chatRooms.path("responses").propertyNames());
 		assertEquals("#/components/schemas/ChatRoomSummary",
 				chatRooms.at("/responses/200/content/application~1json/schema/items/$ref").asString());
+		assertTrue(strings(document.at("/components/schemas/ChatRoomSummary/required")).contains("roomType"));
+		assertTrue(document.at("/components/schemas/ChatRoomSummary/properties/roomType/enum").toString().contains("OFFICIAL"));
+		assertTrue(strings(document.at("/components/schemas/ChatRoomSummary/properties/groupId/type")).contains("null"));
+		assertTrue(strings(document.at("/components/schemas/ChatRoomSummary/properties/matchRequestId/type")).contains("null"));
 		assertTrue(strings(document.at("/components/schemas/ChatRoomSummary/required")).contains("unreadCount"));
 		assertEquals("int64", document.at("/components/schemas/ChatRoomSummary/properties/unreadCount/format").asString());
 		assertTrue(strings(document.at("/components/schemas/ChatRoomSummary/required")).contains("participantCount"));
