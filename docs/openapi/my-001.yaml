@@ -1,0 +1,133 @@
+openapi: 3.1.0
+info:
+  title: 두밋 MY-001 현재 그룹 조회·선택
+  version: v1
+  description: >-
+    원본 API 명세에서 경로와 응답을 확인할 수 없어 작성한 제안 계약이다.
+    선택값은 로그인 계정에 저장되어 기기 간 공유된다.
+paths:
+  /api/v1/users/me/groups:
+    get:
+      operationId: getMyGroups
+      tags: [내 그룹]
+      summary: 내 활성 그룹과 현재 선택 그룹 조회
+      description: >-
+        본인의 활성 소속 그룹만 가입 시각 내림차순으로 반환한다. 최초 조회는 최근 가입 그룹을
+        기본 선택으로 저장하고, 기존 선택이 더 이상 유효하지 않으면 최근의 유효 소속으로 바꾼다.
+        활성 소속이 없으면 selectedGroupId는 null이고 groups는 빈 배열이다.
+      security:
+        - accessBearer: []
+      responses:
+        '200':
+          description: 현재 선택 그룹과 본인의 활성 그룹 목록
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MyGroupsResponse'}
+        '401':
+          description: INVALID_ACCESS_TOKEN
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 예상하지 못한 서버 오류
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /api/v1/users/me/groups/selected:
+    put:
+      operationId: selectMyGroup
+      tags: [내 그룹]
+      summary: 현재 그룹 선택
+      description: >-
+        본인의 활성 그룹 소속을 잠금 상태에서 검증하고 계정 단위로 선택한다.
+        존재하지 않거나 본인 소속이 아닌 그룹은 모두 GROUP_NOT_FOUND로 처리한다.
+      security:
+        - accessBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SelectedGroupRequest'}
+      responses:
+        '200':
+          description: 선택 저장 완료
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SelectedGroupResponse'}
+        '400':
+          description: 그룹 ID 누락·비양수 또는 요청 본문 오류
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: INVALID_ACCESS_TOKEN
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: GROUP_NOT_FOUND
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 예상하지 못한 서버 오류
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    SelectedGroupRequest:
+      type: object
+      additionalProperties: false
+      required: [groupId]
+      properties:
+        groupId: {type: integer, format: int64, minimum: 1}
+    SelectedGroupResponse:
+      type: object
+      additionalProperties: false
+      required: [selectedGroupId]
+      properties:
+        selectedGroupId: {type: integer, format: int64}
+    MyGroupsResponse:
+      type: object
+      additionalProperties: false
+      required: [selectedGroupId, groups]
+      properties:
+        selectedGroupId: {type: [integer, 'null'], format: int64}
+        groups:
+          type: array
+          items: {$ref: '#/components/schemas/MyGroupItem'}
+    MyGroupItem:
+      type: object
+      additionalProperties: false
+      required: [groupId, name, profileImageKey, joinedAt, isSelected]
+      properties:
+        groupId: {type: integer, format: int64}
+        name: {type: string}
+        profileImageKey: {type: [string, 'null']}
+        joinedAt: {type: string, format: date-time}
+        isSelected: {type: boolean}
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}

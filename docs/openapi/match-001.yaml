@@ -13,8 +13,8 @@ paths:
       description: >-
         요청 본문 없이 인증 사용자의 현재 선택 그룹에서 대상 그룹으로 신청한다. 자격을 다시 확인하고
         매칭 요청, 양쪽 투표 진행, 각 활성 회원의 투표 자격 스냅샷을 한 트랜잭션으로 생성한다.
-        MY-001의 그룹 선택 저장은 아직 연결되지 않았다. group-mock에서는 가장 최근 활성 소속 그룹을 사용하며
-        일반 프로필은 503으로 실패 폐쇄한다.
+        MY-001의 계정 단위 저장값을 현재 그룹으로 사용한다. group-mock에서는 저장값이 없을 때 가장 최근
+        활성 소속 그룹을 임시 선택으로 사용한다.
       security:
         - accessBearer: []
       parameters:
@@ -63,11 +63,6 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
           description: 예상하지 못한 서버 오류
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/ErrorResponse'}
-        '503':
-          description: MATCH_INTEGRATION_UNAVAILABLE. 현재 선택 그룹 연동 미연결
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
