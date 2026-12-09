@@ -18,10 +18,27 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import jakarta.validation.Valid;
 
 @Tag(name = "매칭")
 public interface MatchingApi {
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "getMyMatchVotes", summary = "지난 매칭 투표 조회",
+			description = "현재 사용자가 제출한 MATCHED·ENDED·FAILED 요청의 최종 선택과 결과를 반환합니다. 타인의 개별 선택은 포함하지 않는 제안 계약입니다.")
+	@ApiResponse(responseCode = "200", description = "본인의 최근 종료 투표 20개와 nextCursor",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(mediaType = "application/json", schema = @Schema(implementation = MatchingResponse.VoteHistory.class)))
+	@ApiResponse(responseCode = "400", description = "cursor 형식 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션",
+			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping("/api/v1/users/me/match-votes")
+	ResponseEntity<MatchingResponse.VoteHistory> myVoteHistory(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Parameter(description = "직전 응답의 nextCursor. 첫 페이지는 생략") @RequestParam(value = "cursor", required = false) String cursor);
 
 	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "createMatchRequest", summary = "그룹 간 참여 신청",

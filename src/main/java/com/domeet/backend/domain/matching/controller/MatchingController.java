@@ -18,6 +18,16 @@ public class MatchingController implements MatchingApi {
 	}
 
 	@Override
+	public ResponseEntity<MatchingResponse.VoteHistory> myVoteHistory(String authorization, String cursor) {
+		var page = matchRequests.findMyVoteHistory(authorization, cursor);
+		var votes = page.votes().stream().map(vote -> new MatchingResponse.VoteHistoryItem(vote.matchRequestId(),
+				vote.myGroupId(), vote.myGroupName(), vote.targetGroupId(), vote.targetGroupName(), vote.myChoice(),
+				vote.status(), vote.failureReason(), vote.voteEndedAt())).toList();
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new MatchingResponse.VoteHistory(votes, page.nextCursor()));
+	}
+
+	@Override
 	public ResponseEntity<MatchingResponse.Created> create(String authorization, long targetGroupId) {
 		var created = matchRequests.create(authorization, targetGroupId);
 		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())

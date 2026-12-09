@@ -56,7 +56,7 @@ class OpenApiTests {
 				"/api/v1/chat-rooms/{roomId}/messages/search",
 				"/api/v1/chat-rooms/{roomId}/participants/me",
 				"/api/v1/match-requests/{matchRequestId}/votes",
-				"/api/v1/match-requests/{matchRequestId}/vote-status"),
+				"/api/v1/match-requests/{matchRequestId}/vote-status", "/api/v1/users/me/match-votes"),
 				document.path("paths").propertyNames());
 		assertEquals(Set.of("nickname", "profileImageKey", "bio", "region", "interests"),
 				document.at("/components/schemas/MyProfileResponse/properties").propertyNames());
@@ -128,6 +128,12 @@ class OpenApiTests {
 		}
 		assertEquals(Set.of("groupId", "eligibleVoterCount", "approveCount", "rejectCount", "pendingCount"),
 				document.at("/components/schemas/MatchVoteGroupStatus/properties").propertyNames());
+		JsonNode myMatchVotes = document.at("/paths/" + pointer("/api/v1/users/me/match-votes") + "/get");
+		assertTrue(myMatchVotes.at("/security/0").has("accessBearer"));
+		assertEquals(Set.of("200", "400", "401", "500"), myMatchVotes.path("responses").propertyNames());
+		assertEquals("no-store", myMatchVotes.at("/responses/200/headers/Cache-Control/schema/example").asString());
+		assertEquals("#/components/schemas/MyMatchVotesResponse",
+				myMatchVotes.at("/responses/200/content/application~1json/schema/$ref").asString());
 		JsonNode chatRooms = document.at("/paths/" + pointer("/api/v1/chat-rooms") + "/get");
 		JsonNode readPosition = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/read-position") + "/put");
 		assertTrue(readPosition.at("/security/0").has("accessBearer"));

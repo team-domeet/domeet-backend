@@ -1,0 +1,89 @@
+openapi: 3.1.0
+info:
+  title: 두밋 MY-004 지난 매칭 투표
+  version: v1
+  description: >-
+    원본 MY-004 API 응답·페이지 크기 명세에서 경로와 필드를 확인할 수 없어 기존 MATCH 투표 저장 구조에 맞춘 제안 계약이다.
+    개인 투표 보존·삭제 시점은 이 계약에서 정의하지 않는다.
+paths:
+  /api/v1/users/me/match-votes:
+    get:
+      operationId: getMyMatchVotes
+      tags: [매칭]
+      summary: 지난 매칭 투표 조회
+      description: >-
+        본인이 실제 제출한 투표 중 종료된 MATCHED·ENDED·FAILED 요청을 최근 투표 종료 순으로 반환한다.
+        다른 회원의 개별 선택은 포함하지 않는다. 최대 20개이며 다음 페이지에는 nextCursor를 사용한다.
+      security:
+        - accessBearer: []
+      parameters:
+        - in: query
+          name: cursor
+          required: false
+          description: 같은 계정의 다음 페이지를 요청할 때 직전 응답의 nextCursor
+          schema: {type: string, maxLength: 256}
+      responses:
+        '200':
+          description: 본인의 완료 투표 기록
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MyMatchVotesResponse'}
+        '400':
+          description: 잘못된 cursor 형식
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: INVALID_ACCESS_TOKEN
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 예상하지 못한 서버 오류
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    MyMatchVotesResponse:
+      type: object
+      additionalProperties: false
+      required: [votes, nextCursor]
+      properties:
+        votes:
+          type: array
+          maxItems: 20
+          items: {$ref: '#/components/schemas/MyMatchVoteHistoryItem'}
+        nextCursor: {type: [string, 'null']}
+    MyMatchVoteHistoryItem:
+      type: object
+      additionalProperties: false
+      required: [matchRequestId, myGroupId, myGroupName, targetGroupId, targetGroupName, myChoice, status, failureReason, voteEndedAt]
+      properties:
+        matchRequestId: {type: integer, format: int64}
+        myGroupId: {type: integer, format: int64}
+        myGroupName: {type: string}
+        targetGroupId: {type: integer, format: int64}
+        targetGroupName: {type: string}
+        myChoice: {type: string, enum: [APPROVE, REJECT]}
+        status: {type: string, enum: [MATCHED, ENDED, FAILED]}
+        failureReason: {type: [string, 'null']}
+        voteEndedAt: {type: string, format: date-time}
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}
