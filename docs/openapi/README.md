@@ -81,6 +81,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - [chat-003.yaml](chat-003.yaml)은 우리 그룹 채팅방의 이전 텍스트 메시지 조회 계약이다.
 - [chat-004.yaml](chat-004.yaml)은 우리 그룹 및 공식 매칭 채팅방의 텍스트 메시지 검색과 원문 조회 계약이다.
 - [chat-005.yaml](chat-005.yaml)은 공식 매칭 채팅방 퇴장, 재초대 대상 조회, 재초대 및 방 종료 계약이다.
+- [notify-003.yaml](notify-003.yaml)은 매칭 성공 알림과 본인 알림 목록 조회 계약이다.
 
 - [chat-read-position.yaml](chat-read-position.yaml)은 현재 참여 중인 우리 그룹 채팅방의 읽음 위치 갱신 계약이다.
 
