@@ -15,7 +15,10 @@
 - 양쪽 그룹이 모두 기준을 충족해야 성공한다.
 - 그룹별 기준만 충족한 동안에는 양측 모두 선택 변경이 가능하다.
 - MATCH-007 공식 채팅 생성, MATCH-008 만료 실패, 개인별 선택 공개는 구현하지 않는다.
-- 상태 전이는 PostgreSQL 요청 행 잠금으로 투표와 자격 변경 간 직렬성을 유지한다.
+- 상태 전이는 PostgreSQL 요청 행 잠금으로 투표와 자격 변경 간 직렬성을 유지한다. 자격 변경 경로는 요청 잠금 직후 만료 여부를 확인하고, 상태 판정에는 잠금 뒤 얻은 DB 시각을 쓴다.
+- 자격 변경 뒤 최신 인원 기준을 다시 계산하고, 배포 전 이미 충족된 미만료 요청은 마이그레이션으로 보정한다.
+- V18은 요청 테이블 배타 잠금으로 이전 버전의 진행 중 쓰기를 끝낸 뒤 집계해 롤아웃 경합을 막는다.
+- 보정 후 구버전 인스턴스가 요청 쓰기를 계속하지 않도록 V18 배포 시 쓰기 트래픽을 현재 버전으로 전환한다.
 
 ## Review Focus
 - 한쪽만 기준 충족, 3·5명 홀수 그룹 경계, 마지막 두 찬성의 동시 요청은 비율 오판이나 중복 성공을 만들 수 있다.
@@ -73,7 +76,9 @@
   - 각 요청은 성공하고 최종 요청은 `MATCHED`, 투표 그룹 2개는 `PASSED`이며 상태 전이는 한 번만 기록되는지 확인한다.
 - [x] **Step 2: 동시성 테스트를 실행해 RED 확인**
 - [x] **Step 3: OpenAPI·README에 MATCH-006 성공 판정 규칙 추가**
-- [x] **Step 4: 전체 Gradle 테스트, OpenAPI YAML 파싱, `git diff --check` 실행**
-  - `./gradlew test`: 336 tests, 0 failures, 0 errors, 0 skipped.
+- [x] **Step 4: 자격 변경 재판정 및 배포 보정 구현**
+  - PostgreSQL 테스트로 이탈·다른 그룹 합류 이후 성공 판정과 V18 데이터 보정을 확인한다.
+- [x] **Step 5: 전체 Gradle 테스트, OpenAPI YAML 파싱, `git diff --check` 실행**
+  - `./gradlew test`: 351 tests, 0 failures, 0 errors.
   - `docs/openapi/match-002.yaml` Ruby YAML parse passed; `git diff --check` passed.
-- [ ] **Step 5: 변경을 커밋하고 독립 리뷰를 요청**
+- [ ] **Step 6: 독립 리뷰 결과를 반영하고 변경을 커밋해 PR 생성**

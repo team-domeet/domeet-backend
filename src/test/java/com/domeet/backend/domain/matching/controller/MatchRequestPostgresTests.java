@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import javax.sql.DataSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.junit.jupiter.api.AfterEach;
@@ -45,6 +47,8 @@ class MatchRequestPostgresTests {
 	MockMvc mvc;
 	@Autowired
 	JdbcClient jdbc;
+	@Autowired
+	DataSource dataSource;
 	@Autowired
 	LoginSessionService sessions;
 	@Autowired
@@ -399,6 +403,154 @@ class MatchRequestPostgresTests {
 		addMember(requesterGroup, FIRST_USER_ID + 4);
 		mvc.perform(post(requestPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID)))
 				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_REAPPLICATION_COOLDOWN"));
+	}
+
+	@Test
+	void leavingMemberRechecksThresholdAndCompletesMatch() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		addMember(requesterGroup, FIRST_USER_ID + 2);
+		long targetGroup = createGroup(FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 4);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		castVote(requestId, FIRST_USER_ID + 1, "APPROVE").andExpect(status().isCreated());
+		castVote(requestId, FIRST_USER_ID + 3, "APPROVE").andExpect(status().isCreated());
+		assertEquals("VOTING", matchRequestStatus(requestId));
+
+		mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+				.delete("/api/v1/groups/{groupId}/members/me", requesterGroup)
+				.header("Authorization", authorization(FIRST_USER_ID + 2)))
+				.andExpect(status().isNoContent());
+
+		assertEquals("MATCHED", matchRequestStatus(requestId));
+		mvc.perform(get(voteStatusPath(requestId)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("MATCHED"));
+	}
+
+	@Test
+	void joiningTheOtherGroupRechecksThresholdAndCompletesMatch() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		addMember(requesterGroup, FIRST_USER_ID + 2);
+		long targetGroup = createGroup(FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 4);
+		chats.create(targetGroup, FIRST_USER_ID + 3);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		castVote(requestId, FIRST_USER_ID + 1, "APPROVE").andExpect(status().isCreated());
+		castVote(requestId, FIRST_USER_ID + 3, "APPROVE").andExpect(status().isCreated());
+		assertEquals("VOTING", matchRequestStatus(requestId));
+
+		var invitationResponse = mvc.perform(post("/api/v1/groups/{groupId}/invitations", targetGroup)
+				.header("Authorization", authorization(FIRST_USER_ID + 3)))
+				.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+		String token = tools.jackson.databind.json.JsonMapper.shared().readTree(invitationResponse).path("token").asString();
+		mvc.perform(post("/api/v1/group-invitations/{token}/accept", token)
+				.header("Authorization", authorization(FIRST_USER_ID + 2)))
+				.andExpect(status().isCreated());
+
+		assertEquals("MATCHED", matchRequestStatus(requestId));
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_vote_eligibilities e JOIN match_vote_groups g ON g.id=e.match_vote_group_id WHERE g.match_request_id=:id AND e.user_id=:user AND NOT e.is_eligible AND e.invalid_reason='COMMON_MEMBER'")
+				.param("id", requestId).param("user", FIRST_USER_ID + 2).query(Integer.class).single());
+	}
+
+	@Test
+	void eligibilityChangeUsesTimeAfterWaitingForRequestLock() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		addMember(requesterGroup, FIRST_USER_ID + 2);
+		long targetGroup = createGroup(FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 4);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		castVote(requestId, FIRST_USER_ID + 1, "APPROVE").andExpect(status().isCreated());
+		castVote(requestId, FIRST_USER_ID + 3, "APPROVE").andExpect(status().isCreated());
+		var executor = Executors.newSingleThreadExecutor();
+		try (var connection = dataSource.getConnection()) {
+			connection.setAutoCommit(false);
+			try {
+				connection.prepareStatement("SELECT id FROM match_requests WHERE id=" + requestId + " FOR UPDATE").executeQuery().close();
+				Future<Integer> leave = executor.submit(() -> leaveMember(requesterGroup, FIRST_USER_ID + 2));
+				awaitDatabaseLockWait(connection);
+				java.time.Instant lockReleasedAt;
+				try (var statement = connection.createStatement(); var result = statement.executeQuery("SELECT statement_timestamp()")) {
+					result.next();
+					lockReleasedAt = result.getTimestamp(1).toInstant();
+				}
+				connection.commit();
+				assertEquals(204, leave.get(5, java.util.concurrent.TimeUnit.SECONDS));
+				var voteEndedAt = jdbc.sql("SELECT vote_ended_at FROM match_requests WHERE id=:id")
+						.param("id", requestId).query(java.time.Instant.class).single();
+				assertFalse(voteEndedAt.isBefore(lockReleasedAt));
+			} finally {
+				connection.rollback();
+				executor.shutdownNow();
+			}
+		}
+	}
+
+	@Test
+	void eligibilityChangeWaitingPastExpiryDoesNotCompleteMatch() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		addMember(requesterGroup, FIRST_USER_ID + 2);
+		long targetGroup = createGroup(FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 4);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		castVote(requestId, FIRST_USER_ID + 1, "APPROVE").andExpect(status().isCreated());
+		castVote(requestId, FIRST_USER_ID + 3, "APPROVE").andExpect(status().isCreated());
+		var executor = Executors.newSingleThreadExecutor();
+		try (var connection = dataSource.getConnection()) {
+			connection.setAutoCommit(false);
+			try {
+				connection.prepareStatement("SELECT id FROM match_requests WHERE id=" + requestId + " FOR UPDATE").executeQuery().close();
+				Future<Integer> leave = executor.submit(() -> leaveMember(requesterGroup, FIRST_USER_ID + 2));
+				awaitDatabaseLockWait(connection);
+				expireHeldRequestAndWait(connection, requestId);
+				connection.commit();
+				assertEquals(204, leave.get(5, java.util.concurrent.TimeUnit.SECONDS));
+				assertEquals("VOTING", matchRequestStatus(requestId));
+			} finally {
+				connection.rollback();
+				executor.shutdownNow();
+			}
+		}
+	}
+
+	@Test
+	void leavingPastExpiryDoesNotFailRequestForInsufficientVoters() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		castVote(requestId, FIRST_USER_ID + 1, "APPROVE").andExpect(status().isCreated());
+		var executor = Executors.newSingleThreadExecutor();
+		try (var connection = dataSource.getConnection()) {
+			connection.setAutoCommit(false);
+			try {
+				connection.prepareStatement("SELECT id FROM match_requests WHERE id=" + requestId + " FOR UPDATE").executeQuery().close();
+				Future<Integer> leave = executor.submit(() -> leaveMember(requesterGroup, FIRST_USER_ID + 1));
+				awaitDatabaseLockWait(connection);
+				expireHeldRequestAndWait(connection, requestId);
+				connection.commit();
+				assertEquals(204, leave.get(5, java.util.concurrent.TimeUnit.SECONDS));
+				assertEquals("VOTING", matchRequestStatus(requestId));
+				assertEquals(1, jdbc.sql("SELECT count(*) FROM match_vote_eligibilities e JOIN match_vote_groups g ON g.id=e.match_vote_group_id WHERE g.match_request_id=:id AND e.user_id=:user AND e.is_eligible")
+						.param("id", requestId).param("user", FIRST_USER_ID + 1).query(Integer.class).single());
+			} finally {
+				connection.rollback();
+				executor.shutdownNow();
+			}
+		}
 	}
 
 	@Test
@@ -947,6 +1099,41 @@ class MatchRequestPostgresTests {
 	private long voteGroupId(long matchRequestId, long groupId) {
 		return jdbc.sql("SELECT id FROM match_vote_groups WHERE match_request_id=:request AND group_id=:group")
 				.param("request", matchRequestId).param("group", groupId).query(Long.class).single();
+	}
+
+	private int leaveMember(long groupId, long userId) throws Exception {
+		return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+				.delete("/api/v1/groups/{groupId}/members/me", groupId)
+				.header("Authorization", authorization(userId)))
+				.andReturn().getResponse().getStatus();
+	}
+
+	private static void awaitDatabaseLockWait(java.sql.Connection connection) throws Exception {
+		long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+		while (System.nanoTime() < deadline) {
+			try (var statement = connection.createStatement();
+					var result = statement.executeQuery("SELECT EXISTS (SELECT 1 FROM pg_stat_activity waiter WHERE waiter.datname=current_database() AND pg_blocking_pids(waiter.pid) @> ARRAY[pg_backend_pid()])")) {
+				if (result.next() && result.getBoolean(1)) return;
+			}
+			Thread.sleep(10);
+		}
+		throw new IllegalStateException("Timed out waiting for match request lock contention");
+	}
+
+	private static void expireHeldRequestAndWait(java.sql.Connection connection, long requestId) throws Exception {
+		try (var statement = connection.prepareStatement("UPDATE match_requests SET expires_at=statement_timestamp()+interval '1 second' WHERE id=?")) {
+			statement.setLong(1, requestId);
+			statement.executeUpdate();
+		}
+		long remainingMillis;
+		try (var statement = connection.prepareStatement("SELECT greatest(0,ceil(extract(epoch FROM expires_at-statement_timestamp())*1000))::BIGINT FROM match_requests WHERE id=?")) {
+			statement.setLong(1, requestId);
+			try (var result = statement.executeQuery()) {
+				result.next();
+				remainingMillis = result.getLong(1);
+			}
+		}
+		Thread.sleep(remainingMillis + 100);
 	}
 
 	private void clearFixtures() {

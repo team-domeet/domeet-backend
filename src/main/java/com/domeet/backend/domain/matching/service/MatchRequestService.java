@@ -194,17 +194,23 @@ public class MatchRequestService {
 	@Transactional
 	public void removeVotingEligibility(long groupId, long userId, java.time.Instant leftAt) {
 		for (var request : requests.lockVotingByGroupId(groupId, leftAt)) {
+			var stateAt = clock.statementTime();
+			if (request.getStatus() != MatchRequestStatus.VOTING || !request.getExpiresAt().isAfter(stateAt)) continue;
 			invalidateForGroup(request, groupId, userId, leftAt, "GROUP_LEFT");
+			completeMatchIfApproved(request, clock.statementTime());
 		}
 	}
 
 	@Transactional
 	public void invalidateSharedVotingEligibility(long groupId, long userId, java.time.Instant joinedAt) {
 		for (var request : requests.lockVotingByGroupId(groupId, joinedAt)) {
+			var stateAt = clock.statementTime();
+			if (request.getStatus() != MatchRequestStatus.VOTING || !request.getExpiresAt().isAfter(stateAt)) continue;
 			long otherGroupId = request.getRequesterGroupId() == groupId ? request.getTargetGroupId() : request.getRequesterGroupId();
 			if (members.existsByGroupIdAndUserIdAndLeftAtIsNull(otherGroupId, userId)) {
 				invalidateForGroup(request, request.getRequesterGroupId(), userId, joinedAt, "COMMON_MEMBER");
 				invalidateForGroup(request, request.getTargetGroupId(), userId, joinedAt, "COMMON_MEMBER");
+				completeMatchIfApproved(request, clock.statementTime());
 			}
 		}
 	}
@@ -218,8 +224,11 @@ public class MatchRequestService {
 		eligibilities.lockEligibleByRequestGroupAndUser(request.getId(), groupId, userId)
 				.forEach(eligibility -> eligibility.invalidate(reason, at));
 		if (eligibilities.countEligibleByVoteGroupId(voteGroup.getId()) < MIN_ELIGIBLE_VOTERS) {
-			request.failInsufficientVoters(at);
-			voteGroups.findAllByMatchRequestId(request.getId()).forEach(MatchVoteGroup::fail);
+			var failedAt = clock.statementTime();
+			if (request.getExpiresAt().isAfter(failedAt)) {
+				request.failInsufficientVoters(failedAt);
+				voteGroups.findAllByMatchRequestId(request.getId()).forEach(MatchVoteGroup::fail);
+			}
 		}
 	}
 
@@ -247,6 +256,9 @@ public class MatchRequestService {
 	}
 
 	private void completeMatchIfApproved(MatchRequest request, java.time.Instant at) {
+		if (request.getStatus() != MatchRequestStatus.VOTING || !request.getExpiresAt().isAfter(at)) {
+			return;
+		}
 		var statuses = voteGroups.findVoteStatus(request.getId(), MatchVoteChoice.APPROVE, MatchVoteChoice.REJECT);
 		if (statuses.size() != 2 || statuses.stream().anyMatch(status -> status.getEligibleVoterCount() < MIN_ELIGIBLE_VOTERS
 				|| status.getApproveCount() < requiredApprovals(status.getEligibleVoterCount()))) {

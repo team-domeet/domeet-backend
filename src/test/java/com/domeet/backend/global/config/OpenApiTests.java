@@ -78,6 +78,7 @@ class OpenApiTests {
 		assertTrue(matchVote.path("description").asString().contains("마지막 선택으로 변경"));
 		assertTrue(matchVote.path("description").asString().contains("ceil(n / 2)"));
 		assertTrue(matchVote.path("description").asString().contains("양쪽 그룹"));
+		assertTrue(matchVote.path("description").asString().contains("자격 변경 후에도 기준을 재판정"));
 		assertTrue(matchVote.at("/responses/409/description").asString().contains("종료"));
 		assertEquals(Set.of("201", "400", "401", "403", "404", "409", "500"),
 				matchVote.path("responses").propertyNames());
