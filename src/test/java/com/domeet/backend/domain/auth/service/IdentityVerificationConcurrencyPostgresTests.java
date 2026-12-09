@@ -1,10 +1,11 @@
 package com.domeet.backend.domain.auth.service;
 
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.client.portone.PortOneClient;
 import com.domeet.backend.domain.auth.client.portone.PortOneResponse.TestChannel;
 import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerifiedFields;
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationConfirm;
-import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedGoogleToken;
+import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedSignupToken;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import java.time.Instant;
@@ -44,14 +45,14 @@ class IdentityVerificationConcurrencyPostgresTests {
 
 	private long userId;
 	private long additionalUserId;
-	private VerifiedGoogleToken token;
+	private VerifiedSignupToken token;
 
 	@BeforeEach
 	void createSignup() {
 		token = createSignupForSubject(UUID.randomUUID().toString());
 	}
 
-	private VerifiedGoogleToken createSignupForSubject(String subject) {
+	private VerifiedSignupToken createSignupForSubject(String subject) {
 		long id = jdbc.sql("INSERT INTO users (status) VALUES ('PENDING') RETURNING id").query(Long.class).single();
 		jdbc.sql("INSERT INTO social_accounts (user_id, provider, provider_user_id) VALUES (:id, 'GOOGLE', :subject)")
 				.param("id", id).param("subject", subject).update();
@@ -65,7 +66,7 @@ class IdentityVerificationConcurrencyPostgresTests {
 			additionalUserId = id;
 		}
 		when(portOne.testChannel()).thenReturn(Optional.of(new TestChannel("store", "channel")));
-		return new VerifiedGoogleToken(subject, Instant.now().plusSeconds(3600));
+		return new VerifiedSignupToken(SocialProvider.GOOGLE, subject, Instant.now().plusSeconds(3600));
 	}
 
 	@AfterEach
@@ -147,7 +148,7 @@ class IdentityVerificationConcurrencyPostgresTests {
 		}
 	}
 
-	private String confirmationOutcome(VerifiedGoogleToken token, UUID id) {
+	private String confirmationOutcome(VerifiedSignupToken token, UUID id) {
 		try {
 			return service.confirm(token, id).nextStep();
 		} catch (CustomException exception) {

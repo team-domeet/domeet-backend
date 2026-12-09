@@ -19,6 +19,7 @@ public class SocialLoginAttempt {
 	private byte[] nonceHash;
 	private Instant createdAt;
 	private Instant expiresAt;
+	private Instant usedAt;
 
 	protected SocialLoginAttempt() {
 	}
@@ -29,5 +30,14 @@ public class SocialLoginAttempt {
 		this.nonceHash = nonceHash.clone();
 		this.createdAt = createdAt;
 		this.expiresAt = expiresAt;
+	}
+
+	public boolean consume(SocialProvider provider, byte[] nonceHash, Instant now) {
+		if (this.provider != provider || usedAt != null || !expiresAt.isAfter(now)
+				|| !java.security.MessageDigest.isEqual(this.nonceHash, nonceHash)) {
+			return false;
+		}
+		usedAt = now;
+		return true;
 	}
 }

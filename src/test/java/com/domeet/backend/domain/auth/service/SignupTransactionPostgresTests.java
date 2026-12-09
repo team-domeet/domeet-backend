@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.auth.service;
 
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.repository.SignupProgressRepository;
 import com.domeet.backend.domain.terms.service.TermsService.Term;
 import com.domeet.backend.domain.user.repository.UserRepository;
@@ -40,7 +41,7 @@ class SignupTransactionPostgresTests {
 		doThrow(new DataAccessResourceFailureException("Simulated final write failure"))
 				.when(progress).saveAndFlush(any());
 
-		assertThrows(DataAccessResourceFailureException.class, () -> signup.consentForGoogle(subject,
+		assertThrows(DataAccessResourceFailureException.class, () -> signup.consent(SocialProvider.GOOGLE, subject,
 				List.of(new Term("service", "draft-1"), new Term("privacy", "draft-1"))));
 
 		assertEquals(userCount, users.count());

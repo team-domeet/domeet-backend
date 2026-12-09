@@ -1,5 +1,7 @@
 package com.domeet.backend.domain.auth.controller;
 
+import org.springframework.transaction.PlatformTransactionManager;
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
 import com.domeet.backend.domain.auth.service.AuthService;
 import com.domeet.backend.domain.auth.service.SocialLoginAttemptService;
@@ -7,7 +9,7 @@ import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.auth.service.IdentityVerificationService;
 import com.domeet.backend.domain.auth.service.SignupService.Outcome;
 import com.domeet.backend.domain.auth.service.SignupService;
-import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedGoogleToken;
+import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedSignupToken;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer;
 import com.domeet.backend.domain.auth.service.SocialLoginUserLookup;
 import com.domeet.backend.domain.terms.service.TermsService;
@@ -62,17 +64,16 @@ class AuthErrorHandlingTests {
 
 	@BeforeEach
 	void setUp() {
-		when(tokens.verifyGoogleSubject("signup-token")).thenReturn("subject");
-		when(tokens.verifyGoogleToken("signup-token"))
-				.thenReturn(new VerifiedGoogleToken("subject", Instant.now().plusSeconds(900)));
-		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class), users, tokens, terms, identity, new TermsService(true), mock(LoginSessionService.class)), mock(SocialLoginAttemptService.class)))
+		when(tokens.verify("signup-token"))
+				.thenReturn(new VerifiedSignupToken(SocialProvider.GOOGLE, "subject", Instant.now().plusSeconds(900)));
+		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class), users, tokens, terms, identity, new TermsService(true), mock(LoginSessionService.class), mock(SocialLoginAttemptService.class), mock(PlatformTransactionManager.class)), mock(SocialLoginAttemptService.class)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 
 	@ParameterizedTest
 	@EnumSource(Outcome.class)
 	void preservesTermsOutcomeStatusAndBody(Outcome outcome) throws Exception {
-		when(terms.consentForGoogle(any(), any())).thenReturn(outcome);
+		when(terms.consent(any(), any(), any())).thenReturn(outcome);
 		var result = mvc.perform(signupRequest(TERMS).header(HttpHeaders.AUTHORIZATION, "Bearer signup-token"));
 		switch (outcome) {
 			case ACCEPTED -> result.andExpect(status().isOk())
@@ -97,8 +98,7 @@ class AuthErrorHandlingTests {
 	@ParameterizedTest
 	@ValueSource(strings = {TERMS, IDENTITY, CONFIRM})
 	void invalidSignupTokenDoesNotExposeVerifierMessage(String path) throws Exception {
-		when(tokens.verifyGoogleSubject("invalid-token")).thenThrow(new BadJwtException("private token details"));
-		when(tokens.verifyGoogleToken("invalid-token")).thenThrow(new BadJwtException("private token details"));
+		when(tokens.verify("invalid-token")).thenThrow(new BadJwtException("private token details"));
 		mvc.perform(signupRequest(path).header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token"))
 				.andExpect(status().isUnauthorized())
 				.andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
@@ -134,7 +134,7 @@ class AuthErrorHandlingTests {
 	@ParameterizedTest
 	@MethodSource("termsFailures")
 	void termsInfrastructureFailuresKeepServiceUnavailable(RuntimeException failure) throws Exception {
-		when(terms.consentForGoogle(any(), any())).thenThrow(failure);
+		when(terms.consent(any(), any(), any())).thenThrow(failure);
 		mvc.perform(signupRequest(TERMS).header(HttpHeaders.AUTHORIZATION, "Bearer signup-token"))
 				.andExpect(status().isServiceUnavailable())
 				.andExpect(content().string("{\"code\":\"SIGNUP_TERMS_UNAVAILABLE\",\"message\":\"약관 동의를 처리할 수 없습니다.\"}"));
@@ -148,7 +148,7 @@ class AuthErrorHandlingTests {
 
 	@Test
 	void disabledTermsStillFailBeforeTokenVerification() throws Exception {
-		MockMvc disabled = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class), users, tokens, terms, identity, new TermsService(false), mock(LoginSessionService.class)), mock(SocialLoginAttemptService.class)))
+		MockMvc disabled = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class), users, tokens, terms, identity, new TermsService(false), mock(LoginSessionService.class), mock(SocialLoginAttemptService.class), mock(PlatformTransactionManager.class)), mock(SocialLoginAttemptService.class)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 		disabled.perform(signupRequest(TERMS)).andExpect(status().isServiceUnavailable())
 				.andExpect(content().string("{\"code\":\"SIGNUP_TERMS_UNAVAILABLE\",\"message\":\"약관 동의를 처리할 수 없습니다.\"}"));

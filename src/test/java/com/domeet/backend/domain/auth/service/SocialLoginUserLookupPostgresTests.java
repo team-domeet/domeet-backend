@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.auth.service;
 
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.service.SocialLoginUserLookup.Result;
 import com.domeet.backend.domain.auth.service.SocialLoginUserLookup.State;
 import java.sql.SQLException;
@@ -39,7 +40,7 @@ class SocialLoginUserLookupPostgresTests {
 		linkAccount(userId, "GOOGLE", subject);
 		linkAccount(insertUser("ACTIVE"), "KAKAO", subject);
 
-		assertEquals(new Result(state, userId), userLookup.findGoogleUser(subject));
+		assertEquals(new Result(state, userId), userLookup.findUser(SocialProvider.GOOGLE, subject));
 	}
 
 	@Test
@@ -47,13 +48,13 @@ class SocialLoginUserLookupPostgresTests {
 		String subject = UUID.randomUUID().toString();
 		linkAccount(insertUser("ACTIVE"), "KAKAO", subject);
 
-		assertEquals(new Result(State.NO_LINKED_USER, null), userLookup.findGoogleUser(subject));
+		assertEquals(new Result(State.NO_LINKED_USER, null), userLookup.findUser(SocialProvider.GOOGLE, subject));
 	}
 
 	@Test
 	void returnsNoLinkedUserForUnknownSubject() {
 		assertEquals(new Result(State.NO_LINKED_USER, null),
-				userLookup.findGoogleUser(UUID.randomUUID().toString()));
+				userLookup.findUser(SocialProvider.GOOGLE, UUID.randomUUID().toString()));
 	}
 
 	@Test

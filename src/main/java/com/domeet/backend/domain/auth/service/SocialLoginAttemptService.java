@@ -14,6 +14,7 @@ import java.util.Base64;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -46,6 +47,17 @@ public class SocialLoginAttemptService {
 		var now = clock.statementTime();
 		attempts.save(new SocialLoginAttempt(id, provider, hash(nonce), now, now.plusSeconds(EXPIRY_SECONDS)));
 		return new Issued(id, nonce, EXPIRY_SECONDS);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void consume(UUID id, SocialProvider provider, String verifiedNonce) {
+		if (!enabled) {
+			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
+		}
+		var attempt = attempts.lockById(id).orElseThrow(() -> new CustomException(ErrorCode.INVALID_SOCIAL_TOKEN));
+		if (!attempt.consume(provider, hash(verifiedNonce), clock.statementTime())) {
+			throw new CustomException(ErrorCode.INVALID_SOCIAL_TOKEN);
+		}
 	}
 
 	private byte[] hash(String nonce) {

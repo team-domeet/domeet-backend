@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.auth.service;
 
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.enums.SignupStep;
 import com.domeet.backend.domain.terms.service.TermsService.Term;
 import com.domeet.backend.global.exception.CustomException;
@@ -38,7 +39,7 @@ class SignupCompletionPostgresTests {
 		String subject = UUID.randomUUID().toString();
 		String region = subject.substring(0, 20);
 		short interest = 32767;
-		assertEquals(SignupService.Outcome.ACCEPTED, signup.consentForGoogle(subject,
+		assertEquals(SignupService.Outcome.ACCEPTED, signup.consent(SocialProvider.GOOGLE, subject,
 				List.of(new Term("service", "draft-1"), new Term("privacy", "draft-1"))));
 		long userId = jdbc.sql("SELECT user_id FROM social_accounts WHERE provider_user_id = :subject")
 				.param("subject", subject).query(Long.class).single();
@@ -53,7 +54,7 @@ class SignupCompletionPostgresTests {
 			jdbc.sql("INSERT INTO interests (id, name, display_order, is_active) VALUES (:id, 'Test', 1, true)")
 					.param("id", interest).update();
 
-			var token = new SignupTokenIssuer.VerifiedGoogleToken(subject, Instant.now().plusSeconds(900));
+			var token = new SignupTokenIssuer.VerifiedSignupToken(SocialProvider.GOOGLE, subject, Instant.now().plusSeconds(900));
 			var bytes = new ByteArrayOutputStream();
 			ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "PNG", bytes);
 			var photoId = signup.uploadPhoto(token, new MockMultipartFile("photo", bytes.toByteArray()));
@@ -65,7 +66,7 @@ class SignupCompletionPostgresTests {
 					() -> signup.complete(token, List.of((short) 32766))).getErrorCode());
 
 			assertEquals(ErrorCode.INVALID_SIGNUP_TOKEN, assertThrows(CustomException.class,
-					() -> signup.complete(new SignupTokenIssuer.VerifiedGoogleToken(subject, Instant.EPOCH),
+					() -> signup.complete(new SignupTokenIssuer.VerifiedSignupToken(SocialProvider.GOOGLE, subject, Instant.EPOCH),
 							List.of(interest))).getErrorCode());
 
 			try (var executor = Executors.newFixedThreadPool(2)) {

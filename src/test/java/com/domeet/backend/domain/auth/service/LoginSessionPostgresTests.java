@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.auth.service;
 
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.nimbusds.jose.crypto.MACSigner;
@@ -94,7 +95,7 @@ class LoginSessionPostgresTests {
 			assertEquals(stored.createdAt(), stored.lastActiveAt());
 			assertEquals(Duration.ofDays(30), Duration.between(stored.lastActiveAt(), stored.expiresAt()));
 			assertThrows(org.springframework.security.oauth2.jwt.BadJwtException.class,
-					() -> signupTokens.verifyGoogleToken(first.accessToken()));
+					() -> signupTokens.verify(first.accessToken()));
 		} finally {
 			removeUserAndSessions(userId);
 		}
@@ -265,7 +266,7 @@ class LoginSessionPostgresTests {
 		mvc.perform(post(LOGOUT_PATH)).andExpect(status().isUnauthorized())
 				.andExpect(header().string("WWW-Authenticate", "Bearer"))
 				.andExpect(jsonPath("$.code").value("INVALID_ACCESS_TOKEN"));
-		mvc.perform(post(LOGOUT_PATH).header("Authorization", "Bearer " + signupTokens.issueForGoogle("google-test")))
+		mvc.perform(post(LOGOUT_PATH).header("Authorization", "Bearer " + signupTokens.issue(SocialProvider.GOOGLE, "google-test")))
 				.andExpect(status().isUnauthorized());
 	}
 

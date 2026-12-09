@@ -13,10 +13,10 @@ public interface SignupProgressRepository extends JpaRepository<SignupProgress, 
 			SELECT p.* FROM signup_progress p
 			JOIN users u ON u.id = p.user_id
 			JOIN social_accounts a ON a.user_id = u.id
-			WHERE a.provider = 'GOOGLE' AND a.provider_user_id = :subject
+			WHERE a.provider = :provider AND a.provider_user_id = :subject
 			FOR UPDATE OF p, u, a
 			""", nativeQuery = true)
-	Optional<SignupProgress> lockGoogleProgress(String subject);
+	Optional<SignupProgress> lockProgress(String provider, String subject);
 
 	Optional<SignupProgress> findByUserIdAndStep(long userId, SignupStep step);
 

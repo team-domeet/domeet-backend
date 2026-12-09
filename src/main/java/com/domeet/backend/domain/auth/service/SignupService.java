@@ -55,15 +55,15 @@ public class SignupService {
 	}
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
-	public Outcome consentForGoogle(String subject, List<Term> consents) {
+	public Outcome consent(SocialProvider provider, String subject, List<Term> consents) {
 		var validatedConsent = terms.validateConsents(consents);
 		if (validatedConsent.isEmpty()) {
 			return Outcome.INVALID_CONSENTS;
 		}
 		var versions = validatedConsent.get();
-		progress.lockAccount("signup:" + SocialProvider.GOOGLE.name() + ":" + subject);
+		progress.lockAccount("signup:" + provider.name() + ":" + subject);
 		var now = clock.transactionTime();
-		var linkedUser = socialAccounts.findLinkedUser(SocialProvider.GOOGLE, subject);
+		var linkedUser = socialAccounts.findLinkedUser(provider, subject);
 		if (linkedUser.isPresent()) {
 			var user = linkedUser.get();
 			boolean alreadyRecorded = user.status() == UserStatus.PENDING
@@ -73,7 +73,7 @@ public class SignupService {
 		}
 
 		long userId = users.createPending();
-		socialAccounts.save(SocialAccount.linkGoogle(userId, subject));
+		socialAccounts.save(SocialAccount.link(userId, provider, subject));
 		progress.saveAndFlush(SignupProgress.beginIdentityVerification(userId, versions, now));
 		return Outcome.ACCEPTED;
 	}
@@ -86,7 +86,7 @@ public class SignupService {
 	}
 
 	@Transactional
-	public void saveProfile(SignupTokenIssuer.VerifiedGoogleToken token, ProfileDraft input) {
+	public void saveProfile(SignupTokenIssuer.VerifiedSignupToken token, ProfileDraft input) {
 		var saved = lockProgress(token);
 		if (saved.getStep() != SignupStep.PROFILE && saved.getStep() != SignupStep.INTERESTS) {
 			throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
@@ -111,7 +111,7 @@ public class SignupService {
 	}
 
 	@Transactional
-	public void complete(SignupTokenIssuer.VerifiedGoogleToken token, List<Short> interestIds) {
+	public void complete(SignupTokenIssuer.VerifiedSignupToken token, List<Short> interestIds) {
 		var saved = lockProgress(token);
 		var user = verifiedUser(saved);
 		var interests = Set.copyOf(interestIds);
@@ -137,12 +137,12 @@ public class SignupService {
 		saved.complete(now);
 	}
 
-	public UUID uploadPhoto(SignupTokenIssuer.VerifiedGoogleToken token, MultipartFile photo) {
+	public UUID uploadPhoto(SignupTokenIssuer.VerifiedSignupToken token, MultipartFile photo) {
 		return photos.upload(photoUploadUser(token), photo);
 	}
 
-	private long photoUploadUser(SignupTokenIssuer.VerifiedGoogleToken token) {
-		var linked = socialAccounts.findLinkedUser(SocialProvider.GOOGLE, token.subject())
+	private long photoUploadUser(SignupTokenIssuer.VerifiedSignupToken token) {
+		var linked = socialAccounts.findLinkedUser(token.provider(), token.subject())
 				.filter(user -> user.status() == UserStatus.PENDING)
 				.orElseThrow(() -> new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT));
 		var step = resumeStep(linked.id()).orElseThrow(() -> new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT));
@@ -152,8 +152,8 @@ public class SignupService {
 		return linked.id();
 	}
 
-	private SignupProgress lockProgress(SignupTokenIssuer.VerifiedGoogleToken token) {
-		var saved = progress.lockGoogleProgress(token.subject())
+	private SignupProgress lockProgress(SignupTokenIssuer.VerifiedSignupToken token) {
+		var saved = progress.lockProgress(token.provider().name(), token.subject())
 				.orElseThrow(() -> new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT));
 		var now = clock.statementTime();
 		if (!token.expiresAt().isAfter(now)) {

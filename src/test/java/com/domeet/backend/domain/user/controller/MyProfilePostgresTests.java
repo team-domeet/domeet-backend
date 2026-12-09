@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.user.controller;
 
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer;
 import java.awt.image.BufferedImage;
@@ -83,7 +84,7 @@ class MyProfilePostgresTests {
 	void distinguishesMissingAuthenticationIncompleteSignupAndMissingProfile() throws Exception {
 		mvc.perform(get(PATH)).andExpect(status().isUnauthorized());
 		mvc.perform(get(PATH + "/edit-details")).andExpect(status().isUnauthorized());
-		String token = signupTokens.issueForGoogle("test-profile-new-signup");
+		String token = signupTokens.issue(SocialProvider.GOOGLE, "test-profile-new-signup");
 		mvc.perform(get(PATH).header("Authorization", "Bearer " + token))
 				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PROFILE_SIGNUP_REQUIRED"));
 		mvc.perform(get(PATH + "/edit-details").header("Authorization", "Bearer " + token))

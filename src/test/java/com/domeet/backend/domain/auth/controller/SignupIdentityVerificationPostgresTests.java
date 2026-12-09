@@ -1,5 +1,7 @@
 package com.domeet.backend.domain.auth.controller;
 
+import org.springframework.transaction.PlatformTransactionManager;
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
 import com.domeet.backend.domain.auth.client.portone.PortOneClient;
 import com.domeet.backend.domain.auth.client.portone.PortOneResponse.TestChannel;
@@ -66,14 +68,14 @@ class SignupIdentityVerificationPostgresTests {
 	void setUp() {
 		when(portOne.testChannel()).thenReturn(Optional.of(new TestChannel("test-store", "test-channel")));
 		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class),
-				mock(SocialLoginUserLookup.class), tokens, mock(SignupService.class), service, new TermsService(false), mock(LoginSessionService.class)), mock(SocialLoginAttemptService.class)))
+				mock(SocialLoginUserLookup.class), tokens, mock(SignupService.class), service, new TermsService(false), mock(LoginSessionService.class), mock(SocialLoginAttemptService.class), mock(PlatformTransactionManager.class)), mock(SocialLoginAttemptService.class)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 
 	@Test
 	void rejectsMissingTokenAndSignupWithoutCompletedTerms() throws Exception {
 		mvc.perform(post(PATH)).andExpect(status().isUnauthorized());
-		start(tokens.issueForGoogle(UUID.randomUUID().toString())).andExpect(status().isConflict());
+		start(tokens.issue(SocialProvider.GOOGLE, UUID.randomUUID().toString())).andExpect(status().isConflict());
 	}
 
 	@Test
@@ -150,7 +152,7 @@ class SignupIdentityVerificationPostgresTests {
 				SELECT id, 'IDENTITY_VERIFICATION', '{}'::jsonb, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '30 days'
 				FROM member
 				""").param("subject", subject).update();
-		return tokens.issueForGoogle(subject);
+		return tokens.issue(SocialProvider.GOOGLE, subject);
 	}
 
 	private JsonNode startAttempt(String token) throws Exception {

@@ -30,13 +30,13 @@ class SocialLoginUserLookupTests {
 		when(repository.findLinkedUser(SocialProvider.GOOGLE, "google-subject"))
 				.thenReturn(Optional.of(new LinkedUser(42L, status)));
 
-		assertEquals(new Result(expectedState, 42L), lookup.findGoogleUser("google-subject"));
+		assertEquals(new Result(expectedState, 42L), lookup.findUser(SocialProvider.GOOGLE, "google-subject"));
 	}
 
 	@Test
 	void identifiesUnlinkedSocialAccount() {
 		when(repository.findLinkedUser(SocialProvider.GOOGLE, "google-subject")).thenReturn(Optional.empty());
 
-		assertEquals(new Result(State.NO_LINKED_USER, null), lookup.findGoogleUser("google-subject"));
+		assertEquals(new Result(State.NO_LINKED_USER, null), lookup.findUser(SocialProvider.GOOGLE, "google-subject"));
 	}
 }

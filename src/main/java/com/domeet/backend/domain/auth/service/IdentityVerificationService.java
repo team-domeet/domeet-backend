@@ -5,10 +5,9 @@ import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerifiedFie
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationConfirm;
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationStart;
 import com.domeet.backend.domain.auth.entity.IdentityVerification;
-import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.repository.IdentityVerificationRepository;
 import com.domeet.backend.domain.auth.repository.SignupProgressRepository;
-import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedGoogleToken;
+import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedSignupToken;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
@@ -55,10 +54,10 @@ public class IdentityVerificationService {
 	}
 
 	@Transactional
-	public IdentityVerificationStart start(VerifiedGoogleToken token) {
+	public IdentityVerificationStart start(VerifiedSignupToken token) {
 		var channel = portOne.testChannel()
 				.orElseThrow(() -> new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE));
-		var progress = this.progress.lockEligibleProgress(SocialProvider.GOOGLE.name(), token.subject())
+		var progress = this.progress.lockEligibleProgress(token.provider().name(), token.subject())
 				.orElseThrow(() -> new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT));
 		Instant now = clock.statementTime();
 		if (!progress.canVerifyIdentity(now) || !token.expiresAt().isAfter(now)) {
@@ -69,7 +68,7 @@ public class IdentityVerificationService {
 	}
 
 	// 포트원 호출은 트랜잭션 밖에서 수행하고 저장 시 현재 자격을 다시 검증한다.
-	public IdentityVerificationConfirm confirm(VerifiedGoogleToken token, UUID id) {
+	public IdentityVerificationConfirm confirm(VerifiedSignupToken token, UUID id) {
 		IdentityVerification attempt = getActiveAttempt(token, id);
 		if (attempt.isConfirmed() && isEligibilityRecorded(attempt)) {
 			return confirmedResponse(attempt);
@@ -81,12 +80,12 @@ public class IdentityVerificationService {
 		return transactions.execute(status -> saveConfirmation(token, id, fields));
 	}
 
-	private IdentityVerificationConfirm saveConfirmation(VerifiedGoogleToken token, UUID id, VerifiedFields fields) {
+	private IdentityVerificationConfirm saveConfirmation(VerifiedSignupToken token, UUID id, VerifiedFields fields) {
 		Instant now = clock.statementTime();
 		short year = eligibleBirthYear(fields.birthDate(), now);
 		String key = identityKey(fields.ci());
 		progress.lockAccount("identity:" + key);
-		var signup = progress.lockEligibleProgress(SocialProvider.GOOGLE.name(), token.subject()).orElse(null);
+		var signup = progress.lockEligibleProgress(token.provider().name(), token.subject()).orElse(null);
 		if (signup == null) {
 			var attempt = getActiveAttempt(token, id);
 			if (attempt.isConfirmed() && isEligibilityRecorded(attempt)) {
@@ -101,7 +100,7 @@ public class IdentityVerificationService {
 			throw new CustomException(ErrorCode.SIGNUP_IDENTITY_DUPLICATE);
 		}
 		if (!token.expiresAt().isAfter(clock.statementTime())
-				|| verifications.confirmIfActive(id, SocialProvider.GOOGLE.name(), token.subject(), true, true) != 1) {
+				|| verifications.confirmIfActive(id, token.provider().name(), token.subject(), true, true) != 1) {
 			throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
 		}
 		Instant confirmedAt = verifications.confirmedAt(id);
@@ -148,9 +147,9 @@ public class IdentityVerificationService {
 		}
 	}
 
-	private IdentityVerification getActiveAttempt(VerifiedGoogleToken token, UUID id) {
+	private IdentityVerification getActiveAttempt(VerifiedSignupToken token, UUID id) {
 		Instant now = clock.statementTime();
-		IdentityVerification attempt = verifications.findOwnedAttempt(id, SocialProvider.GOOGLE, token.subject(), now)
+		IdentityVerification attempt = verifications.findOwnedAttempt(id, token.provider(), token.subject(), now)
 				.orElseThrow(() -> new CustomException(ErrorCode.IDENTITY_VERIFICATION_ATTEMPT_NOT_FOUND));
 		if (attempt.isExpired(now)) {
 			throw new CustomException(ErrorCode.IDENTITY_VERIFICATION_ATTEMPT_EXPIRED);
