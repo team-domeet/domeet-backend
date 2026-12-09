@@ -3,6 +3,7 @@ package com.domeet.backend.domain.auth.controller;
 import com.domeet.backend.domain.auth.client.oauth.KakaoOAuthClient;
 import com.domeet.backend.domain.auth.client.oauth.OAuthUserInfo;
 import com.domeet.backend.domain.auth.enums.SocialProvider;
+import com.domeet.backend.domain.auth.service.SocialLoginAttemptCleanupService;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -36,7 +38,30 @@ class SocialLoginAttemptPostgresTests {
 	@Autowired private MockMvc mvc;
 	@Autowired private JdbcClient jdbc;
 	@Autowired private EntityManager entities;
+	@Autowired private SocialLoginAttemptCleanupService cleanup;
 	@MockitoSpyBean private KakaoOAuthClient kakao;
+
+	@Test
+	void deletesExpiredAttemptsInBatchesAndPreservesActiveAttempts() {
+		jdbc.sql("""
+				INSERT INTO social_login_attempts (id, provider, nonce_hash, created_at, expires_at)
+				SELECT gen_random_uuid(), 'KAKAO', decode(repeat('aa', 32), 'hex'),
+				       statement_timestamp() - interval '10 minutes', statement_timestamp()
+				FROM generate_series(1, 501)
+				""").update();
+		UUID activeId = UUID.randomUUID();
+		jdbc.sql("""
+				INSERT INTO social_login_attempts (id, provider, nonce_hash, created_at, expires_at, used_at)
+				VALUES (:id, 'APPLE', decode(repeat('bb', 32), 'hex'), statement_timestamp(),
+				        statement_timestamp() + interval '5 minutes', statement_timestamp())
+				""").param("id", activeId).update();
+
+		assertEquals(500, cleanup.deleteExpiredAttempts());
+		assertEquals(1, cleanup.deleteExpiredAttempts());
+		assertEquals(0, cleanup.deleteExpiredAttempts());
+		assertTrue(jdbc.sql("SELECT EXISTS (SELECT 1 FROM social_login_attempts WHERE id = :id)")
+				.param("id", activeId).query(Boolean.class).single());
+	}
 
 	@Test
 	void issuesProviderSpecificNoncesAndStoresOnlyTheirHashes() throws Exception {
