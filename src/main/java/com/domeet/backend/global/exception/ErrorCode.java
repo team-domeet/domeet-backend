@@ -10,6 +10,7 @@ public enum ErrorCode {
 	PROFILE_SIGNUP_REQUIRED(HttpStatus.FORBIDDEN, "회원가입을 완료해 주세요."),
 	USER_PROFILE_NOT_FOUND(HttpStatus.NOT_FOUND, "프로필을 찾을 수 없습니다."),
 	CHAT_ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "채팅방을 찾을 수 없습니다."),
+	CHAT_ROOM_LEAVE_UNSUPPORTED(HttpStatus.CONFLICT, "우리 그룹 채팅방에서는 별도로 나갈 수 없습니다."),
 	CHAT_MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "메시지를 찾을 수 없습니다."),
 	CHAT_MESSAGE_DELETE_FORBIDDEN(HttpStatus.FORBIDDEN, "자신이 보낸 메시지만 삭제할 수 있습니다."),
 	CHAT_MESSAGE_DELETE_EXPIRED(HttpStatus.CONFLICT, "메시지를 삭제할 수 있는 시간이 지났습니다."),

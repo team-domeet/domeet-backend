@@ -4,6 +4,8 @@ import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.chat.entity.ChatMessage;
 import com.domeet.backend.domain.chat.entity.ChatReadPosition;
 import com.domeet.backend.domain.chat.entity.GroupChatMember;
+import com.domeet.backend.domain.chat.entity.GroupChatRoom;
+import com.domeet.backend.domain.chat.entity.ChatRoomType;
 import com.domeet.backend.domain.chat.repository.ChatMessageRepository;
 import com.domeet.backend.domain.chat.repository.ChatReadPositionRepository;
 import com.domeet.backend.domain.chat.repository.GroupChatMemberRepository;
@@ -12,6 +14,7 @@ import com.domeet.backend.domain.group.enums.GroupStatus;
 import com.domeet.backend.domain.group.repository.GroupMemberRepository;
 import com.domeet.backend.domain.group.repository.GroupRepository;
 import com.domeet.backend.domain.matching.enums.MatchRequestStatus;
+import com.domeet.backend.domain.matching.entity.MatchRequest;
 import com.domeet.backend.domain.matching.repository.MatchRequestRepository;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
@@ -100,13 +103,31 @@ public class ChatMessageService {
 				() -> readPositions.save(new ChatReadPosition(participant.getId(), roomId, message, access.now())));
 	}
 
+	@Transactional
+	public void leaveOfficialRoom(String authorization, long roomId) {
+		var access = lockActiveParticipation(authorization, roomId);
+		var match = access.match();
+		if (match == null) {
+			throw new CustomException(ErrorCode.CHAT_ROOM_LEAVE_UNSUPPORTED);
+		}
+		var participant = access.participant();
+		participant.leave(access.now());
+		long userId = participant.getUserId();
+		if (participants.countActiveParticipantsFromGroupExcluding(roomId, match.getRequesterGroupId(), userId) == 0
+				|| participants.countActiveParticipantsFromGroupExcluding(roomId, match.getTargetGroupId(), userId) == 0) {
+			access.room().close(access.now());
+			match.end(access.now());
+		}
+	}
+
 	private WriteAccess lockActiveParticipation(String authorization, long roomId) {
 		long userId = sessions.requireActiveMember(authorization);
 		var room = rooms.findById(roomId).orElseThrow(() -> new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND));
 		if (room.isClosed()) {
 			throw new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND);
 		}
-		if (room.getRoomType() == com.domeet.backend.domain.chat.entity.ChatRoomType.GROUP) {
+		MatchRequest match = null;
+		if (room.getRoomType() == ChatRoomType.GROUP) {
 			long groupId = room.getGroupId();
 			groups.lockByIdAndStatus(groupId, GroupStatus.ACTIVE)
 					.orElseThrow(() -> new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND));
@@ -114,7 +135,7 @@ public class ChatMessageService {
 				throw new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND);
 			}
 		} else {
-			var match = matchRequests.lockById(room.getMatchRequestId())
+			match = matchRequests.lockById(room.getMatchRequestId())
 					.filter(request -> request.getStatus() == MatchRequestStatus.MATCHED)
 					.orElseThrow(() -> new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND));
 			if (!groupMembers.existsByGroupIdAndUserIdAndLeftAtIsNull(match.getRequesterGroupId(), userId)
@@ -126,10 +147,10 @@ public class ChatMessageService {
 		sessions.requireActiveMember(authorization, now);
 		var participant = participants.findByChatRoomIdAndUserIdAndLeftAtIsNull(roomId, userId)
 				.orElseThrow(() -> new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND));
-		return new WriteAccess(participant, now);
+		return new WriteAccess(room, match, participant, now);
 	}
 
-	private record WriteAccess(GroupChatMember participant, Instant now) {
+	private record WriteAccess(GroupChatRoom room, MatchRequest match, GroupChatMember participant, Instant now) {
 	}
 
 	public record SentMessage(long id, long roomId, UUID clientMessageId, String content, Instant createdAt) {

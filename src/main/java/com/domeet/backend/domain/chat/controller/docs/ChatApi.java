@@ -28,6 +28,18 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 @RequestMapping("/api/v1/chat-rooms")
 public interface ChatApi {
+	@Operation(operationId = "leaveOfficialChatRoom", summary = "공식 매칭 채팅방 퇴장",
+			description = "그룹 소속을 유지하고 현재 방 참여를 종료한다. 한쪽에 남은 참여자가 없으면 방과 매칭을 종료한다.",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "204", description = "퇴장 완료")
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "CHAT_ROOM_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "409", description = "CHAT_ROOM_LEAVE_UNSUPPORTED", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@DeleteMapping("/{roomId}/participants/me")
+	ResponseEntity<Void> leaveOfficialRoom(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("roomId") long roomId);
+
 	@Operation(operationId = "searchChatMessages", summary = "채팅방 텍스트 메시지 검색",
 			description = "현재 참여 구간에서 삭제되지 않은 텍스트를 최신순으로 최대 30건 반환한다.",
 			security = @SecurityRequirement(name = "accessBearer"))

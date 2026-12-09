@@ -1,0 +1,31 @@
+openapi: 3.1.0
+info:
+  title: 두밋 CHAT-005 공식 매칭 채팅방 퇴장
+  version: v1
+paths:
+  /api/v1/chat-rooms/{roomId}/participants/me:
+    delete:
+      operationId: leaveOfficialChatRoom
+      description: 공식 매칭 채팅방의 현재 참여를 종료한다. 그룹 소속은 유지하며, 한쪽 그룹의 채팅 참여자가 0명이 되면 방과 매칭을 같은 트랜잭션에서 종료한다.
+      security:
+        - accessBearer: []
+      parameters:
+        - in: path
+          name: roomId
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '204':
+          description: 퇴장 완료
+        '401':
+          description: INVALID_ACCESS_TOKEN
+        '404':
+          description: CHAT_ROOM_NOT_FOUND. 종료된 방, 권한 없는 방 또는 이미 퇴장한 방.
+        '409':
+          description: CHAT_ROOM_LEAVE_UNSUPPORTED. 우리 그룹 채팅에는 별도 퇴장을 허용하지 않는다.
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
