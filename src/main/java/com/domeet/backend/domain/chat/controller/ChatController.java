@@ -36,12 +36,22 @@ public class ChatController implements ChatApi {
 	@Override
 	public ResponseEntity<ChatResponse.MessageHistory> listMessages(String authorization, long roomId, String cursor) {
 		var history = messages.listHistory(authorization, roomId, cursor);
-		var items = history.messages().stream()
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new ChatResponse.MessageHistory(historyItems(history.messages()), history.nextCursor()));
+	}
+
+	@Override
+	public ResponseEntity<ChatResponse.MessageSync> syncMessages(String authorization, long roomId, long afterMessageId) {
+		var sync = messages.syncAfter(authorization, roomId, afterMessageId);
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new ChatResponse.MessageSync(historyItems(sync.messages()), sync.nextAfterMessageId()));
+	}
+
+	private List<ChatResponse.HistoryMessage> historyItems(List<ChatMessageService.HistoryMessage> items) {
+		return items.stream()
 				.map(message -> new ChatResponse.HistoryMessage(message.id(), message.senderUserId(),
 						message.content(), message.createdAt(), message.unreadParticipantCount()))
 				.toList();
-		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-				.body(new ChatResponse.MessageHistory(items, history.nextCursor()));
 	}
 
 	@Override

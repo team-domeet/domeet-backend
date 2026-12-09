@@ -131,13 +131,39 @@ public class ChatMessageService {
 			return new History(List.of(), null);
 		}
 		var items = rows.stream().limit(HISTORY_PAGE_SIZE)
-				.map(row -> new HistoryMessage(row.getId(), row.getSenderUserId(),
-						row.getContent() == null ? ChatMessage.DELETED_CONTENT : row.getContent(), row.getCreatedAt(),
-						row.getUnreadParticipantCount()))
+				.map(this::historyMessage)
 				.toList();
 		var last = items.getLast();
 		String nextCursor = rows.size() > HISTORY_PAGE_SIZE ? encodeCursor(roomId, last.createdAt(), last.id()) : null;
 		return new History(items, nextCursor);
+	}
+
+	@Transactional(readOnly = true)
+	public MessageSync syncAfter(String authorization, long roomId, long afterMessageId) {
+		long userId = sessions.requireActiveMember(authorization);
+		if (afterMessageId <= 0) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		var rows = messages.findMessagesAfter(roomId, userId, GroupStatus.ACTIVE, afterMessageId,
+				PageRequest.of(0, HISTORY_PAGE_SIZE + 1));
+		if (rows.isEmpty()) {
+			throw new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND);
+		}
+		if (rows.getFirst().getAnchorId() == null) {
+			throw new CustomException(ErrorCode.CHAT_MESSAGE_NOT_FOUND);
+		}
+		if (rows.getFirst().getId() == null) {
+			return new MessageSync(List.of(), null);
+		}
+		var items = rows.stream().limit(HISTORY_PAGE_SIZE).map(this::historyMessage).toList();
+		Long nextAfterMessageId = rows.size() > HISTORY_PAGE_SIZE ? items.getLast().id() : null;
+		return new MessageSync(items, nextAfterMessageId);
+	}
+
+	private HistoryMessage historyMessage(ChatMessageRepository.HistoryRow row) {
+		return new HistoryMessage(row.getId(), row.getSenderUserId(),
+				row.getContent() == null ? ChatMessage.DELETED_CONTENT : row.getContent(), row.getCreatedAt(),
+				row.getUnreadParticipantCount());
 	}
 
 	private HistoryCursor decodeCursor(long roomId, String cursor) {
@@ -171,6 +197,9 @@ public class ChatMessageService {
 	}
 
 	public record History(List<HistoryMessage> messages, String nextCursor) {
+	}
+
+	public record MessageSync(List<HistoryMessage> messages, Long nextAfterMessageId) {
 	}
 
 	public record HistoryMessage(long id, long senderUserId, String content, Instant createdAt, long unreadParticipantCount) {

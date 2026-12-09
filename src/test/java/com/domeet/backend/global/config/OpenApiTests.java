@@ -46,6 +46,7 @@ class OpenApiTests {
 				"/api/v1/users/me/favorite-groups/{groupId}", "/api/v1/groups/{targetGroupId}/match-requests",
 				"/api/v1/chat-rooms/{roomId}/messages", "/api/v1/chat-rooms/{roomId}/read-position",
 				"/api/v1/chat-rooms/{roomId}/messages/{messageId}",
+				"/api/v1/chat-rooms/{roomId}/messages/sync",
 				"/api/v1/match-requests/{matchRequestId}/votes",
 				"/api/v1/match-requests/{matchRequestId}/vote-status"),
 				document.path("paths").propertyNames());
@@ -104,6 +105,9 @@ class OpenApiTests {
 		assertTrue(deleteMessage.at("/security/0").has("accessBearer"));
 		assertEquals(Set.of("204", "400", "401", "403", "404", "409", "500"), deleteMessage.path("responses").propertyNames());
 		JsonNode messageHistory = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/messages") + "/get");
+		JsonNode messageSync = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/messages/sync") + "/get");
+		assertTrue(messageSync.at("/security/0").has("accessBearer"));
+		assertEquals(Set.of("200", "400", "401", "404", "500"), messageSync.path("responses").propertyNames());
 		assertTrue(messageHistory.at("/security/0").has("accessBearer"));
 		assertEquals(Set.of("200", "400", "401", "404", "500"), messageHistory.path("responses").propertyNames());
 		assertTrue(strings(document.at("/components/schemas/ChatHistoryMessage/required")).contains("unreadParticipantCount"));

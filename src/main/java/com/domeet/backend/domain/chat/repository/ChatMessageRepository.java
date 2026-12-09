@@ -18,7 +18,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 	Optional<ChatMessage> findByIdAndChatRoomIdAndCreatedAtGreaterThanEqual(long id, long roomId, Instant joinedAt);
 
 	// Keep the access check and message page in the same database snapshot; a null message ID means an authorized empty page.
-	@Query("""
+	String MESSAGE_FIELDS = """
 			select message.id as id, sender.userId as senderUserId, message.content as content, message.createdAt as createdAt,
 				(select count(recipient.id) from GroupChatMember recipient
 				 left join ChatReadPosition position on position.participantId = recipient.id
@@ -28,23 +28,47 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 				 and (recipient.leftAt is null or message.createdAt < recipient.leftAt)
 				 and (lastRead.id is null or lastRead.createdAt < message.createdAt
 				  or (lastRead.createdAt = message.createdAt and lastRead.id < message.id))) as unreadParticipantCount
+			""";
+	String ACTIVE_ROOM = """
 			from GroupChatMember viewer
 			join GroupChatRoom room on room.id = viewer.chatRoomId
 			join Group g on g.id = room.groupId and g.status = :status
-			left join ChatMessage message on message.chatRoomId = room.id and message.createdAt >= viewer.joinedAt
-				and (:firstPage = true or message.createdAt < :beforeTime
-					or (message.createdAt = :beforeTime and message.id < :beforeId))
+			""";
+	String ACTIVE_VIEWER = """
 			left join GroupChatMember sender on sender.id = message.senderParticipantId
 			where room.id = :roomId and viewer.userId = :userId and viewer.leftAt is null
 				and exists (
 					select 1 from GroupMember membership
 					where membership.groupId = room.groupId and membership.userId = :userId and membership.leftAt is null
 				)
+			""";
+
+	@Query(MESSAGE_FIELDS + ACTIVE_ROOM + """
+			left join ChatMessage message on message.chatRoomId = room.id and message.createdAt >= viewer.joinedAt
+				and (:firstPage = true or message.createdAt < :beforeTime
+					or (message.createdAt = :beforeTime and message.id < :beforeId))
+			""" + ACTIVE_VIEWER + """
 			order by message.createdAt desc, message.id desc
 			""")
 	List<HistoryRow> findVisibleHistory(@Param("roomId") long roomId, @Param("userId") long userId,
 			@Param("status") GroupStatus status, @Param("firstPage") boolean firstPage,
 			@Param("beforeTime") Instant beforeTime, @Param("beforeId") long beforeId, Pageable pageable);
+
+	@Query(MESSAGE_FIELDS + ", anchor.id as anchorId " + ACTIVE_ROOM + """
+			left join ChatMessage anchor on anchor.id = :afterMessageId and anchor.chatRoomId = room.id
+				and anchor.createdAt >= viewer.joinedAt
+			left join ChatMessage message on message.chatRoomId = room.id and message.createdAt >= viewer.joinedAt
+				and (message.createdAt > anchor.createdAt
+					or (message.createdAt = anchor.createdAt and message.id > anchor.id))
+			""" + ACTIVE_VIEWER + """
+			order by message.createdAt asc, message.id asc
+			""")
+	List<SyncRow> findMessagesAfter(@Param("roomId") long roomId, @Param("userId") long userId,
+			@Param("status") GroupStatus status, @Param("afterMessageId") long afterMessageId, Pageable pageable);
+
+	interface SyncRow extends HistoryRow {
+		Long getAnchorId();
+	}
 
 	interface HistoryRow {
 		Long getId();
