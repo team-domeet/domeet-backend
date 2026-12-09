@@ -10,6 +10,7 @@ public enum ErrorCode {
 	PROFILE_SIGNUP_REQUIRED(HttpStatus.FORBIDDEN, "회원가입을 완료해 주세요."),
 	USER_PROFILE_NOT_FOUND(HttpStatus.NOT_FOUND, "프로필을 찾을 수 없습니다."),
 	CHAT_ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "채팅방을 찾을 수 없습니다."),
+	NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다."),
 	CHAT_ROOM_LEAVE_UNSUPPORTED(HttpStatus.CONFLICT, "우리 그룹 채팅방에서는 별도로 나갈 수 없습니다."),
 	CHAT_REINVITE_FORBIDDEN(HttpStatus.FORBIDDEN, "이 채팅방에 다시 초대할 수 없습니다."),
 	CHAT_MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "메시지를 찾을 수 없습니다."),

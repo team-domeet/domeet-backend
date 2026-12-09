@@ -51,6 +51,14 @@ public class NotificationService {
 		return new InboxPage(items, rows.size() > PAGE_SIZE ? items.getLast().id() : null);
 	}
 
+	@Transactional
+	public void markRead(String authorization, long notificationId) {
+		long userId = sessions.requireActiveMember(authorization);
+		if (inbox.markRead(notificationId, userId) == 0) {
+			throw new CustomException(ErrorCode.NOTIFICATION_NOT_FOUND);
+		}
+	}
+
 	public record InboxPage(List<InboxItem> notifications, Long nextBeforeId) {
 	}
 

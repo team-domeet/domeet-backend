@@ -5,9 +5,19 @@ import java.time.Instant;
 import java.util.List;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface InboxNotificationRepository extends JpaRepository<InboxNotification, Long> {
+	// PostgreSQL rechecks the row under the update lock, preserving the first concurrent read.
+	@Modifying
+	@Query(value = """
+			UPDATE notifications
+			SET read_at = COALESCE(read_at, statement_timestamp())
+			WHERE id = :notificationId AND user_id = :userId AND expires_at > statement_timestamp()
+			""", nativeQuery = true)
+	int markRead(long notificationId, long userId);
+
 	@Query("""
 			select n.id as id, n.type as type, n.title as title, n.body as body, n.createdAt as createdAt, n.readAt as readAt,
 				case when exists (

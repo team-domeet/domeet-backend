@@ -1,5 +1,7 @@
 package com.domeet.backend.domain.matching.controller;
 
+import java.time.Instant;
+
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.group.service.GroupChatCreator;
 import com.domeet.backend.domain.matching.service.MatchExpirationService;
@@ -404,8 +406,40 @@ class MatchRequestPostgresTests {
 		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID + 5)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications").isEmpty());
 		mvc.perform(get("/api/v1/notifications")).andExpect(status().isUnauthorized());
+		long notificationId = jdbc.sql("SELECT id FROM notifications WHERE user_id=:user")
+				.param("user", FIRST_USER_ID).query(Long.class).single();
+		String markReadPath = "/api/v1/notifications/{notificationId}/read";
+		String ownerAuthorization = authorization(FIRST_USER_ID);
+		mvc.perform(put(markReadPath, notificationId)).andExpect(status().isUnauthorized());
+		mvc.perform(put(markReadPath, notificationId).header("Authorization", authorization(FIRST_USER_ID + 5)))
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOTIFICATION_NOT_FOUND"));
+		mvc.perform(put(markReadPath, Long.MAX_VALUE).header("Authorization", ownerAuthorization))
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOTIFICATION_NOT_FOUND"));
+		var readStart = new CountDownLatch(1);
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			java.util.concurrent.Callable<Integer> read = () -> {
+				readStart.await();
+				return mvc.perform(put(markReadPath, notificationId).header("Authorization", ownerAuthorization))
+						.andReturn().getResponse().getStatus();
+			};
+			var firstRead = executor.submit(read);
+			var secondRead = executor.submit(read);
+			readStart.countDown();
+			assertEquals(204, firstRead.get(10, TimeUnit.SECONDS));
+			assertEquals(204, secondRead.get(10, TimeUnit.SECONDS));
+		}
+		var readAt = jdbc.sql("SELECT read_at FROM notifications WHERE id=:id")
+				.param("id", notificationId).query(Instant.class).single();
+		mvc.perform(put(markReadPath, notificationId).header("Authorization", ownerAuthorization))
+				.andExpect(status().isNoContent());
+		assertEquals(readAt, jdbc.sql("SELECT read_at FROM notifications WHERE id=:id")
+				.param("id", notificationId).query(Instant.class).single());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", ownerAuthorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications[0].readAt").value(readAt.toString()));
 		jdbc.sql("UPDATE notifications SET expires_at=created_at + interval '1 microsecond' WHERE user_id=:user")
 				.param("user", FIRST_USER_ID).update();
+		mvc.perform(put(markReadPath, notificationId).header("Authorization", ownerAuthorization))
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOTIFICATION_NOT_FOUND"));
 		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications").isEmpty());
 		jdbc.sql("""
