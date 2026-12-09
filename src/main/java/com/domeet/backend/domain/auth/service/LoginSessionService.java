@@ -127,6 +127,20 @@ public class LoginSessionService {
 		session.revoke(now);
 	}
 
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public void logoutAll(String authorization) {
+		var access = verifyAccessToken(authorization, clock.statementTime());
+		// Issue, refresh and logout serialize on the same member row.
+		users.lockById(access.userId()).filter(user -> user.getStatus() == UserStatus.ACTIVE)
+				.orElseThrow(() -> new CustomException(ErrorCode.INVALID_ACCESS_TOKEN));
+		Instant now = clock.statementTime();
+		if (!access.expiresAt().isAfter(now) || !sessions.existsActiveSession(access.sessionId(), access.userId(), now)) {
+			throw new CustomException(ErrorCode.INVALID_ACCESS_TOKEN);
+		}
+		// The existence check does not load session entities into this transaction.
+		sessions.revokeAllForUser(access.userId(), now);
+	}
+
 	private VerifiedAccess verifyAccessToken(String authorization, Instant now) {
 		if (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
 			throw new CustomException(ErrorCode.INVALID_ACCESS_TOKEN);

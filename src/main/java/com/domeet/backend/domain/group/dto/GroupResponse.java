@@ -6,6 +6,18 @@ import java.util.List;
 
 public final class GroupResponse {
 
+	@Schema(name = "GroupMemberPublicProfilesResponse")
+	public record PublicProfiles(@Schema(description = "현재 그룹 구성원의 공개 프로필") List<PublicProfile> members) {
+	}
+
+	@Schema(name = "GroupMemberPublicProfileResponse")
+	public record PublicProfile(
+			@Schema(description = "닉네임") String nickname,
+			@Schema(description = "프로필 사진 키") String profileImageKey,
+			@Schema(description = "자기소개", nullable = true) String bio,
+			@Schema(description = "관심사") List<Interest> interests) {
+	}
+
 	private GroupResponse() {
 	}
 

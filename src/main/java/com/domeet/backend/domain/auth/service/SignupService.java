@@ -1,5 +1,7 @@
 package com.domeet.backend.domain.auth.service;
 
+import com.domeet.backend.domain.user.service.ProfilePhotoStorage;
+
 import com.domeet.backend.domain.auth.entity.SignupProgress;
 import com.domeet.backend.domain.auth.entity.SocialAccount;
 import com.domeet.backend.domain.auth.enums.SignupStep;
@@ -37,11 +39,11 @@ public class SignupService {
 	private final DatabaseClock clock;
 	private final UserRepository userRepository;
 	private final UserProfileRepository profiles;
-	private final SignupPhotoStorage photos;
+	private final ProfilePhotoStorage photos;
 
 	public SignupService(TermsService terms, UserService users, SocialAccountRepository socialAccounts,
 			SignupProgressRepository progress, DatabaseClock clock, UserRepository userRepository,
-			UserProfileRepository profiles, SignupPhotoStorage photos) {
+			UserProfileRepository profiles, ProfilePhotoStorage photos) {
 		this.terms = terms;
 		this.users = users;
 		this.socialAccounts = socialAccounts;

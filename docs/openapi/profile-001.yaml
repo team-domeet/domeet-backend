@@ -1,0 +1,80 @@
+openapi: 3.0.3
+info:
+  title: PROFILE-001 내 프로필 조회
+  version: 1.0.0
+paths:
+  /api/v1/users/me/profile:
+    get:
+      operationId: getMyProfile
+      summary: 내 프로필 조회
+      description: 유효한 회원 세션으로 본인의 프로필을 조회한다. 미완료 가입 토큰에는 403을 반환한다.
+      security:
+        - accessBearer: []
+      responses:
+        '200':
+          description: 본인 프로필
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MyProfileResponse'}
+        '401':
+          description: INVALID_ACCESS_TOKEN
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '403':
+          description: PROFILE_SIGNUP_REQUIRED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: USER_PROFILE_NOT_FOUND
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 예상하지 못한 서버 오류
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    MyProfileResponse:
+      type: object
+      required: [nickname, profileImageKey, region, interests]
+      properties:
+        nickname: {type: string}
+        profileImageKey: {type: string}
+        bio: {type: string, nullable: true}
+        region: {$ref: '#/components/schemas/MyProfileRegion'}
+        interests:
+          type: array
+          items: {$ref: '#/components/schemas/MyProfileInterest'}
+    MyProfileRegion:
+      type: object
+      required: [code, name]
+      properties:
+        code: {type: string}
+        name: {type: string}
+    MyProfileInterest:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: integer, format: int32}
+        name: {type: string}
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}

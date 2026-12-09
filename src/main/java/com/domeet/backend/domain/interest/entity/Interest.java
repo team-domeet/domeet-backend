@@ -11,6 +11,8 @@ public class Interest {
 
 	@Id
 	private Short id;
+	private String name;
+	private short displayOrder;
 	@Column(name = "is_active", nullable = false)
 	private boolean active;
 

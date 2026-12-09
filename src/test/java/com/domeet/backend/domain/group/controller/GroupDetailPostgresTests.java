@@ -22,6 +22,36 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class GroupDetailPostgresTests extends GroupTestSupport {
 
 	@Test
+	void exposesOnlyPublicProfileFieldsToAnAuthenticatedNonMember() throws Exception {
+		long groupId = createGroup(900000001);
+		seedProfile(900000001, "leader", "profile/leader.jpg", "MALE", "public bio");
+		seedProfile(900000002, "former", "profile/former.jpg", "FEMALE", null);
+		addMember(groupId, 900000002);
+		jdbc.sql("INSERT INTO user_interests (user_id,interest_id) VALUES (900000001,31001)").update();
+		jdbc.sql("UPDATE group_members SET left_at=statement_timestamp(), leave_reason='LEFT' WHERE group_id=:groupId AND user_id=900000002")
+				.param("groupId", groupId).update();
+		String path = "/api/v1/groups/{groupId}/member-profiles";
+		String authorization = "Bearer " + sessions.issue(900000003).accessToken();
+
+		mvc.perform(get(path, groupId)).andExpect(status().isUnauthorized());
+		var response = mvc.perform(get(path, groupId).header("Authorization", authorization))
+				.andExpect(status().isOk())
+				.andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(jsonPath("$.members.length()").value(1))
+				.andExpect(jsonPath("$.members[0].nickname").value("leader"))
+				.andExpect(jsonPath("$.members[0].profileImageKey").value("profile/leader.jpg"))
+				.andExpect(jsonPath("$.members[0].bio").value("public bio"))
+				.andExpect(jsonPath("$.members[0].interests[0].id").value(31001))
+				.andReturn().getResponse();
+		var member = JsonMapper.shared().readTree(response.getContentAsString()).path("members").get(0);
+		assertEquals(Set.of("nickname", "profileImageKey", "bio", "interests"), fieldNames(member));
+
+		mvc.perform(get(path, Long.MAX_VALUE).header("Authorization", authorization))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("GROUP_NOT_FOUND"));
+	}
+
+	@Test
 	void returnsLatestActiveGroupDetailToAuthenticatedNonMember() throws Exception {
 		long groupId = createGroup(900000001);
 		seedProfile(900000001, "그룹장닉", "profile/leader.jpg", "MALE", "그룹장 비공개 소개");

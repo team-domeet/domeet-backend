@@ -59,6 +59,26 @@ class ChatMessageHistoryPostgresTests extends GroupTestSupport {
 		assertEquals(35, ids.size());
 		long otherRoom = roomId(seedGroupWithChat(LEADER));
 		history(otherRoom, leader, cursor).andExpect(status().isBadRequest());
+		long anchor = second.path("messages").get(4).path("id").asLong();
+		JsonNode recovered = body(sync(roomId, leader, anchor));
+		assertEquals(30, recovered.path("messages").size());
+		long next = recovered.path("nextAfterMessageId").asLong();
+		JsonNode remainder = body(sync(roomId, leader, next));
+		assertEquals(4, remainder.path("messages").size());
+		assertTrue(remainder.path("nextAfterMessageId").isNull());
+		for (JsonNode page : java.util.List.of(recovered, remainder)) {
+			for (JsonNode message : page.path("messages")) {
+				long id = message.path("id").asLong();
+				assertTrue(id > anchor);
+				assertTrue(ids.remove(id));
+				anchor = id;
+			}
+		}
+		assertEquals(1, ids.size());
+		sync(roomId, leader, anchor).andExpect(status().isOk()).andExpect(jsonPath("$.messages").isEmpty());
+		sync(otherRoom, leader, anchor).andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("CHAT_MESSAGE_NOT_FOUND"));
+		sync(roomId, leader, 0).andExpect(status().isBadRequest());
 	}
 
 	@Test
@@ -70,7 +90,7 @@ class ChatMessageHistoryPostgresTests extends GroupTestSupport {
 
 		send(roomId, leader, "before first join");
 		join(groupId, leader, member);
-		send(roomId, leader, "first participation");
+		long oldAnchor = send(roomId, leader, "first participation");
 		history(roomId, member, null).andExpect(status().isOk())
 				.andExpect(jsonPath("$.messages.length()").value(1))
 				.andExpect(jsonPath("$.messages[0].content").value("first participation"));
@@ -78,12 +98,22 @@ class ChatMessageHistoryPostgresTests extends GroupTestSupport {
 		mvc.perform(delete("/api/v1/groups/{groupId}/members/me", groupId).header("Authorization", member))
 				.andExpect(status().isNoContent());
 		history(roomId, member, null).andExpect(status().isNotFound());
+		sync(roomId, member, oldAnchor).andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("CHAT_ROOM_NOT_FOUND"));
 		send(roomId, leader, "while absent");
 		join(groupId, leader, member);
-		send(roomId, leader, "after rejoin");
+		long newAnchor = send(roomId, leader, "after rejoin");
 		history(roomId, member, null).andExpect(status().isOk())
 				.andExpect(jsonPath("$.messages.length()").value(1))
 				.andExpect(jsonPath("$.messages[0].content").value("after rejoin"));
+		sync(roomId, member, oldAnchor).andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("CHAT_MESSAGE_NOT_FOUND"));
+		long deleted = send(roomId, leader, "removed content");
+		mvc.perform(delete("/api/v1/chat-rooms/{roomId}/messages/{messageId}", roomId, deleted)
+				.header("Authorization", leader)).andExpect(status().isNoContent());
+		sync(roomId, member, newAnchor).andExpect(status().isOk())
+				.andExpect(jsonPath("$.messages[0].id").value(deleted))
+				.andExpect(jsonPath("$.messages[0].content").value("삭제된 메시지입니다."));
 	}
 
 	@Test
@@ -151,6 +181,11 @@ class ChatMessageHistoryPostgresTests extends GroupTestSupport {
 			request.param("cursor", cursor);
 		}
 		return mvc.perform(request);
+	}
+
+	private ResultActions sync(long roomId, String auth, long afterMessageId) throws Exception {
+		return mvc.perform(get("/api/v1/chat-rooms/{roomId}/messages/sync", roomId)
+				.header("Authorization", auth).param("afterMessageId", Long.toString(afterMessageId)));
 	}
 
 	private void join(long groupId, String leader, String member) throws Exception {

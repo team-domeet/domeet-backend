@@ -13,6 +13,7 @@ import com.domeet.backend.domain.interest.repository.InterestRepository;
 import com.domeet.backend.domain.region.repository.RegionRepository;
 import com.domeet.backend.domain.user.enums.UserStatus;
 import com.domeet.backend.domain.user.repository.UserRepository;
+import com.domeet.backend.domain.user.service.ProfileAccess;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
@@ -23,9 +24,11 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -40,6 +43,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class GroupService {
 
 	private final LoginSessionService sessions;
+	private final ProfileAccess profileAccess;
 	private final UserRepository users;
 	private final GroupRepository groups;
 	private final FavoriteGroupRepository favorites;
@@ -56,7 +60,7 @@ public class GroupService {
 	private final DatabaseClock clock;
 	private final TransactionTemplate transaction;
 
-	public GroupService(LoginSessionService sessions, UserRepository users, GroupRepository groups,
+	public GroupService(LoginSessionService sessions, ProfileAccess profileAccess, UserRepository users, GroupRepository groups,
 			FavoriteGroupRepository favorites,
 			GroupDiscoveryRepository discovery, GroupDiscoveryVisibility discoveryVisibility,
 			RegionAdjacencyProvider regionAdjacency, GroupMemberRepository members,
@@ -64,6 +68,7 @@ public class GroupService {
 			GroupCreationEligibility eligibility, GroupPhotoAccess photos, GroupChatCreator chats,
 			GroupInformationUpdateEffects informationUpdates, DatabaseClock clock, PlatformTransactionManager transactionManager) {
 		this.sessions = sessions;
+		this.profileAccess = profileAccess;
 		this.users = users;
 		this.groups = groups;
 		this.favorites = favorites;
@@ -103,6 +108,23 @@ public class GroupService {
 		var result = detail(groupId, userId);
 		discovery.recordView(userId, groupId, clock.statementTime());
 		return result;
+	}
+
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public List<PublicMemberProfile> getPublicMemberProfiles(String authorization, long groupId) {
+		profileAccess.requireProfileMember(authorization);
+		if (!groups.existsByIdAndStatus(groupId, GroupStatus.ACTIVE)) {
+			throw new CustomException(ErrorCode.GROUP_NOT_FOUND);
+		}
+		var rowsByMember = members.findPublicProfiles(groupId, UserStatus.ACTIVE).stream()
+				.collect(Collectors.groupingBy(GroupMemberRepository.PublicProfileRow::getMembershipId,
+						LinkedHashMap::new, Collectors.toList()));
+		return rowsByMember.values().stream().map(rows -> {
+			var profile = rows.getFirst();
+			var profileInterests = rows.stream().filter(row -> row.getInterestId() != null)
+					.map(row -> new InterestDetail(row.getInterestId(), row.getInterestName())).toList();
+			return new PublicMemberProfile(profile.getNickname(), profile.getProfileImageKey(), profile.getBio(), profileInterests);
+		}).toList();
 	}
 
 	@Transactional(readOnly = true)
@@ -397,5 +419,8 @@ public class GroupService {
 	}
 
 	public record MemberDetail(String nickname, String profileImageKey) {
+	}
+
+	public record PublicMemberProfile(String nickname, String profileImageKey, String bio, List<InterestDetail> interests) {
 	}
 }

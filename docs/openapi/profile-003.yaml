@@ -1,0 +1,73 @@
+openapi: 3.1.0
+info:
+  title: 두밋 PROFILE-003 그룹 구성원 공개 프로필 조회
+  version: v1
+paths:
+  /api/v1/groups/{groupId}/member-profiles:
+    get:
+      operationId: getGroupMemberPublicProfiles
+      summary: 그룹 구성원 공개 프로필 조회
+      description: 가입을 완료한 활성 회원은 소속 그룹과 관계없이 조회할 수 있다. 대상 그룹의 활성 소속과 활성 회원만 입장 순으로 반환한다.
+      security:
+        - accessBearer: []
+      parameters:
+        - in: path
+          name: groupId
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: 그룹 구성원 공개 프로필
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GroupMemberPublicProfilesResponse'}
+        '400':
+          description: 잘못된 그룹 ID
+          content:
+            application/json:
+              schema: {$ref: './group-002.yaml#/components/schemas/ErrorResponse'}
+        '401':
+          description: INVALID_ACCESS_TOKEN
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, example: Bearer}
+          content:
+            application/json:
+              schema: {$ref: './group-002.yaml#/components/schemas/ErrorResponse'}
+        '403':
+          description: PROFILE_SIGNUP_REQUIRED
+          content:
+            application/json:
+              schema: {$ref: './group-002.yaml#/components/schemas/ErrorResponse'}
+        '404':
+          description: GROUP_NOT_FOUND
+          content:
+            application/json:
+              schema: {$ref: './group-002.yaml#/components/schemas/ErrorResponse'}
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    GroupMemberPublicProfilesResponse:
+      type: object
+      required: [members]
+      properties:
+        members:
+          type: array
+          items: {$ref: '#/components/schemas/GroupMemberPublicProfileResponse'}
+    GroupMemberPublicProfileResponse:
+      type: object
+      required: [nickname, profileImageKey, bio, interests]
+      properties:
+        nickname: {type: string}
+        profileImageKey: {type: string}
+        bio: {type: [string, 'null']}
+        interests:
+          type: array
+          items: {$ref: './group-002.yaml#/components/schemas/GroupInterestResponse'}

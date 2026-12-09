@@ -37,17 +37,32 @@ class OpenApiTests {
 	void documentsOnlyImplementedOperationsWithTheirActualResponses() throws Exception {
 		JsonNode document = document();
 		assertEquals(Set.of(LOGIN, "/api/v1/auth/token-refreshes", "/api/v1/auth/logouts", TERMS, IDENTITY, IDENTITY + "/{id}/confirm", "/api/v1/terms",
+				"/api/v1/auth/all-device-logouts",
+				"/api/v1/users/me/profile",
+				"/api/v1/users/me/profile/edit-details",
+				"/api/v1/users/me/profile/photos",
 				"/api/v1/auth/signup/profile-photos", "/api/v1/auth/signup/profile", "/api/v1/auth/signup/completions", "/api/v1/groups",
 				"/api/v1/groups/{groupId}", "/api/v1/groups/{groupId}/invitations", "/api/v1/group-invitations/{token}",
+				"/api/v1/groups/{groupId}/member-profiles",
 				"/api/v1/group-invitations/{token}/accept", "/api/v1/groups/{groupId}/members/me",
 				"/api/v1/groups/{groupId}/leadership-delegations", "/api/v1/groups/{groupId}/leadership-delegations/pending",
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/accept",
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/reject", "/api/v1/chat-rooms",
 				"/api/v1/users/me/favorite-groups/{groupId}", "/api/v1/groups/{targetGroupId}/match-requests",
 				"/api/v1/chat-rooms/{roomId}/messages", "/api/v1/chat-rooms/{roomId}/read-position",
+				"/api/v1/chat-rooms/{roomId}/messages/{messageId}",
+				"/api/v1/chat-rooms/{roomId}/messages/sync",
 				"/api/v1/match-requests/{matchRequestId}/votes",
 				"/api/v1/match-requests/{matchRequestId}/vote-status"),
 				document.path("paths").propertyNames());
+		assertEquals(Set.of("nickname", "profileImageKey", "bio", "region", "interests"),
+				document.at("/components/schemas/MyProfileResponse/properties").propertyNames());
+		assertEquals(Set.of("profile", "gender", "birthYear"),
+				document.at("/components/schemas/MyProfileEditResponse/properties").propertyNames());
+		assertTrue(document.at("/components/schemas/MyProfileEditResponse/properties/birthYear/readOnly").asBoolean());
+		JsonNode allDeviceLogout = document.at("/paths/" + pointer("/api/v1/auth/all-device-logouts") + "/post");
+		assertTrue(allDeviceLogout.at("/security/0").has("accessBearer"));
+		assertEquals(Set.of("204", "401", "500", "503"), allDeviceLogout.path("responses").propertyNames());
 		JsonNode favoriteGroup = document.at("/paths/" + pointer("/api/v1/users/me/favorite-groups/{groupId}"));
 		assertEquals(Set.of("put", "delete"), favoriteGroup.propertyNames());
 		assertEquals(Set.of("204", "400", "401", "404", "409", "500"), favoriteGroup.path("put").path("responses").propertyNames());
@@ -101,7 +116,13 @@ class OpenApiTests {
 		assertEquals(Set.of("204", "400", "401", "404", "500"), readPosition.path("responses").propertyNames());
 		assertTrue(chatRooms.at("/security/0").has("accessBearer"));
 		JsonNode sendMessage = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/messages") + "/post");
+		JsonNode deleteMessage = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/messages/{messageId}") + "/delete");
+		assertTrue(deleteMessage.at("/security/0").has("accessBearer"));
+		assertEquals(Set.of("204", "400", "401", "403", "404", "409", "500"), deleteMessage.path("responses").propertyNames());
 		JsonNode messageHistory = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/messages") + "/get");
+		JsonNode messageSync = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/messages/sync") + "/get");
+		assertTrue(messageSync.at("/security/0").has("accessBearer"));
+		assertEquals(Set.of("200", "400", "401", "404", "500"), messageSync.path("responses").propertyNames());
 		assertTrue(messageHistory.at("/security/0").has("accessBearer"));
 		assertEquals(Set.of("200", "400", "401", "404", "500"), messageHistory.path("responses").propertyNames());
 		assertTrue(strings(document.at("/components/schemas/ChatHistoryMessage/required")).contains("unreadParticipantCount"));
@@ -112,6 +133,13 @@ class OpenApiTests {
 				chatRooms.at("/responses/200/content/application~1json/schema/items/$ref").asString());
 		assertTrue(strings(document.at("/components/schemas/ChatRoomSummary/required")).contains("unreadCount"));
 		assertEquals("int64", document.at("/components/schemas/ChatRoomSummary/properties/unreadCount/format").asString());
+		assertTrue(strings(document.at("/components/schemas/ChatRoomSummary/required")).contains("participantCount"));
+		assertEquals("int64", document.at("/components/schemas/ChatRoomSummary/properties/participantCount/format").asString());
+		assertTrue(strings(document.at("/components/schemas/ChatRoomSummary/required")).contains("participants"));
+		assertEquals(Set.of("nickname", "profileImageKey"),
+				document.at("/components/schemas/ChatRoomParticipant/properties").propertyNames());
+		assertTrue(document.at("/components/schemas/ChatRoomSummary/properties").has("lastMessagePreview"));
+		assertEquals("date-time", document.at("/components/schemas/ChatRoomSummary/properties/lastMessageAt/format").asString());
 		assertEquals(Set.of("201", "400", "401", "403", "404", "500"),
 				document.at("/paths/~1api~1v1~1groups~1{groupId}~1invitations/post/responses").propertyNames());
 		assertEquals(Set.of("200", "404", "409", "410", "500"),

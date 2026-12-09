@@ -16,6 +16,7 @@ import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ChatMessageService {
 	private static final int HISTORY_PAGE_SIZE = 30;
+	private static final Duration DELETION_WINDOW = Duration.ofHours(24);
 	private static final Instant CURSOR_LIMIT = Instant.parse("+10000-01-01T00:00:00Z");
 	private final LoginSessionService sessions;
 	private final GroupChatRoomRepository rooms;
@@ -56,10 +58,31 @@ public class ChatMessageService {
 		long participantId = access.participant().getId();
 		var message = messages.findByChatRoomIdAndSenderParticipantIdAndClientMessageId(roomId, participantId, clientMessageId)
 				.orElseGet(() -> messages.save(new ChatMessage(roomId, participantId, clientMessageId, content, access.now())));
+		if (message.isDeleted()) {
+			throw new CustomException(ErrorCode.CHAT_MESSAGE_DELETED);
+		}
 		if (!message.getContent().equals(content)) {
 			throw new CustomException(ErrorCode.CHAT_MESSAGE_ID_CONFLICT);
 		}
 		return new SentMessage(message.getId(), roomId, clientMessageId, message.getContent(), message.getCreatedAt());
+	}
+
+	@Transactional
+	public void deleteForEveryone(String authorization, long roomId, long messageId) {
+		var access = lockActiveParticipation(authorization, roomId);
+		var participant = access.participant();
+		var message = messages.findByIdAndChatRoomIdAndCreatedAtGreaterThanEqual(messageId, roomId, participant.getJoinedAt())
+				.orElseThrow(() -> new CustomException(ErrorCode.CHAT_MESSAGE_NOT_FOUND));
+		if (!message.wasSentBy(participant.getId())) {
+			throw new CustomException(ErrorCode.CHAT_MESSAGE_DELETE_FORBIDDEN);
+		}
+		if (message.isDeleted()) {
+			return;
+		}
+		if (access.now().isAfter(message.getCreatedAt().plus(DELETION_WINDOW))) {
+			throw new CustomException(ErrorCode.CHAT_MESSAGE_DELETE_EXPIRED);
+		}
+		message.deleteForEveryone(access.now());
 	}
 
 	@Transactional
@@ -108,12 +131,39 @@ public class ChatMessageService {
 			return new History(List.of(), null);
 		}
 		var items = rows.stream().limit(HISTORY_PAGE_SIZE)
-				.map(row -> new HistoryMessage(row.getId(), row.getSenderUserId(), row.getContent(), row.getCreatedAt(),
-						row.getUnreadParticipantCount()))
+				.map(this::historyMessage)
 				.toList();
 		var last = items.getLast();
 		String nextCursor = rows.size() > HISTORY_PAGE_SIZE ? encodeCursor(roomId, last.createdAt(), last.id()) : null;
 		return new History(items, nextCursor);
+	}
+
+	@Transactional(readOnly = true)
+	public MessageSync syncAfter(String authorization, long roomId, long afterMessageId) {
+		long userId = sessions.requireActiveMember(authorization);
+		if (afterMessageId <= 0) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		var rows = messages.findMessagesAfter(roomId, userId, GroupStatus.ACTIVE, afterMessageId,
+				PageRequest.of(0, HISTORY_PAGE_SIZE + 1));
+		if (rows.isEmpty()) {
+			throw new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND);
+		}
+		if (rows.getFirst().getAnchorId() == null) {
+			throw new CustomException(ErrorCode.CHAT_MESSAGE_NOT_FOUND);
+		}
+		if (rows.getFirst().getId() == null) {
+			return new MessageSync(List.of(), null);
+		}
+		var items = rows.stream().limit(HISTORY_PAGE_SIZE).map(this::historyMessage).toList();
+		Long nextAfterMessageId = rows.size() > HISTORY_PAGE_SIZE ? items.getLast().id() : null;
+		return new MessageSync(items, nextAfterMessageId);
+	}
+
+	private HistoryMessage historyMessage(ChatMessageRepository.HistoryRow row) {
+		return new HistoryMessage(row.getId(), row.getSenderUserId(),
+				row.getContent() == null ? ChatMessage.DELETED_CONTENT : row.getContent(), row.getCreatedAt(),
+				row.getUnreadParticipantCount());
 	}
 
 	private HistoryCursor decodeCursor(long roomId, String cursor) {
@@ -147,6 +197,9 @@ public class ChatMessageService {
 	}
 
 	public record History(List<HistoryMessage> messages, String nextCursor) {
+	}
+
+	public record MessageSync(List<HistoryMessage> messages, Long nextAfterMessageId) {
 	}
 
 	public record HistoryMessage(long id, long senderUserId, String content, Instant createdAt, long unreadParticipantCount) {

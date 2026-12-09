@@ -27,6 +27,23 @@ import org.springframework.web.bind.annotation.RequestHeader;
 public interface GroupApi {
 
 	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "getGroupMemberPublicProfiles", summary = "그룹 구성원 공개 프로필 조회",
+			description = "가입을 완료한 활성 회원은 소속 그룹과 관계없이 활성 그룹 구성원의 사진·닉네임·관심사·자기소개를 조회할 수 있습니다.")
+	@ApiResponse(responseCode = "200", description = "구성원 공개 프로필",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(schema = @Schema(implementation = GroupResponse.PublicProfiles.class)))
+	@ApiResponse(responseCode = "400", description = "잘못된 그룹 ID", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN",
+			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "403", description = "PROFILE_SIGNUP_REQUIRED", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "GROUP_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping("/api/v1/groups/{groupId}/member-profiles")
+	ResponseEntity<GroupResponse.PublicProfiles> getPublicMemberProfiles(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Parameter(description = "그룹 ID", required = true) @PathVariable("groupId") long groupId);
+
+	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "getGroups", summary = "홈 그룹 목록 및 필터 조회",
 			description = "활성 그룹 카드를 이름·지역·그룹 성별 구성·관심사 조건으로 조회합니다. 상위 지역은 하위 활성 지역으로 확장하고 단일 동 그룹을 우선 정렬합니다. API 명세가 확정되지 않은 제안 계약입니다.")
 	@ApiResponse(responseCode = "200", description = "그룹 카드 페이지", content = @Content(schema = @Schema(implementation = GroupResponse.Page.class)))

@@ -6,6 +6,11 @@ import java.util.List;
 import java.util.UUID;
 
 public final class ChatResponse {
+	@Schema(name = "ChatMessageSync")
+	public record MessageSync(
+			@Schema(description = "오래된 순서의 누락 메시지") List<HistoryMessage> messages,
+			@Schema(description = "후속 요청의 afterMessageId. 다음 페이지가 없으면 null", nullable = true) Long nextAfterMessageId) {
+	}
 	@Schema(name = "ChatMessageHistory")
 	public record MessageHistory(
 			@Schema(description = "최신순 텍스트 메시지") List<HistoryMessage> messages,
@@ -39,6 +44,18 @@ public final class ChatResponse {
 			@Schema(description = "그룹 이름") String groupName,
 			@Schema(description = "그룹 사진 저장 키", nullable = true) String profileImageKey,
 			@Schema(description = "현재 참여 구간에서 아직 읽지 않은 다른 회원의 메시지 수", minimum = "0",
-					requiredMode = Schema.RequiredMode.REQUIRED) long unreadCount) {
+					requiredMode = Schema.RequiredMode.REQUIRED) long unreadCount,
+			@Schema(description = "현재 방에 참여 중인 활성 회원 수", minimum = "0",
+					requiredMode = Schema.RequiredMode.REQUIRED) long participantCount,
+			@Schema(description = "현재 참여자의 공개 프로필. 입장 시각순", requiredMode = Schema.RequiredMode.REQUIRED)
+			List<RoomParticipant> participants,
+			@Schema(description = "조회 가능한 최근 텍스트 메시지 본문", nullable = true) String lastMessagePreview,
+			@Schema(description = "조회 가능한 최근 메시지 전송 시각", nullable = true) Instant lastMessageAt) {
+	}
+
+	@Schema(name = "ChatRoomParticipant")
+	public record RoomParticipant(
+			@Schema(description = "공개 닉네임", nullable = true) String nickname,
+			@Schema(description = "공개 프로필 사진 키", nullable = true) String profileImageKey) {
 	}
 }

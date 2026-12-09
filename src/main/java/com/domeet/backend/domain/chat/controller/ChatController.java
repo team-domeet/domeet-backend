@@ -22,6 +22,12 @@ public class ChatController implements ChatApi {
 	}
 
 	@Override
+	public ResponseEntity<Void> deleteMessage(String authorization, long roomId, long messageId) {
+		messages.deleteForEveryone(authorization, roomId, messageId);
+		return ResponseEntity.noContent().build();
+	}
+
+	@Override
 	public ResponseEntity<Void> markRead(String authorization, long roomId, ChatRequest.ReadPosition request) {
 		messages.markRead(authorization, roomId, request.messageId());
 		return ResponseEntity.noContent().build();
@@ -30,12 +36,22 @@ public class ChatController implements ChatApi {
 	@Override
 	public ResponseEntity<ChatResponse.MessageHistory> listMessages(String authorization, long roomId, String cursor) {
 		var history = messages.listHistory(authorization, roomId, cursor);
-		var items = history.messages().stream()
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new ChatResponse.MessageHistory(historyItems(history.messages()), history.nextCursor()));
+	}
+
+	@Override
+	public ResponseEntity<ChatResponse.MessageSync> syncMessages(String authorization, long roomId, long afterMessageId) {
+		var sync = messages.syncAfter(authorization, roomId, afterMessageId);
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new ChatResponse.MessageSync(historyItems(sync.messages()), sync.nextAfterMessageId()));
+	}
+
+	private List<ChatResponse.HistoryMessage> historyItems(List<ChatMessageService.HistoryMessage> items) {
+		return items.stream()
 				.map(message -> new ChatResponse.HistoryMessage(message.id(), message.senderUserId(),
 						message.content(), message.createdAt(), message.unreadParticipantCount()))
 				.toList();
-		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-				.body(new ChatResponse.MessageHistory(items, history.nextCursor()));
 	}
 
 	@Override
@@ -49,9 +65,16 @@ public class ChatController implements ChatApi {
 	@Override
 	public ResponseEntity<List<ChatResponse.RoomSummary>> listRooms(String authorization) {
 		var rooms = chats.listRooms(authorization).stream()
-				.map(room -> new ChatResponse.RoomSummary(room.roomId(), room.groupId(), room.groupName(),
-						room.profileImageKey(), room.unreadCount()))
+				.map(this::roomSummary)
 				.toList();
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(rooms);
+	}
+
+	private ChatResponse.RoomSummary roomSummary(ChatService.RoomSummary room) {
+		var participants = room.participants().stream()
+				.map(participant -> new ChatResponse.RoomParticipant(participant.nickname(), participant.profileImageKey()))
+				.toList();
+		return new ChatResponse.RoomSummary(room.roomId(), room.groupId(), room.groupName(), room.profileImageKey(),
+				room.unreadCount(), participants.size(), participants, room.lastMessagePreview(), room.lastMessageAt());
 	}
 }
