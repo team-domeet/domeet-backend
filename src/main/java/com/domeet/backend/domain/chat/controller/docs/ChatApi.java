@@ -28,6 +28,26 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 @RequestMapping("/api/v1/chat-rooms")
 public interface ChatApi {
+	@Operation(operationId = "syncChatMessages", summary = "채팅 재연결 시 누락 메시지 조회",
+			description = "같은 방의 현재 참여 구간에 속한 기준 메시지 이후 메시지를 오래된 순서로 최대 30건 반환한다.",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "200", description = "누락 메시지와 후속 조회 기준",
+			headers = @Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(schema = @Schema(implementation = ChatResponse.MessageSync.class)))
+	@ApiResponse(responseCode = "400", description = "INVALID_REQUEST", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN",
+			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "CHAT_ROOM_NOT_FOUND 또는 CHAT_MESSAGE_NOT_FOUND",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping(path = "/{roomId}/messages/sync", produces = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<ChatResponse.MessageSync> syncMessages(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("roomId") long roomId,
+			@Parameter(description = "마지막으로 받은 메시지 ID 또는 직전 응답의 nextAfterMessageId")
+			@RequestParam("afterMessageId") long afterMessageId);
+
 	@Operation(operationId = "deleteChatMessageForEveryone", summary = "우리 그룹 채팅 메시지 모두에게 삭제",
 			description = "현재 참여 구간의 본인 메시지를 최초 전송 후 24시간 이내에 삭제한다.",
 			security = @SecurityRequirement(name = "accessBearer"))

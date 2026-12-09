@@ -6,6 +6,11 @@ import java.util.List;
 import java.util.UUID;
 
 public final class ChatResponse {
+	@Schema(name = "ChatMessageSync")
+	public record MessageSync(
+			@Schema(description = "오래된 순서의 누락 메시지") List<HistoryMessage> messages,
+			@Schema(description = "후속 요청의 afterMessageId. 다음 페이지가 없으면 null", nullable = true) Long nextAfterMessageId) {
+	}
 	@Schema(name = "ChatMessageHistory")
 	public record MessageHistory(
 			@Schema(description = "최신순 텍스트 메시지") List<HistoryMessage> messages,
