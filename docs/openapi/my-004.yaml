@@ -69,7 +69,7 @@ components:
     MyMatchVoteHistoryItem:
       type: object
       additionalProperties: false
-      required: [matchRequestId, myGroupId, myGroupName, targetGroupId, targetGroupName, myChoice, status, failureReason, voteEndedAt]
+      required: [matchRequestId, myGroupId, myGroupName, targetGroupId, targetGroupName, myChoice, status, voteEndedAt]
       properties:
         matchRequestId: {type: integer, format: int64}
         myGroupId: {type: integer, format: int64}
