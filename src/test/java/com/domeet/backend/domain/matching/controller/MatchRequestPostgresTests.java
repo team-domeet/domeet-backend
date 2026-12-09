@@ -282,6 +282,16 @@ class MatchRequestPostgresTests {
 				.param("id", dueRequest).query(Integer.class).single());
 		assertEquals("VOTING", matchRequestStatus(futureRequest));
 		assertEquals(0, expirations.expireDueRequests());
+		assertEquals(4, jdbc.sql("""
+				SELECT count(*) FROM notifications n JOIN notification_events e ON e.id=n.event_id
+				WHERE e.event_key='MATCH_EXPIRED:' || :id AND n.target_id IS NULL
+				""").param("id", dueRequest).query(Integer.class).single());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications.length()").value(1))
+				.andExpect(jsonPath("$.notifications[0].type").value("MATCH_EXPIRED"))
+				.andExpect(jsonPath("$.notifications[0].chatRoomId").doesNotExist());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID + 4)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications").isEmpty());
 		mvc.perform(get(voteStatusPath(dueRequest)).header("Authorization", authorization(FIRST_USER_ID)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("FAILED"))
 				.andExpect(jsonPath("$.remainingSeconds").value(0));
@@ -326,6 +336,11 @@ class MatchRequestPostgresTests {
 				.param("region", REGION_CODE).query(Integer.class).single());
 		assertEquals(8, jdbc.sql("SELECT count(*) FROM match_vote_groups WHERE match_request_id IN (SELECT id FROM match_requests WHERE requester_group_id IN (SELECT id FROM groups WHERE region_code=:region)) AND status='FAILED'")
 				.param("region", REGION_CODE).query(Integer.class).single());
+		assertEquals(4, jdbc.sql("""
+				SELECT count(*) FROM notification_events e JOIN match_requests r ON r.id=e.reference_id
+				JOIN groups g ON g.id=r.requester_group_id
+				WHERE g.region_code=:region AND e.reference_type='MATCH_REQUEST' AND e.type='MATCH_EXPIRED'
+				""").param("region", REGION_CODE).query(Integer.class).single());
 	}
 
 	@Test
@@ -806,6 +821,16 @@ class MatchRequestPostgresTests {
 				.param("id", requestId).param("user", FIRST_USER_ID + 1).query(Integer.class).single());
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_requests WHERE id=:id AND status='FAILED' AND failure_reason='INSUFFICIENT_VOTERS' AND ended_at IS NOT NULL")
 				.param("id", requestId).query(Integer.class).single());
+		assertEquals(3, jdbc.sql("""
+				SELECT count(*) FROM notifications n JOIN notification_events e ON e.id=n.event_id
+				WHERE e.event_key='MATCH_FAILED:' || :id AND n.target_id IS NULL
+				""").param("id", requestId).query(Integer.class).single());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID + 2)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications.length()").value(1))
+				.andExpect(jsonPath("$.notifications[0].type").value("MATCH_FAILED"))
+				.andExpect(jsonPath("$.notifications[0].chatRoomId").doesNotExist());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID + 1)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications").isEmpty());
 		assertEquals(2, jdbc.sql("SELECT count(*) FROM match_vote_groups WHERE match_request_id=:id AND status='FAILED'")
 				.param("id", requestId).query(Integer.class).single());
 		addMember(requesterGroup, FIRST_USER_ID + 4);

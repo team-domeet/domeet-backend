@@ -2,6 +2,7 @@ package com.domeet.backend.domain.notification.service;
 
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.notification.entity.InboxNotification;
+import com.domeet.backend.domain.notification.entity.MatchNotificationType;
 import com.domeet.backend.domain.notification.entity.NotificationEvent;
 import com.domeet.backend.domain.notification.repository.InboxNotificationRepository;
 import com.domeet.backend.domain.notification.repository.NotificationEventRepository;
@@ -33,9 +34,24 @@ public class NotificationService {
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void recordMatchSuccess(long matchId, long roomId, List<Long> recipients, Instant matchedAt) {
-		var event = events.save(NotificationEvent.matchSucceeded(matchId, matchedAt));
+		recordMatchResult(matchId, MatchNotificationType.MATCH_SUCCEEDED, roomId, recipients, matchedAt);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void recordMatchFailure(long matchId, List<Long> recipients, Instant endedAt) {
+		recordMatchResult(matchId, MatchNotificationType.MATCH_FAILED, null, recipients, endedAt);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void recordMatchExpiration(long matchId, List<Long> recipients, Instant endedAt) {
+		recordMatchResult(matchId, MatchNotificationType.MATCH_EXPIRED, null, recipients, endedAt);
+	}
+
+	private void recordMatchResult(long matchId, MatchNotificationType type, Long roomId,
+			List<Long> recipients, Instant occurredAt) {
+		var event = events.save(NotificationEvent.matchResult(matchId, type, occurredAt));
 		inbox.saveAll(recipients.stream()
-				.map(userId -> InboxNotification.matchSucceeded(userId, event.getId(), roomId, matchedAt)).toList());
+				.map(userId -> InboxNotification.matchResult(userId, event.getId(), type, roomId, occurredAt)).toList());
 	}
 
 	@Transactional(readOnly = true)

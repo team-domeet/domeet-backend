@@ -1,7 +1,9 @@
 package com.domeet.backend.domain.matching.service;
 
 import com.domeet.backend.domain.matching.repository.MatchRequestRepository;
+import com.domeet.backend.domain.matching.repository.MatchVoteEligibilityRepository;
 import com.domeet.backend.domain.matching.repository.MatchVoteGroupRepository;
+import com.domeet.backend.domain.notification.service.NotificationService;
 import com.domeet.backend.global.persistence.DatabaseClock;
 import java.time.Instant;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -14,12 +16,16 @@ public class MatchExpirationService {
 
 	private final MatchRequestRepository requests;
 	private final MatchVoteGroupRepository voteGroups;
+	private final MatchVoteEligibilityRepository eligibilities;
+	private final NotificationService notifications;
 	private final DatabaseClock clock;
 
 	public MatchExpirationService(MatchRequestRepository requests, MatchVoteGroupRepository voteGroups,
-			DatabaseClock clock) {
+			MatchVoteEligibilityRepository eligibilities, NotificationService notifications, DatabaseClock clock) {
 		this.requests = requests;
 		this.voteGroups = voteGroups;
+		this.eligibilities = eligibilities;
+		this.notifications = notifications;
 		this.clock = clock;
 	}
 
@@ -32,6 +38,7 @@ public class MatchExpirationService {
 		for (var request : dueRequests) {
 			request.failExpired(now);
 			voteGroups.findAllByMatchRequestId(request.getId()).forEach(group -> group.fail());
+			notifications.recordMatchExpiration(request.getId(), eligibilities.findActiveResultRecipients(request.getId()), now);
 		}
 		return dueRequests.size();
 	}
