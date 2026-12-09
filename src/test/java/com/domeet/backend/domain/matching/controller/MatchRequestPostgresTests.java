@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
@@ -32,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -413,6 +415,64 @@ class MatchRequestPostgresTests {
 				.param("id", requestId).query(Integer.class).single());
 		mvc.perform(get("/api/v1/chat-rooms").header("Authorization", authorization(FIRST_USER_ID)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$[?(@.matchRequestId == " + requestId + ")]").doesNotExist());
+	}
+
+	@Test
+	void voluntaryDepartureKeepsGroupMembershipAndClosesTheRoomOnlyWhenOneSideIsEmpty() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 4);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		castVote(requestId, FIRST_USER_ID + 1, "APPROVE").andExpect(status().isCreated());
+		castVote(requestId, FIRST_USER_ID + 4, "APPROVE").andExpect(status().isCreated());
+		long roomId = jdbc.sql("SELECT id FROM group_chat_rooms WHERE match_request_id=:id")
+				.param("id", requestId).query(Long.class).single();
+		String sender = authorization(FIRST_USER_ID);
+		String departing = authorization(FIRST_USER_ID + 4);
+		String path = "/api/v1/chat-rooms/{roomId}/participants/me";
+
+		mvc.perform(post("/api/v1/chat-rooms/{roomId}/messages", roomId).header("Authorization", sender)
+						.contentType("application/json")
+						.content("{\"clientMessageId\":\"" + UUID.randomUUID() + "\",\"content\":\"official chat fixture\"}"))
+				.andExpect(status().isCreated());
+		long messageId = jdbc.sql("SELECT id FROM chat_messages WHERE chat_room_id=:roomId")
+				.param("roomId", roomId).query(Long.class).single();
+		var searchPath = "/api/v1/chat-rooms/{roomId}/messages/search";
+		var sourcePath = "/api/v1/chat-rooms/{roomId}/messages/{messageId}";
+		mvc.perform(get(searchPath, roomId).header("Authorization", departing).param("keyword", "fixture"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.messages[0].id").value(messageId));
+		mvc.perform(get(sourcePath, roomId, messageId).header("Authorization", departing)).andExpect(status().isOk());
+
+		var start = new CountDownLatch(1);
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			java.util.concurrent.Callable<Integer> leave = () -> {
+				start.await();
+				return mvc.perform(delete(path, roomId).header("Authorization", departing))
+						.andReturn().getResponse().getStatus();
+			};
+			var first = executor.submit(leave);
+			var second = executor.submit(leave);
+			start.countDown();
+			assertEquals(java.util.Set.of(204, 404),
+					java.util.Set.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)));
+		}
+		assertEquals("MATCHED", matchRequestStatus(requestId));
+		mvc.perform(delete(path, roomId).header("Authorization", departing)).andExpect(status().isNotFound());
+		mvc.perform(get(searchPath, roomId).header("Authorization", departing).param("keyword", "fixture"))
+				.andExpect(status().isNotFound());
+		mvc.perform(get(sourcePath, roomId, messageId).header("Authorization", departing)).andExpect(status().isNotFound());
+		mvc.perform(get(searchPath, roomId).header("Authorization", sender).param("keyword", "fixture"))
+				.andExpect(status().isOk());
+
+		mvc.perform(delete(path, roomId).header("Authorization", authorization(FIRST_USER_ID + 3)))
+				.andExpect(status().isNoContent());
+		assertEquals("ENDED", matchRequestStatus(requestId));
+		assertEquals(2, jdbc.sql("SELECT count(*) FROM group_members WHERE group_id=:id AND left_at IS NULL")
+				.param("id", targetGroup).query(Integer.class).single());
+		mvc.perform(get(sourcePath, roomId, messageId).header("Authorization", sender)).andExpect(status().isNotFound());
 	}
 
 	@Test

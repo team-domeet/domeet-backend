@@ -37,6 +37,10 @@ public class GroupChatMember {
 		return id;
 	}
 
+	public long getUserId() {
+		return userId;
+	}
+
 	public Instant getJoinedAt() {
 		return joinedAt;
 	}
