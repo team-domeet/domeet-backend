@@ -1533,12 +1533,12 @@ class MatchRequestPostgresTests {
 	}
 
 	private boolean tableExists(String name) {
-		return jdbc.sql("SELECT to_regclass(:name) IS NOT NULL")
-				.param("name", "public." + name).query(Boolean.class).single();
+		return jdbc.sql("SELECT to_regclass(format('%I.%I', current_schema(), :name)) IS NOT NULL")
+				.param("name", name).query(Boolean.class).single();
 	}
 
 	private boolean indexExists(String name) {
-		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='public' AND indexname=:name)")
+		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname=current_schema() AND indexname=:name)")
 				.param("name", name).query(Boolean.class).single();
 	}
 }
