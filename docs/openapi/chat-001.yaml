@@ -57,7 +57,7 @@ components:
         groupName: {type: string}
         profileImageKey: {type: string, nullable: true}
         unreadCount: {type: integer, format: int64, minimum: 0}
-        lastMessagePreview: {type: string, nullable: true, description: 최근 텍스트 메시지 본문. 볼 수 있는 메시지가 없으면 null.}
+        lastMessagePreview: {type: string, nullable: true, description: 최근 텍스트 메시지 본문. 삭제된 메시지는 삭제 안내 문구를 반환하고 볼 수 있는 메시지가 없으면 null.}
         lastMessageAt: {type: string, format: date-time, nullable: true, description: 최근 메시지 전송 시각. 볼 수 있는 메시지가 없으면 null.}
     ErrorResponse:
       type: object
