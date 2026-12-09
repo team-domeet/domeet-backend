@@ -72,6 +72,15 @@ public class GroupController implements GroupApi, GroupInvitationApi, GroupDepar
 	}
 
 	@Override
+	public ResponseEntity<GroupResponse.PublicProfiles> getPublicMemberProfiles(String authorization, long groupId) {
+		var profiles = groups.getPublicMemberProfiles(authorization, groupId).stream()
+				.map(profile -> new GroupResponse.PublicProfile(profile.nickname(), profile.profileImageKey(), profile.bio(),
+						profile.interests().stream().map(interest -> new GroupResponse.Interest(interest.id(), interest.name())).toList()))
+				.toList();
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new GroupResponse.PublicProfiles(profiles));
+	}
+
+	@Override
 	public ResponseEntity<GroupInvitationResponse.Issued> issue(String authorization, long groupId) {
 		var issued = invitations.issue(authorization, groupId);
 		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
