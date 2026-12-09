@@ -28,15 +28,16 @@ public class InboxNotification {
 	protected InboxNotification() {
 	}
 
-	public static InboxNotification matchResult(long userId, long eventId, MatchNotificationType type, Long roomId, Instant at) {
+	public static InboxNotification forMatch(long userId, long eventId, MatchNotificationType type,
+			String targetType, Long targetId, Instant at) {
 		var notification = new InboxNotification();
 		notification.userId = userId;
 		notification.eventId = eventId;
 		notification.type = type.name();
 		notification.title = type.title();
 		notification.body = type.body();
-		notification.targetType = roomId == null ? null : "CHAT_ROOM";
-		notification.targetId = roomId;
+		notification.targetType = targetType;
+		notification.targetId = targetId;
 		notification.createdAt = at;
 		notification.expiresAt = at.plus(30, ChronoUnit.DAYS);
 		return notification;

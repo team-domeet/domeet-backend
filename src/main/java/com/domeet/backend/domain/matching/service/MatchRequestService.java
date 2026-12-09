@@ -244,6 +244,10 @@ public class MatchRequestService {
 					candidate.getUserId(), eligible, now, eligible ? null : sharedUserIds.contains(candidate.getUserId()) ? "COMMON_MEMBER" : "USER_INACTIVE"));
 		});
 		eligibilities.saveAllAndFlush(eligibilityRows);
+		var notificationRecipients = java.util.stream.Stream.concat(requesterVoters.stream(), targetVoters.stream())
+				.filter(candidate -> Boolean.TRUE.equals(candidate.getEligible()))
+				.map(GroupMemberRepository.VoteEligibilityCandidate::getUserId).distinct().toList();
+		notifications.recordMatchVotingStarted(request.getId(), notificationRecipients, now);
 		return new MatchCreated(request.getId(), request.getStatus(), request.getStartedAt(), request.getExpiresAt());
 	}
 

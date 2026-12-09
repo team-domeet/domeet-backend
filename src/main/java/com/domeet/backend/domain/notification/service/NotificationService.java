@@ -33,25 +33,31 @@ public class NotificationService {
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
+	public void recordMatchVotingStarted(long matchId, List<Long> recipients, Instant startedAt) {
+		recordMatchNotification(matchId, MatchNotificationType.MATCH_VOTING_STARTED, "MATCH_REQUEST", matchId,
+				recipients, startedAt);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
 	public void recordMatchSuccess(long matchId, long roomId, List<Long> recipients, Instant matchedAt) {
-		recordMatchResult(matchId, MatchNotificationType.MATCH_SUCCEEDED, roomId, recipients, matchedAt);
+		recordMatchNotification(matchId, MatchNotificationType.MATCH_SUCCEEDED, "CHAT_ROOM", roomId, recipients, matchedAt);
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void recordMatchFailure(long matchId, List<Long> recipients, Instant endedAt) {
-		recordMatchResult(matchId, MatchNotificationType.MATCH_FAILED, null, recipients, endedAt);
+		recordMatchNotification(matchId, MatchNotificationType.MATCH_FAILED, null, null, recipients, endedAt);
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void recordMatchExpiration(long matchId, List<Long> recipients, Instant endedAt) {
-		recordMatchResult(matchId, MatchNotificationType.MATCH_EXPIRED, null, recipients, endedAt);
+		recordMatchNotification(matchId, MatchNotificationType.MATCH_EXPIRED, null, null, recipients, endedAt);
 	}
 
-	private void recordMatchResult(long matchId, MatchNotificationType type, Long roomId,
-			List<Long> recipients, Instant occurredAt) {
-		var event = events.save(NotificationEvent.matchResult(matchId, type, occurredAt));
+	private void recordMatchNotification(long matchId, MatchNotificationType type, String targetType,
+			Long targetId, List<Long> recipients, Instant occurredAt) {
+		var event = events.save(NotificationEvent.forMatch(matchId, type, occurredAt));
 		inbox.saveAll(recipients.stream()
-				.map(userId -> InboxNotification.matchResult(userId, event.getId(), type, roomId, occurredAt)).toList());
+				.map(userId -> InboxNotification.forMatch(userId, event.getId(), type, targetType, targetId, occurredAt)).toList());
 	}
 
 	@Transactional(readOnly = true)
@@ -63,7 +69,7 @@ public class NotificationService {
 		var rows = inbox.findInbox(userId, clock.statementTime(), beforeId == null ? Long.MAX_VALUE : beforeId,
 				PageRequest.of(0, PAGE_SIZE + 1));
 		var items = rows.stream().limit(PAGE_SIZE).map(row -> new InboxItem(row.getId(), row.getType(), row.getTitle(),
-				row.getBody(), row.getCreatedAt(), row.getReadAt(), row.getChatRoomId())).toList();
+				row.getBody(), row.getCreatedAt(), row.getReadAt(), row.getChatRoomId(), row.getMatchRequestId())).toList();
 		return new InboxPage(items, rows.size() > PAGE_SIZE ? items.getLast().id() : null);
 	}
 
@@ -78,6 +84,7 @@ public class NotificationService {
 	public record InboxPage(List<InboxItem> notifications, Long nextBeforeId) {
 	}
 
-	public record InboxItem(long id, String type, String title, String body, Instant createdAt, Instant readAt, Long chatRoomId) {
+	public record InboxItem(long id, String type, String title, String body, Instant createdAt, Instant readAt,
+			Long chatRoomId, Long matchRequestId) {
 	}
 }
