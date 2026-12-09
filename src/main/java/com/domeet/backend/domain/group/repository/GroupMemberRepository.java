@@ -59,6 +59,28 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 			""")
 	List<MemberDetailRow> findActiveDetailByGroupId(long groupId, UserStatus status);
 
+	@Query("""
+			select m.id as membershipId, p.nickname as nickname, p.profileImageKey as profileImageKey,
+				p.bio as bio, i.id as interestId, i.name as interestName
+			from GroupMember m
+			join Group g on g.id = m.groupId
+			join User u on u.id = m.userId
+			join UserProfile p on p.userId = m.userId
+			left join p.interests interestId
+			left join Interest i on i.id = interestId
+			where m.groupId = :groupId and m.leftAt is null and u.status = :status
+				and g.status = com.domeet.backend.domain.group.enums.GroupStatus.ACTIVE
+			order by m.joinedAt, m.id, i.displayOrder, i.id
+			""")
+	List<PublicProfileRow> findPublicProfiles(long groupId, UserStatus status);
+
+	interface PublicProfileRow extends MemberDetailRow {
+		Long getMembershipId();
+		String getBio();
+		Short getInterestId();
+		String getInterestName();
+	}
+
 	interface MemberDetailRow {
 		String getNickname();
 		String getProfileImageKey();

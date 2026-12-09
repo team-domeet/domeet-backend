@@ -42,6 +42,7 @@ class OpenApiTests {
 				"/api/v1/users/me/profile/edit-details",
 				"/api/v1/auth/signup/profile-photos", "/api/v1/auth/signup/profile", "/api/v1/auth/signup/completions", "/api/v1/groups",
 				"/api/v1/groups/{groupId}", "/api/v1/groups/{groupId}/invitations", "/api/v1/group-invitations/{token}",
+				"/api/v1/groups/{groupId}/member-profiles",
 				"/api/v1/group-invitations/{token}/accept", "/api/v1/groups/{groupId}/members/me",
 				"/api/v1/groups/{groupId}/leadership-delegations", "/api/v1/groups/{groupId}/leadership-delegations/pending",
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/accept",
