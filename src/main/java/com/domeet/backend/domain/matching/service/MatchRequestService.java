@@ -45,11 +45,13 @@ public class MatchRequestService {
 	private final MatchVoteEligibilityRepository eligibilities;
 	private final MatchVoteRepository votes;
 	private final DatabaseClock clock;
+	private final MatchOfficialChatCreator officialChats;
 
 	public MatchRequestService(LoginSessionService sessions, CurrentGroupSelection currentGroupSelection,
 			GroupRepository groups, GroupMemberRepository members,
 			MatchRequestRepository requests, MatchVoteGroupRepository voteGroups,
-			MatchVoteEligibilityRepository eligibilities, MatchVoteRepository votes, DatabaseClock clock) {
+			MatchVoteEligibilityRepository eligibilities, MatchVoteRepository votes, DatabaseClock clock,
+			MatchOfficialChatCreator officialChats) {
 		this.sessions = sessions;
 		this.currentGroupSelection = currentGroupSelection;
 		this.groups = groups;
@@ -59,6 +61,7 @@ public class MatchRequestService {
 		this.eligibilities = eligibilities;
 		this.votes = votes;
 		this.clock = clock;
+		this.officialChats = officialChats;
 	}
 
 	@Transactional
@@ -266,6 +269,7 @@ public class MatchRequestService {
 		}
 		request.markMatched(at);
 		voteGroups.findAllByMatchRequestId(request.getId()).forEach(group -> group.pass(at));
+		officialChats.create(request.getId(), request.getRequesterGroupId(), request.getTargetGroupId(), at);
 	}
 
 	public record MatchCreated(long matchRequestId, MatchRequestStatus status, java.time.Instant startedAt,

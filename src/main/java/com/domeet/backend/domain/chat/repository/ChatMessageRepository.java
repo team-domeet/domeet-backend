@@ -32,15 +32,21 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 	String ACTIVE_ROOM = """
 			from GroupChatMember viewer
 			join GroupChatRoom room on room.id = viewer.chatRoomId
-			join Group g on g.id = room.groupId and g.status = :status
+			left join Group g on g.id = room.groupId
+			left join MatchRequest match on match.id = room.matchRequestId
 			""";
 	String ACTIVE_VIEWER = """
 			left join GroupChatMember sender on sender.id = message.senderParticipantId
 			where room.id = :roomId and viewer.userId = :userId and viewer.leftAt is null
 				and exists (
 					select 1 from GroupMember membership
-					where membership.groupId = room.groupId and membership.userId = :userId and membership.leftAt is null
+					where membership.userId = :userId and membership.leftAt is null
+				and (membership.groupId = room.groupId or membership.groupId = match.requesterGroupId
+					or membership.groupId = match.targetGroupId)
 				)
+			and ((room.roomType = com.domeet.backend.domain.chat.entity.ChatRoomType.GROUP and g.status = :status)
+				or (room.roomType = com.domeet.backend.domain.chat.entity.ChatRoomType.OFFICIAL
+				and room.closedAt is null and match.status = com.domeet.backend.domain.matching.enums.MatchRequestStatus.MATCHED))
 			""";
 
 	@Query(MESSAGE_FIELDS + ACTIVE_ROOM + """

@@ -83,8 +83,25 @@ public class MatchRequest {
 		this.endedAt = endedAt;
 	}
 
+	public void failExpired(Instant endedAt) {
+		if (this.status != MatchRequestStatus.VOTING || this.expiresAt.isAfter(endedAt)) {
+			return;
+		}
+		this.status = MatchRequestStatus.FAILED;
+		this.failureReason = "EXPIRED";
+		this.voteEndedAt = endedAt;
+		this.endedAt = endedAt;
+	}
+
 	public void markMatched(Instant voteEndedAt) {
 		this.status = MatchRequestStatus.MATCHED;
 		this.voteEndedAt = voteEndedAt;
+	}
+
+	public void end(Instant endedAt) {
+		if (this.status == MatchRequestStatus.MATCHED) {
+			this.status = MatchRequestStatus.ENDED;
+			this.endedAt = endedAt;
+		}
 	}
 }
