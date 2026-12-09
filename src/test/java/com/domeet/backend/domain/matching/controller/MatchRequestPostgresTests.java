@@ -35,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -467,12 +468,37 @@ class MatchRequestPostgresTests {
 		mvc.perform(get(searchPath, roomId).header("Authorization", sender).param("keyword", "fixture"))
 				.andExpect(status().isOk());
 
+		String invitePath = "/api/v1/chat-rooms/{roomId}/participants/{userId}";
+		long targetUserId = FIRST_USER_ID + 4;
+		mvc.perform(put(invitePath, roomId, targetUserId).header("Authorization", sender))
+				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CHAT_REINVITE_FORBIDDEN"));
+		String sameGroupParticipant = authorization(FIRST_USER_ID + 3);
+		var inviteStart = new CountDownLatch(1);
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			java.util.concurrent.Callable<Integer> reinvite = () -> {
+				inviteStart.await();
+				return mvc.perform(put(invitePath, roomId, targetUserId).header("Authorization", sameGroupParticipant))
+						.andReturn().getResponse().getStatus();
+			};
+			var first = executor.submit(reinvite);
+			var second = executor.submit(reinvite);
+			inviteStart.countDown();
+			assertEquals(204, first.get(10, TimeUnit.SECONDS));
+			assertEquals(204, second.get(10, TimeUnit.SECONDS));
+		}
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM group_chat_members WHERE chat_room_id=:room AND user_id=:user AND left_at IS NULL")
+				.param("room", roomId).param("user", targetUserId).query(Integer.class).single());
+		mvc.perform(get(searchPath, roomId).header("Authorization", departing).param("keyword", "fixture"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.messages").isEmpty());
+		mvc.perform(get(sourcePath, roomId, messageId).header("Authorization", departing)).andExpect(status().isNotFound());
+		mvc.perform(delete(path, roomId).header("Authorization", departing)).andExpect(status().isNoContent());
 		mvc.perform(delete(path, roomId).header("Authorization", authorization(FIRST_USER_ID + 3)))
 				.andExpect(status().isNoContent());
 		assertEquals("ENDED", matchRequestStatus(requestId));
 		assertEquals(2, jdbc.sql("SELECT count(*) FROM group_members WHERE group_id=:id AND left_at IS NULL")
 				.param("id", targetGroup).query(Integer.class).single());
 		mvc.perform(get(sourcePath, roomId, messageId).header("Authorization", sender)).andExpect(status().isNotFound());
+		mvc.perform(put(invitePath, roomId, targetUserId).header("Authorization", sender)).andExpect(status().isNotFound());
 	}
 
 	@Test

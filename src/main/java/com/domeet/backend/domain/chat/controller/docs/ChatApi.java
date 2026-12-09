@@ -28,6 +28,18 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 @RequestMapping("/api/v1/chat-rooms")
 public interface ChatApi {
+	@Operation(operationId = "reinviteOfficialChatRoomMember", summary = "공식 매칭 채팅방 재초대",
+			description = "같은 그룹의 현재 참여자가 자발적으로 퇴장한 회원을 즉시 재입장시킨다. 이미 참여 중이면 기존 참여를 유지한다.",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "204", description = "현재 참여 확보")
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "403", description = "CHAT_REINVITE_FORBIDDEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "CHAT_ROOM_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@PutMapping("/{roomId}/participants/{userId}")
+	ResponseEntity<Void> reinviteOfficialRoomMember(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("roomId") long roomId, @PathVariable("userId") long userId);
+
 	@Operation(operationId = "leaveOfficialChatRoom", summary = "공식 매칭 채팅방 퇴장",
 			description = "그룹 소속을 유지하고 현재 방 참여를 종료한다. 한쪽에 남은 참여자가 없으면 방과 매칭을 종료한다.",
 			security = @SecurityRequirement(name = "accessBearer"))

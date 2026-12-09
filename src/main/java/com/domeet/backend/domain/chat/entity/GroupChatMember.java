@@ -2,6 +2,8 @@ package com.domeet.backend.domain.chat.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -23,11 +25,23 @@ public class GroupChatMember {
 	private Instant joinedAt;
 	@Column(name = "left_at")
 	private Instant leftAt;
+	@Enumerated(EnumType.STRING)
+	@Column(name = "leave_reason", length = 30)
+	private ChatLeaveReason leaveReason;
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
-	public void leave(Instant leftAt) {
+	public void leave(Instant leftAt, ChatLeaveReason reason) {
 		this.leftAt = leftAt;
+		this.leaveReason = reason;
+	}
+
+	public Instant getLeftAt() {
+		return leftAt;
+	}
+
+	public boolean leftVoluntarily() {
+		return leftAt != null && leaveReason == ChatLeaveReason.VOLUNTARY;
 	}
 
 	protected GroupChatMember() {
