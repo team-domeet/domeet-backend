@@ -53,14 +53,24 @@ class ChatRoomListPostgresTests extends GroupTestSupport {
 		String leader = authorization(900000001);
 		String member = authorization(900000002);
 		list(member).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+		list(leader).andExpect(status().isOk()).andExpect(jsonPath("$[0].participantCount").value(1));
 
 		join(groupId, leader, member);
 		list(member).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
-				.andExpect(jsonPath("$[0].groupId").value(groupId));
+				.andExpect(jsonPath("$[0].groupId").value(groupId))
+				.andExpect(jsonPath("$[0].participantCount").value(2));
+
+		jdbc.sql("UPDATE users SET status='WITHDRAWN' WHERE id=900000002").update();
+		list(leader).andExpect(status().isOk()).andExpect(jsonPath("$[0].participantCount").value(1));
+		jdbc.sql("UPDATE users SET status='ACTIVE' WHERE id=900000002").update();
 
 		leave(groupId, member);
 		list(member).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
-		list(leader).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+		list(leader).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+				.andExpect(jsonPath("$[0].participantCount").value(1));
+
+		join(groupId, leader, member);
+		list(leader).andExpect(status().isOk()).andExpect(jsonPath("$[0].participantCount").value(2));
 	}
 
 	@Test

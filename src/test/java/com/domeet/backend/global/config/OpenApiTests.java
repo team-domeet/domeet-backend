@@ -118,6 +118,8 @@ class OpenApiTests {
 				chatRooms.at("/responses/200/content/application~1json/schema/items/$ref").asString());
 		assertTrue(strings(document.at("/components/schemas/ChatRoomSummary/required")).contains("unreadCount"));
 		assertEquals("int64", document.at("/components/schemas/ChatRoomSummary/properties/unreadCount/format").asString());
+		assertTrue(strings(document.at("/components/schemas/ChatRoomSummary/required")).contains("participantCount"));
+		assertEquals("int64", document.at("/components/schemas/ChatRoomSummary/properties/participantCount/format").asString());
 		assertTrue(document.at("/components/schemas/ChatRoomSummary/properties").has("lastMessagePreview"));
 		assertEquals("date-time", document.at("/components/schemas/ChatRoomSummary/properties/lastMessageAt/format").asString());
 		assertEquals(Set.of("201", "400", "401", "403", "404", "500"),

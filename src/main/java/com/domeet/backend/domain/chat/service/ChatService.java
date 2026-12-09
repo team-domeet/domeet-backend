@@ -4,6 +4,7 @@ import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.chat.entity.ChatMessage;
 import com.domeet.backend.domain.chat.repository.GroupChatRoomRepository;
 import com.domeet.backend.domain.group.enums.GroupStatus;
+import com.domeet.backend.domain.user.enums.UserStatus;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -22,9 +23,10 @@ public class ChatService {
 	@Transactional(readOnly = true)
 	public List<RoomSummary> listRooms(String authorization) {
 		long userId = sessions.requireActiveMember(authorization);
-		return rooms.findRoomsForMember(userId, GroupStatus.ACTIVE).stream()
+		return rooms.findRoomsForMember(userId, GroupStatus.ACTIVE, UserStatus.ACTIVE).stream()
 				.map(room -> new RoomSummary(room.getRoomId(), room.getGroupId(), room.getGroupName(),
-						room.getProfileImageKey(), room.getUnreadCount(), preview(room), room.getLastMessageAt()))
+						room.getProfileImageKey(), room.getUnreadCount(), room.getParticipantCount(),
+						preview(room), room.getLastMessageAt()))
 				.toList();
 	}
 
@@ -36,6 +38,6 @@ public class ChatService {
 	}
 
 	public record RoomSummary(long roomId, long groupId, String groupName, String profileImageKey, long unreadCount,
-			String lastMessagePreview, Instant lastMessageAt) {
+			long participantCount, String lastMessagePreview, Instant lastMessageAt) {
 	}
 }

@@ -45,6 +45,8 @@ public final class ChatResponse {
 			@Schema(description = "그룹 사진 저장 키", nullable = true) String profileImageKey,
 			@Schema(description = "현재 참여 구간에서 아직 읽지 않은 다른 회원의 메시지 수", minimum = "0",
 					requiredMode = Schema.RequiredMode.REQUIRED) long unreadCount,
+			@Schema(description = "현재 방에 참여 중인 활성 회원 수", minimum = "0",
+					requiredMode = Schema.RequiredMode.REQUIRED) long participantCount,
 			@Schema(description = "조회 가능한 최근 텍스트 메시지 본문", nullable = true) String lastMessagePreview,
 			@Schema(description = "조회 가능한 최근 메시지 전송 시각", nullable = true) Instant lastMessageAt) {
 	}
