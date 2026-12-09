@@ -23,7 +23,7 @@ public class NotificationEvent {
 	protected NotificationEvent() {
 	}
 
-	public static NotificationEvent matchResult(long matchId, MatchNotificationType type, Instant at) {
+	public static NotificationEvent forMatch(long matchId, MatchNotificationType type, Instant at) {
 		var event = new NotificationEvent();
 		event.eventKey = type.name() + ":" + matchId;
 		event.type = type.name();

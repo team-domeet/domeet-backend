@@ -25,7 +25,7 @@ public class NotificationController implements NotificationApi {
 	public ResponseEntity<NotificationResponse.InboxPage> list(String authorization, Long beforeId) {
 		var page = notifications.listInbox(authorization, beforeId);
 		var items = page.notifications().stream().map(item -> new NotificationResponse.InboxItem(item.id(),
-				item.type(), item.title(), item.body(), item.createdAt(), item.readAt(), item.chatRoomId())).toList();
+				item.type(), item.title(), item.body(), item.createdAt(), item.readAt(), item.chatRoomId(), item.matchRequestId())).toList();
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
 				.body(new NotificationResponse.InboxPage(items, page.nextBeforeId()));
 	}

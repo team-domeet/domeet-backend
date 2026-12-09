@@ -287,11 +287,12 @@ class MatchRequestPostgresTests {
 				WHERE e.event_key='MATCH_EXPIRED:' || :id AND n.target_id IS NULL
 				""").param("id", dueRequest).query(Integer.class).single());
 		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID)))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications.length()").value(1))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications.length()").value(3))
 				.andExpect(jsonPath("$.notifications[0].type").value("MATCH_EXPIRED"))
 				.andExpect(jsonPath("$.notifications[0].chatRoomId").doesNotExist());
 		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID + 4)))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications").isEmpty());
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications.length()").value(1))
+				.andExpect(jsonPath("$.notifications[0].matchRequestId").value(futureRequest));
 		mvc.perform(get(voteStatusPath(dueRequest)).header("Authorization", authorization(FIRST_USER_ID)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("FAILED"))
 				.andExpect(jsonPath("$.remainingSeconds").value(0));
@@ -415,13 +416,15 @@ class MatchRequestPostgresTests {
 				WHERE e.reference_id=:id AND e.type='MATCH_SUCCEEDED'
 				""").param("id", requestId).query(Integer.class).single());
 		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID)))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications.length()").value(1))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications.length()").value(2))
 				.andExpect(jsonPath("$.notifications[0].type").value("MATCH_SUCCEEDED"))
-				.andExpect(jsonPath("$.notifications[0].chatRoomId").value(roomId));
+				.andExpect(jsonPath("$.notifications[0].chatRoomId").value(roomId))
+				.andExpect(jsonPath("$.notifications[1].type").value("MATCH_VOTING_STARTED"))
+				.andExpect(jsonPath("$.notifications[1].matchRequestId").doesNotExist());
 		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID + 5)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications").isEmpty());
 		mvc.perform(get("/api/v1/notifications")).andExpect(status().isUnauthorized());
-		long notificationId = jdbc.sql("SELECT id FROM notifications WHERE user_id=:user")
+		long notificationId = jdbc.sql("SELECT id FROM notifications WHERE user_id=:user AND type='MATCH_SUCCEEDED'")
 				.param("user", FIRST_USER_ID).query(Long.class).single();
 		String markReadPath = "/api/v1/notifications/{notificationId}/read";
 		String ownerAuthorization = authorization(FIRST_USER_ID);
@@ -745,6 +748,19 @@ class MatchRequestPostgresTests {
 				""").param("id", matchRequestId).query(Integer.class).single());
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_requests WHERE id=:id AND expires_at=started_at + interval '24 hours'")
 				.param("id", matchRequestId).query(Integer.class).single());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications[0].type").value("MATCH_VOTING_STARTED"))
+				.andExpect(jsonPath("$.notifications[0].matchRequestId").value(matchRequestId));
+		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID + 2)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications[0].matchRequestId").value(matchRequestId));
+		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID + 5)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications").isEmpty());
+		mvc.perform(post(requestPath(targetGroup)).header("Authorization", authorization))
+				.andExpect(status().isConflict());
+		assertEquals(4, jdbc.sql("""
+				SELECT count(*) FROM notifications n JOIN notification_events e ON e.id=n.event_id
+				WHERE e.event_key='MATCH_VOTING_STARTED:' || :id
+				""").param("id", matchRequestId).query(Integer.class).single());
 	}
 
 	@Test
@@ -795,6 +811,9 @@ class MatchRequestPostgresTests {
 				JOIN match_vote_groups vote_group ON vote_group.id=eligibility.match_vote_group_id
 				WHERE vote_group.match_request_id=:id AND eligibility.user_id=:user AND eligibility.is_eligible
 				""").param("id", requestId).param("user", FIRST_USER_ID + 4).query(Integer.class).single());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID + 4)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications.length()").value(1))
+				.andExpect(jsonPath("$.notifications[0].type").value("MATCH_VOTING_STARTED"));
 	}
 
 	@Test
@@ -826,11 +845,13 @@ class MatchRequestPostgresTests {
 				WHERE e.event_key='MATCH_FAILED:' || :id AND n.target_id IS NULL
 				""").param("id", requestId).query(Integer.class).single());
 		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID + 2)))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications.length()").value(1))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications.length()").value(2))
 				.andExpect(jsonPath("$.notifications[0].type").value("MATCH_FAILED"))
 				.andExpect(jsonPath("$.notifications[0].chatRoomId").doesNotExist());
 		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID + 1)))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications").isEmpty());
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications.length()").value(1))
+				.andExpect(jsonPath("$.notifications[0].type").value("MATCH_VOTING_STARTED"))
+				.andExpect(jsonPath("$.notifications[0].matchRequestId").doesNotExist());
 		assertEquals(2, jdbc.sql("SELECT count(*) FROM match_vote_groups WHERE match_request_id=:id AND status='FAILED'")
 				.param("id", requestId).query(Integer.class).single());
 		addMember(requesterGroup, FIRST_USER_ID + 4);

@@ -41,7 +41,16 @@ public interface InboxNotificationRepository extends JpaRepository<InboxNotifica
 						and exists (select membership.id from GroupMember membership
 							where membership.userId = :userId and membership.leftAt is null
 								and membership.groupId in (request.requesterGroupId, request.targetGroupId))
-				) then n.targetId else null end as chatRoomId
+				) then n.targetId else null end as chatRoomId,
+				case when exists (
+					select request.id from MatchRequest request
+					where request.id = n.targetId and n.targetType = 'MATCH_REQUEST'
+						and request.status = com.domeet.backend.domain.matching.enums.MatchRequestStatus.VOTING
+						and request.expiresAt > :now
+						and exists (select membership.id from GroupMember membership
+							where membership.userId = :userId and membership.leftAt is null
+								and membership.groupId in (request.requesterGroupId, request.targetGroupId))
+				) then n.targetId else null end as matchRequestId
 			from InboxNotification n
 			where n.userId = :userId and n.expiresAt > :now and n.id < :beforeId
 			order by n.id desc
@@ -56,5 +65,6 @@ public interface InboxNotificationRepository extends JpaRepository<InboxNotifica
 		Instant getCreatedAt();
 		Instant getReadAt();
 		Long getChatRoomId();
+		Long getMatchRequestId();
 	}
 }
