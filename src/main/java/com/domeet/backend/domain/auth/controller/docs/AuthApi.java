@@ -41,6 +41,16 @@ import org.springframework.web.multipart.MultipartFile;
 				examples = @ExampleObject(value = "{\"code\":\"INTERNAL_SERVER_ERROR\",\"message\":\"서버 내부 오류입니다.\"}")))
 public interface AuthApi {
 
+	@Operation(operationId = "createSocialLoginAttempt", summary = "카카오·Apple 로그인 시도 발급")
+	@ApiResponse(responseCode = "201", description = "로그인 시도 발급",
+			content = @Content(schema = @Schema(implementation = AuthResponse.LoginAttempt.class)))
+	@ApiResponse(responseCode = "400", description = "잘못된 제공자",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "503", description = "SOCIAL_LOGIN_UNAVAILABLE",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@PostMapping(path = "/social-login-attempts", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<AuthResponse.LoginAttempt> createLoginAttempt(@Valid @RequestBody AuthRequest.LoginAttempt request);
+
 	@SecurityRequirement(name = "signupBearer")
 	@Operation(operationId = "uploadSignupPhoto", summary = "가입 프로필 사진 업로드")
 	@ApiResponse(responseCode = "201", description = "사진 업로드 완료")

@@ -16,6 +16,11 @@ public final class AuthRequest {
 	private AuthRequest() {
 	}
 
+	@Schema(name = "SocialLoginAttemptRequest")
+	public record LoginAttempt(
+			@NotNull @Schema(description = "로그인 제공자", allowableValues = {"KAKAO", "APPLE"}) SocialProvider provider) {
+	}
+
 	@Schema(name = "TokenRefreshRequest")
 	public record Refresh(
 			@Schema(description = "현재 로그인 세션의 리프레시 토큰")
