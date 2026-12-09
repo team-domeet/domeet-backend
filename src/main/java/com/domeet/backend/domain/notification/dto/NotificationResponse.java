@@ -1,0 +1,27 @@
+package com.domeet.backend.domain.notification.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Instant;
+import java.util.List;
+
+public final class NotificationResponse {
+	private NotificationResponse() {
+	}
+
+	@Schema(name = "NotificationInboxPage")
+	public record InboxPage(
+			@Schema(description = "현재 계정의 알림 목록") List<InboxItem> notifications,
+			@Schema(description = "다음 페이지의 beforeId. 마지막 페이지면 null", nullable = true) Long nextBeforeId) {
+	}
+
+	@Schema(name = "NotificationInboxItem")
+	public record InboxItem(
+			@Schema(description = "알림 ID") long id,
+			@Schema(description = "알림 종류", example = "MATCH_SUCCEEDED") String type,
+			@Schema(description = "제목") String title,
+			@Schema(description = "내용") String body,
+			@Schema(description = "생성 시각") Instant createdAt,
+			@Schema(description = "읽음 시각. 미확인이면 null", nullable = true) Instant readAt,
+			@Schema(description = "현재 접근 가능한 공식방 ID. 접근할 수 없으면 null", nullable = true) Long chatRoomId) {
+	}
+}

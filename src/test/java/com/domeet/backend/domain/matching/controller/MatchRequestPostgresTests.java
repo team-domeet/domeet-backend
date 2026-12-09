@@ -393,6 +393,47 @@ class MatchRequestPostgresTests {
 				.andReturn();
 		long roomId = tools.jackson.databind.json.JsonMapper.shared().readTree(rooms.getResponse().getContentAsString())
 				.path(0).path("roomId").asLong();
+		assertEquals(5, jdbc.sql("""
+				SELECT count(*) FROM notifications n JOIN notification_events e ON e.id = n.event_id
+				WHERE e.reference_id=:id AND e.type='MATCH_SUCCEEDED'
+				""").param("id", requestId).query(Integer.class).single());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications.length()").value(1))
+				.andExpect(jsonPath("$.notifications[0].type").value("MATCH_SUCCEEDED"))
+				.andExpect(jsonPath("$.notifications[0].chatRoomId").value(roomId));
+		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID + 5)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications").isEmpty());
+		mvc.perform(get("/api/v1/notifications")).andExpect(status().isUnauthorized());
+		jdbc.sql("UPDATE notifications SET expires_at=created_at + interval '1 microsecond' WHERE user_id=:user")
+				.param("user", FIRST_USER_ID).update();
+		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications").isEmpty());
+		jdbc.sql("""
+				WITH new_events AS (
+					INSERT INTO notification_events (event_key, type, reference_type, reference_id, created_at)
+					SELECT 'fixture:' || :matchId || ':' || n, 'MATCH_SUCCEEDED', 'MATCH_REQUEST',
+					       :matchId, statement_timestamp()
+					FROM generate_series(1, 31) n
+					RETURNING id
+				)
+				INSERT INTO notifications (user_id, event_id, type, title, body, created_at, expires_at)
+				SELECT :user, id, 'MATCH_SUCCEEDED', '알림', '페이지 테스트', statement_timestamp(),
+				       statement_timestamp() + interval '30 days'
+				FROM new_events
+				""").param("matchId", requestId).param("user", FIRST_USER_ID).update();
+		var firstPage = mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications.length()").value(30))
+				.andReturn().getResponse();
+		var page = tools.jackson.databind.json.JsonMapper.shared().readTree(firstPage.getContentAsString());
+		long cursor = page.path("nextBeforeId").asLong();
+		assertEquals(cursor, page.path("notifications").get(29).path("id").asLong());
+		long oldest = jdbc.sql("SELECT min(id) FROM notifications WHERE user_id=:user AND expires_at > statement_timestamp()")
+				.param("user", FIRST_USER_ID).query(Long.class).single();
+		mvc.perform(get("/api/v1/notifications").param("beforeId", Long.toString(cursor))
+						.header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications.length()").value(1))
+				.andExpect(jsonPath("$.notifications[0].id").value(oldest))
+				.andExpect(jsonPath("$.nextBeforeId").doesNotExist());
 		String clientMessageId = UUID.randomUUID().toString();
 		mvc.perform(post("/api/v1/chat-rooms/" + roomId + "/messages")
 				.header("Authorization", authorization(FIRST_USER_ID)).contentType("application/json")
@@ -553,6 +594,9 @@ class MatchRequestPostgresTests {
 		mvc.perform(get(sourcePath, roomId, messageId).header("Authorization", sender)).andExpect(status().isNotFound());
 		mvc.perform(put(invitePath, roomId, targetUserId).header("Authorization", sender)).andExpect(status().isNotFound());
 		mvc.perform(get(candidatesPath, roomId).header("Authorization", sender)).andExpect(status().isNotFound());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", sender))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications[0].type").value("MATCH_SUCCEEDED"))
+				.andExpect(jsonPath("$.notifications[0].chatRoomId").doesNotExist());
 	}
 
 	@Test
@@ -608,6 +652,12 @@ class MatchRequestPostgresTests {
 				.param("id", requestId).query(Integer.class).single());
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_success_events WHERE match_request_id=:id")
 				.param("id", requestId).query(Integer.class).single());
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM notification_events WHERE event_key='MATCH_SUCCEEDED:' || :id")
+				.param("id", requestId).query(Integer.class).single());
+		assertEquals(6, jdbc.sql("""
+				SELECT count(DISTINCT n.user_id) FROM notifications n
+				JOIN notification_events e ON e.id=n.event_id WHERE e.event_key='MATCH_SUCCEEDED:' || :id
+				""").param("id", requestId).query(Integer.class).single());
 		assertEquals(2, jdbc.sql("SELECT count(*) FROM match_vote_groups WHERE match_request_id=:id AND status='PASSED'")
 				.param("id", requestId).query(Integer.class).single());
 		assertEquals(2, jdbc.sql("""
@@ -1501,6 +1551,17 @@ class MatchRequestPostgresTests {
 	}
 
 	private void clearFixtures() {
+		jdbc.sql("""
+				DELETE FROM notifications WHERE event_id IN (
+					SELECT e.id FROM notification_events e JOIN match_requests r ON r.id=e.reference_id
+					JOIN groups g ON g.id IN (r.requester_group_id, r.target_group_id)
+					WHERE e.reference_type='MATCH_REQUEST' AND g.region_code=:region)
+				""").param("region", REGION_CODE).update();
+		jdbc.sql("""
+				DELETE FROM notification_events WHERE reference_type='MATCH_REQUEST' AND reference_id IN (
+					SELECT r.id FROM match_requests r JOIN groups g ON g.id IN (r.requester_group_id, r.target_group_id)
+					WHERE g.region_code=:region)
+				""").param("region", REGION_CODE).update();
 		jdbc.sql("DELETE FROM user_group_contexts WHERE user_id BETWEEN :first AND :last")
 				.param("first", FIRST_USER_ID).param("last", FIRST_USER_ID + 19).update();
 		jdbc.sql("DELETE FROM chat_read_positions WHERE chat_room_id IN (SELECT id FROM group_chat_rooms WHERE match_request_id IN (SELECT id FROM match_requests WHERE requester_group_id IN (SELECT id FROM groups WHERE region_code=:region) OR target_group_id IN (SELECT id FROM groups WHERE region_code=:region)))")
