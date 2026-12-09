@@ -48,10 +48,25 @@ public class ChatController implements ChatApi {
 	}
 
 	private List<ChatResponse.HistoryMessage> historyItems(List<ChatMessageService.HistoryMessage> items) {
-		return items.stream()
-				.map(message -> new ChatResponse.HistoryMessage(message.id(), message.senderUserId(),
-						message.content(), message.createdAt(), message.unreadParticipantCount()))
-				.toList();
+		return items.stream().map(this::historyItem).toList();
+	}
+
+	@Override
+	public ResponseEntity<ChatResponse.MessageHistory> searchMessages(String authorization, long roomId, String keyword, String cursor) {
+		var page = messages.search(authorization, roomId, keyword, cursor);
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new ChatResponse.MessageHistory(historyItems(page.messages()), page.nextCursor()));
+	}
+
+	@Override
+	public ResponseEntity<ChatResponse.HistoryMessage> getSearchSource(String authorization, long roomId, long messageId) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(historyItem(messages.searchSource(authorization, roomId, messageId)));
+	}
+
+	private ChatResponse.HistoryMessage historyItem(ChatMessageService.HistoryMessage message) {
+		return new ChatResponse.HistoryMessage(message.id(), message.senderUserId(), message.content(),
+				message.createdAt(), message.unreadParticipantCount());
 	}
 
 	@Override

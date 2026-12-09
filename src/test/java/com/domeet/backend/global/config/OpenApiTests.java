@@ -52,6 +52,7 @@ class OpenApiTests {
 				"/api/v1/chat-rooms/{roomId}/messages", "/api/v1/chat-rooms/{roomId}/read-position",
 				"/api/v1/chat-rooms/{roomId}/messages/{messageId}",
 				"/api/v1/chat-rooms/{roomId}/messages/sync",
+				"/api/v1/chat-rooms/{roomId}/messages/search",
 				"/api/v1/match-requests/{matchRequestId}/votes",
 				"/api/v1/match-requests/{matchRequestId}/vote-status"),
 				document.path("paths").propertyNames());
