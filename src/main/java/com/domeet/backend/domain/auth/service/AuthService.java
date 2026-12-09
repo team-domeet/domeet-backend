@@ -82,6 +82,14 @@ public class AuthService {
 		}
 	}
 
+	public void logoutAll(String authorization) {
+		try {
+			sessions.logoutAll(authorization);
+		} catch (DataAccessException | TransactionException exception) {
+			throw new CustomException(ErrorCode.LOGOUT_UNAVAILABLE, exception);
+		}
+	}
+
 	public AuthResponse.RefreshedTokens refresh(AuthRequest.Refresh request) {
 		try {
 			var issued = sessions.refresh(request.refreshToken());
