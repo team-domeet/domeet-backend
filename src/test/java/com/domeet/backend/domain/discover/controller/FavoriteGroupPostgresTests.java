@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -49,6 +50,8 @@ class FavoriteGroupPostgresTests {
 	void fixtures() {
 		clearGroups();
 		jdbc.sql("DELETE FROM user_sessions WHERE user_id=:userId").param("userId", USER_ID).update();
+		jdbc.sql("DELETE FROM users WHERE id=910000002").update();
+		jdbc.sql("DELETE FROM users WHERE id IN (910000003,910000004,910000005)").update();
 		jdbc.sql("DELETE FROM users WHERE id=:userId").param("userId", USER_ID).update();
 		jdbc.sql("INSERT INTO users (id,status) OVERRIDING SYSTEM VALUE VALUES (:userId,'ACTIVE')")
 				.param("userId", USER_ID).update();
@@ -60,6 +63,8 @@ class FavoriteGroupPostgresTests {
 	void cleanupFixtures() {
 		clearGroups();
 		jdbc.sql("DELETE FROM user_sessions WHERE user_id=:userId").param("userId", USER_ID).update();
+		jdbc.sql("DELETE FROM users WHERE id=910000002").update();
+		jdbc.sql("DELETE FROM users WHERE id IN (910000003,910000004,910000005)").update();
 		jdbc.sql("DELETE FROM users WHERE id=:userId").param("userId", USER_ID).update();
 	}
 
@@ -83,6 +88,72 @@ class FavoriteGroupPostgresTests {
 				.andExpect(status().isNotFound());
 		mvc.perform(put(favoritePath(seedGroup())))
 				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void listsOwnFavoritesInStableTwentyItemCursorPages() throws Exception {
+		List<Long> groupIds = seedGroups(21);
+		for (long groupId : groupIds) {
+			insertFavorite(USER_ID, groupId, "2026-12-10T00:00:00Z");
+		}
+
+		var first = mvc.perform(get(favoriteListPath()).header("Authorization", authorization()))
+				.andExpect(status().isOk())
+				.andReturn();
+		var firstBody = tools.jackson.databind.json.JsonMapper.shared().readTree(first.getResponse().getContentAsString());
+		assertEquals(20, firstBody.path("groups").size());
+		assertEquals(groupIds.get(20), firstBody.path("groups").get(0).path("groupId").asLong());
+		assertEquals(groupIds.get(1), firstBody.path("groups").get(19).path("groupId").asLong());
+		assertTrue(firstBody.path("nextCursor").isTextual());
+		assertEquals("2026-12-10T00:00:00Z", firstBody.path("groups").get(0).path("favoritedAt").asText());
+		assertEquals("테스트동", firstBody.path("groups").get(0).path("region").path("name").asText());
+		assertEquals("no-store", first.getResponse().getHeader("Cache-Control"));
+
+		var second = mvc.perform(get(favoriteListPath()).param("cursor", firstBody.path("nextCursor").asText())
+				.header("Authorization", authorization()))
+				.andExpect(status().isOk()).andReturn();
+		var secondBody = tools.jackson.databind.json.JsonMapper.shared().readTree(second.getResponse().getContentAsString());
+		assertEquals(1, secondBody.path("groups").size());
+		assertEquals(groupIds.getFirst(), secondBody.path("groups").get(0).path("groupId").asLong());
+		assertTrue(secondBody.path("nextCursor").isNull());
+	}
+
+	@Test
+	void listsOnlyTheAuthenticatedUsersActiveFavoriteGroups() throws Exception {
+		long activeGroup = seedGroup();
+		long disbandedGroup = seedGroup();
+		long otherUserGroup = seedGroup();
+		jdbc.sql("INSERT INTO users (id,status) OVERRIDING SYSTEM VALUE VALUES (910000002,'ACTIVE')").update();
+		jdbc.sql("INSERT INTO users (id,status) OVERRIDING SYSTEM VALUE VALUES (910000003,'ACTIVE'),(910000004,'WITHDRAWN'),(910000005,'ACTIVE')").update();
+		insertFavorite(USER_ID, activeGroup, "2026-12-10T00:00:00Z");
+		insertFavorite(USER_ID, disbandedGroup, "2026-12-10T00:00:01Z");
+		insertFavorite(910000002, otherUserGroup, "2026-12-10T00:00:02Z");
+		jdbc.sql("UPDATE groups SET status='DISBANDED', disbanded_at=statement_timestamp() WHERE id=:groupId")
+				.param("groupId", disbandedGroup).update();
+		jdbc.sql("INSERT INTO group_members (group_id,user_id,joined_at) VALUES (:groupId,910000003,statement_timestamp()),(:groupId,910000004,statement_timestamp())")
+				.param("groupId", activeGroup).update();
+		jdbc.sql("INSERT INTO group_members (group_id,user_id,joined_at,left_at,leave_reason) VALUES (:groupId,910000005,statement_timestamp()-interval '1 second',statement_timestamp(),'LEFT')")
+				.param("groupId", activeGroup).update();
+
+		var response = mvc.perform(get(favoriteListPath()).header("Authorization", authorization()))
+				.andExpect(status().isOk()).andReturn();
+		var body = tools.jackson.databind.json.JsonMapper.shared().readTree(response.getResponse().getContentAsString());
+		assertEquals(1, body.path("groups").size());
+		assertEquals(activeGroup, body.path("groups").get(0).path("groupId").asLong());
+		assertEquals(1, body.path("groups").get(0).path("memberCount").asInt());
+		assertTrue(body.path("nextCursor").isNull());
+	}
+
+	@Test
+	void returnsAnEmptyPageAndRejectsMalformedFavoriteCursor() throws Exception {
+		var empty = mvc.perform(get(favoriteListPath()).header("Authorization", authorization()))
+				.andExpect(status().isOk()).andReturn();
+		var body = tools.jackson.databind.json.JsonMapper.shared().readTree(empty.getResponse().getContentAsString());
+		assertTrue(body.path("groups").isEmpty());
+		assertTrue(body.path("nextCursor").isNull());
+		mvc.perform(get(favoriteListPath()).param("cursor", "%%%not-a-cursor%%%").header("Authorization", authorization()))
+				.andExpect(status().isBadRequest());
+		mvc.perform(get(favoriteListPath())).andExpect(status().isUnauthorized());
 	}
 
 	@Test
@@ -155,11 +226,20 @@ class FavoriteGroupPostgresTests {
 				.param("userId", USER_ID).param("groupId", groupId).query(Integer.class).single();
 	}
 
+	private void insertFavorite(long userId, long groupId, String createdAt) {
+		jdbc.sql("INSERT INTO favorite_groups (user_id,group_id,created_at) VALUES (:userId,:groupId,CAST(:createdAt AS timestamptz))")
+				.param("userId", userId).param("groupId", groupId).param("createdAt", createdAt).update();
+	}
+
 	private String authorization() {
 		return "Bearer " + sessions.issue(USER_ID).accessToken();
 	}
 
 	private String favoritePath(long groupId) {
 		return "/api/v1/users/me/favorite-groups/" + groupId;
+	}
+
+	private String favoriteListPath() {
+		return "/api/v1/users/me/favorite-groups";
 	}
 }
