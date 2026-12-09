@@ -2,6 +2,7 @@ package com.domeet.backend.domain.chat.repository;
 
 import com.domeet.backend.domain.chat.entity.GroupChatRoom;
 import com.domeet.backend.domain.group.enums.GroupStatus;
+import com.domeet.backend.domain.user.enums.UserStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -15,6 +16,14 @@ public interface GroupChatRoomRepository extends JpaRepository<GroupChatRoom, Lo
 	@Query("""
 			select room.id as roomId, g.id as groupId, g.name as groupName, g.profileImageKey as profileImageKey,
 				latest.content as lastMessagePreview, latest.createdAt as lastMessageAt,
+				(select count(participant.id) from GroupChatMember participant
+				 join User account on account.id = participant.userId and account.status = :userStatus
+				 where participant.chatRoomId = room.id and participant.leftAt is null
+				 and exists (
+				  select 1 from GroupMember membership
+				  where membership.groupId = room.groupId and membership.userId = participant.userId
+				  and membership.leftAt is null
+				 )) as participantCount,
 				(select count(message.id) from ChatMessage message
 				 join GroupChatMember sender on sender.id = message.senderParticipantId
 				 where message.chatRoomId = room.id and sender.userId <> :userId
@@ -40,7 +49,8 @@ public interface GroupChatRoomRepository extends JpaRepository<GroupChatRoom, Lo
 			)
 			order by latest.createdAt desc nulls last, room.createdAt desc, room.id desc
 			""")
-	List<RoomSummary> findRoomsForMember(@Param("userId") long userId, @Param("status") GroupStatus status);
+	List<RoomSummary> findRoomsForMember(@Param("userId") long userId, @Param("status") GroupStatus status,
+			@Param("userStatus") UserStatus userStatus);
 
 	interface RoomSummary {
 		long getRoomId();
@@ -48,6 +58,7 @@ public interface GroupChatRoomRepository extends JpaRepository<GroupChatRoom, Lo
 		String getGroupName();
 		String getProfileImageKey();
 		long getUnreadCount();
+		long getParticipantCount();
 		String getLastMessagePreview();
 		Instant getLastMessageAt();
 	}
