@@ -7,8 +7,10 @@ import com.domeet.backend.domain.user.service.ProfileAccess;
 import com.domeet.backend.domain.user.service.ProfileUpdateService;
 import com.domeet.backend.domain.user.service.UserService;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 public class UserController implements UserApi {
@@ -36,7 +38,13 @@ public class UserController implements UserApi {
 	@Override
 	public ResponseEntity<UserResponse.ProfileEdit> updateMyProfileDetails(String authorization, UserRequest.UpdateProfileDetails request) {
 		return toEditResponse(updates.update(authorization, new ProfileUpdateService.Details(request.nickname(),
-				request.gender().name(), request.regionCode(), request.bio(), request.interestIds())));
+				request.gender().name(), request.regionCode(), request.bio(), request.interestIds(), request.photoId())));
+	}
+
+	@Override
+	public ResponseEntity<UserResponse.UploadedPhoto> uploadMyProfilePhoto(String authorization, MultipartFile photo) {
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+				.body(new UserResponse.UploadedPhoto(updates.uploadPhoto(authorization, photo)));
 	}
 
 	private ResponseEntity<UserResponse.ProfileEdit> toEditResponse(UserService.ProfileEditDetails details) {

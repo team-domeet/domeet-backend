@@ -50,6 +50,10 @@ public class UserProfile {
 		return interests.equals(submitted);
 	}
 
+	public void replacePhoto(String imageKey) {
+		this.profileImageKey = imageKey;
+	}
+
 	public void updateDetails(String nickname, String gender, String regionCode, String bio, Set<Short> interestIds, Instant now) {
 		this.nickname = nickname;
 		this.gender = gender;

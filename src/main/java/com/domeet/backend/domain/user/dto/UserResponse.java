@@ -4,6 +4,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
 public final class UserResponse {
+
+	@Schema(name = "UploadedMyProfilePhotoResponse")
+	public record UploadedPhoto(@Schema(description = "프로필 저장에 사용할 사진 ID") java.util.UUID photoId) {
+	}
 	private UserResponse() {
 	}
 

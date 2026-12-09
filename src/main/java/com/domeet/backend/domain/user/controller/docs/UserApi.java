@@ -15,13 +15,34 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
 
 @RequestMapping("/api/v1/users")
 public interface UserApi {
+	@Operation(operationId = "uploadMyProfilePhoto", summary = "교체할 내 프로필 사진 업로드",
+			description = "사진을 검증해 저장하고 사진 ID를 반환한다. 프로필 저장 요청에 ID를 제출하면 사진을 교체한다.",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "201", description = "업로드한 사진 ID",
+			headers = @Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(schema = @Schema(implementation = UserResponse.UploadedPhoto.class)))
+	@ApiResponse(responseCode = "400", description = "INVALID_REQUEST", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN",
+			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "403", description = "PROFILE_SIGNUP_REQUIRED", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "USER_PROFILE_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "503", description = "SIGNUP_PHOTO_UNAVAILABLE", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@PostMapping(path = "/me/profile/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<UserResponse.UploadedPhoto> uploadMyProfilePhoto(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@RequestPart("photo") MultipartFile photo);
+
 	@Operation(operationId = "getMyProfile", summary = "내 프로필 조회", security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "200", description = "본인 프로필",
 			headers = @Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")),
@@ -52,7 +73,7 @@ public interface UserApi {
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
 
 	@Operation(operationId = "updateMyProfileDetails", summary = "내 프로필 기본 정보 저장",
-			description = "닉네임·성별·지역·관심사·자기소개를 저장하고 최신 프로필을 반환한다.",
+			description = "닉네임·성별·지역·관심사·자기소개를 저장한다. 사진 ID가 있으면 본인이 업로드한 사진으로 교체한다.",
 			security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "200", description = "저장된 본인 프로필",
 			headers = @Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")),
@@ -64,6 +85,7 @@ public interface UserApi {
 	@ApiResponse(responseCode = "403", description = "PROFILE_SIGNUP_REQUIRED", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "404", description = "USER_PROFILE_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "503", description = "SIGNUP_PHOTO_UNAVAILABLE", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@PutMapping(path = "/me/profile/edit-details", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
 	ResponseEntity<UserResponse.ProfileEdit> updateMyProfileDetails(
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,

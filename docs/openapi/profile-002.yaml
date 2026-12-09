@@ -3,6 +3,41 @@ info:
   title: PROFILE-002 내 프로필 수정 화면 초기값 조회
   version: 1.0.0
 paths:
+  /api/v1/users/me/profile/photos:
+    post:
+      operationId: uploadMyProfilePhoto
+      summary: 교체할 내 프로필 사진 업로드
+      description: 10MB 이하의 사진을 검증해 JPEG로 저장한다. JPEG·PNG를 지원하며 HEIC·HEIF는 런타임 디코더가 있는 경우에만 처리한다. 사진 ID를 프로필 저장에 제출하면 교체된다.
+      security:
+        - accessBearer: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo: {type: string, format: binary}
+      responses:
+        '201':
+          description: 프로필 저장에 사용할 사진 ID
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UploadedMyProfilePhotoResponse'}
+        '400':
+          description: INVALID_REQUEST
+        '401':
+          description: INVALID_ACCESS_TOKEN
+        '403':
+          description: PROFILE_SIGNUP_REQUIRED
+        '404':
+          description: USER_PROFILE_NOT_FOUND
+        '503':
+          description: SIGNUP_PHOTO_UNAVAILABLE
   /api/v1/users/me/profile/edit-details:
     get:
       operationId: getMyProfileForEdit
@@ -84,6 +119,11 @@ paths:
           content:
             application/json:
               schema: {$ref: './profile-001.yaml#/components/schemas/ErrorResponse'}
+        '503':
+          description: SIGNUP_PHOTO_UNAVAILABLE
+          content:
+            application/json:
+              schema: {$ref: './profile-001.yaml#/components/schemas/ErrorResponse'}
         '500':
           description: 서버 오류
           content:
@@ -96,6 +136,11 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    UploadedMyProfilePhotoResponse:
+      type: object
+      required: [photoId]
+      properties:
+        photoId: {type: string, format: uuid}
     UpdateMyProfileDetailsRequest:
       type: object
       required: [nickname, gender, regionCode, interestIds]
@@ -104,6 +149,7 @@ components:
         gender: {type: string, enum: [MALE, FEMALE]}
         regionCode: {type: string, minLength: 1, maxLength: 20, description: 활성 읍면동 코드}
         bio: {type: string, maxLength: 150, nullable: true}
+        photoId: {type: string, format: uuid, nullable: true, description: 교체할 본인 업로드 사진 ID. 생략하면 기존 사진 유지.}
         interestIds:
           type: array
           minItems: 1

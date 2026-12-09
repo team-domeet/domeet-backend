@@ -40,6 +40,7 @@ class OpenApiTests {
 				"/api/v1/auth/all-device-logouts",
 				"/api/v1/users/me/profile",
 				"/api/v1/users/me/profile/edit-details",
+				"/api/v1/users/me/profile/photos",
 				"/api/v1/auth/signup/profile-photos", "/api/v1/auth/signup/profile", "/api/v1/auth/signup/completions", "/api/v1/groups",
 				"/api/v1/groups/{groupId}", "/api/v1/groups/{groupId}/invitations", "/api/v1/group-invitations/{token}",
 				"/api/v1/groups/{groupId}/member-profiles",
