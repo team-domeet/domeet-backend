@@ -15,7 +15,7 @@
 - `vote_ended_at DESC, match_request_id DESC`로 정렬·cursor 일치.
 - 본인 최종 `myChoice`만 표시. 타인의 선택 데이터는 응답에 넣지 않는다.
 - 90일 정리·기록 보존은 미정 정책이므로 데이터 변경·삭제를 구현하지 않는다.
-- 기존 스키마와 맞춰 V22에 user-keyed 조회 인덱스를 추가하고 `docs/database/group-schema.md`를 갱신한다.
+- 기존 스키마와 맞춰 V23에 user-keyed 조회 인덱스를 추가하고 `docs/database/group-schema.md`를 갱신한다.
 
 ## Review focus
 - `match_votes.user_id`와 활성 세션에서 본인 데이터를 도출해 요청 파라미터로 사용자 ID를 받지 않는다.
@@ -27,7 +27,7 @@
 ### Task 1: Red tests and query/API
 - [ ] PostgreSQL 테스트에서 21개 완료 투표, timestamp 동률, 다른 사용자 투표, 진행 요청, 본인 선택, 페이지 경계, 빈 페이지, 잘못된 cursor, 인증을 검증한다.
 - [ ] 엔드포인트 부재로 새로운 테스트가 실패함을 확인한다.
-- [ ] V22 user-keyed match vote lookup 인덱스를 추가하고 DB 스키마 문서를 갱신한다.
+- [ ] V23 user-keyed match vote lookup 인덱스를 추가하고 DB 스키마 문서를 갱신한다.
 - [ ] `MatchVoteHistoryQueryRepository` projection/keyset query 구현.
 - [ ] matching service, response DTO, API interface/controller 구현.
 - [ ] 집중 PostgreSQL 및 OpenAPI 테스트 통과.
