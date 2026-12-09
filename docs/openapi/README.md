@@ -34,6 +34,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | `PUT /api/v1/users/me/groups/selected` | MY-001 본인의 활성 소속 그룹을 계정 단위로 선택. 원본 API 명세 미확인으로 제안 계약 |
 | `PUT /api/v1/users/me/favorite-groups/{groupId}` | 현재 사용자의 그룹 관심 등록. 멱등, 사용자당 최대 100개 |
 | `DELETE /api/v1/users/me/favorite-groups/{groupId}` | 현재 사용자의 그룹 관심 해제. 멱등 |
+| `GET /api/v1/users/me/favorite-groups` | MY-003 본인의 활성 관심 그룹을 최근 등록 순으로 20개 커서 조회. 원본 API 명세 미확인으로 제안 계약 |
 | `GET /api/v1/groups` | DISCOVER-001·002 홈 그룹 카드 20개 커서 조회. 이름·지역 계층·성별 구성·관심사 필터. 상세 조회 성공 시 최근 기록 갱신. 제한 상태 연동이 없는 일반 프로필은 503으로 실패 처리 |
 | `PUT /api/v1/groups/{groupId}` | GROUP-006 정식 그룹장의 전체 정보 수정. 투표 반영 adapter 연결 전에는 일반 환경 503 |
 | `DELETE /api/v1/groups/{groupId}/members/me` | GROUP-007 일반 탈퇴·위임 및 GROUP-008 마지막 멤버 탈퇴 시 자동 해체 |
@@ -56,6 +57,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - [group-002.yaml](group-002.yaml)은 GROUP-002 상세 조회의 경로·접근·응답 계약이다. `isFavorite`은 현재 인증 사용자 기준이며 성공 시 사용자별 최근 조회 기록도 갱신한다.
 - [discover-003.yaml](discover-003.yaml)은 DISCOVER-003 관심 등록·해제 계약이다. 원본 API 명세에 세부 경로가 없어 `/users/me/favorite-groups/{groupId}`를 제안해 구현했으며 모바일 연동 전에 경로를 함께 확인한다.
 - [my-001.yaml](my-001.yaml)은 MY-001 현재 그룹 조회·선택 제안 계약이다. 선택은 계정 단위로 저장하고, 최초 조회와 선택 그룹 이탈 후 최근 활성 그룹을 기본으로 사용한다. 원본 Notion API 명세를 확인할 수 없어 앱 연동 전에 경로·필드를 확인해야 한다.
+- [my-003.yaml](my-003.yaml)은 MY-003 관심 그룹 목록과 커서 페이지네이션 제안 계약이다. 원본 API 명세의 응답·페이지 크기를 확인할 수 없어 모바일 연결 전에 대조해야 한다.
 - [match-001.yaml](match-001.yaml)은 MATCH-001 신청과 양측 투표 시작의 제안 계약이다. 세부 경로·응답은 원본 API 명세에 없어 모바일 연동 전에 확인한다. 찬반 입력은 MATCH-002에서 연결한다.
 - [match-002.yaml](match-002.yaml)은 MATCH-002 최초 찬반 제출, MATCH-003 진행 중 투표 변경, MATCH-006 양측 그룹별 찬성 기준 성공 판정과 자격 변경 후 기준 재판정의 제안 계약이다. MATCH-008/MY-004 90일 이력 정리는 포함하지 않는다. 계정 정지 상태는 현재 UserStatus에 없어 별도 상태 도입 전까지 투표 제한에 반영할 수 없다.
 - [match-004.yaml](match-004.yaml)은 MATCH-004 그룹별 투표 현황 및 MATCH-005 잔여 시간 조회 제안 계약이다. 원본 API 명세에서 경로와 응답을 확인할 수 없어 모바일 연동 전 확인이 필요하며, 응답은 그룹별 합계·본인의 유효한 선택·DB 기준 잔여 초만 제공한다.
