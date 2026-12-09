@@ -6,6 +6,7 @@ import com.domeet.backend.domain.auth.client.oauth.OAuthUserInfo;
 import com.domeet.backend.domain.auth.enums.SignupStep;
 import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.service.AuthService;
+import com.domeet.backend.domain.auth.service.SocialLoginAttemptService;
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.auth.service.IdentityVerificationService;
 import com.domeet.backend.domain.auth.service.SignupService;
@@ -202,7 +203,7 @@ class AuthControllerTests {
 		when(factory.getClient(SocialProvider.GOOGLE)).thenReturn(verifier);
 		return MockMvcBuilders.standaloneSetup(
 				new AuthController(new AuthService(factory, userLookup, new SignupTokenIssuer(signingKey),
-						signup, mock(IdentityVerificationService.class), new TermsService(false), sessions)))
+						signup, mock(IdentityVerificationService.class), new TermsService(false), sessions), mock(SocialLoginAttemptService.class)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 

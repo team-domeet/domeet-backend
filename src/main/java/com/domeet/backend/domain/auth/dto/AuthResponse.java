@@ -9,6 +9,17 @@ public final class AuthResponse {
 	private AuthResponse() {
 	}
 
+	@Schema(name = "SocialLoginAttemptResponse")
+	public record LoginAttempt(
+			@Schema(description = "로그인 시도 ID") UUID attemptId,
+			@Schema(description = "제공자에 제출할 일회용 nonce") String nonce,
+			@Schema(description = "발급 후 유효 시간(초)", example = "300") int expiresIn) {
+		@Override
+		public String toString() {
+			return "LoginAttempt[expiresIn=" + expiresIn + "]";
+		}
+	}
+
 	@Schema(name = "SignupPhotoResponse")
 	public record SignupPhoto(@Schema(description = "가입 사진 ID") UUID photoId) {
 	}

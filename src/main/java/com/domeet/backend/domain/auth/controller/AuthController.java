@@ -10,6 +10,7 @@ import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationStart
 import com.domeet.backend.domain.auth.dto.AuthResponse.SignupProgress;
 import com.domeet.backend.domain.auth.dto.AuthResponse.LoginResult;
 import com.domeet.backend.domain.auth.service.AuthService;
+import com.domeet.backend.domain.auth.service.SocialLoginAttemptService;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -21,9 +22,18 @@ import org.springframework.web.multipart.MultipartFile;
 public class AuthController implements AuthApi {
 
 	private final AuthService auth;
+	private final SocialLoginAttemptService loginAttempts;
 
-	public AuthController(AuthService auth) {
+	public AuthController(AuthService auth, SocialLoginAttemptService loginAttempts) {
 		this.auth = auth;
+		this.loginAttempts = loginAttempts;
+	}
+
+	@Override
+	public ResponseEntity<AuthResponse.LoginAttempt> createLoginAttempt(AuthRequest.LoginAttempt request) {
+		var attempt = loginAttempts.issue(request.provider());
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+				.body(new AuthResponse.LoginAttempt(attempt.attemptId(), attempt.nonce(), attempt.expiresIn()));
 	}
 
 	@Override
