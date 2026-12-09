@@ -2,11 +2,17 @@ package com.domeet.backend.domain.group.controller;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MvcResult;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -19,6 +25,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("group-mock")
 class MyGroupContextPostgresTests extends GroupTestSupport {
+
+	@Autowired
+	private DataSource dataSource;
 
 	@Test
 	void listsActiveGroupsAndSelectsTheMostRecentlyJoinedGroupByDefault() throws Exception {
@@ -173,6 +182,70 @@ class MyGroupContextPostgresTests extends GroupTestSupport {
 		long selectedGroupId = jdbc.sql("SELECT group_id FROM user_group_contexts WHERE user_id=900000003")
 				.query(Long.class).single();
 		assertTrue(selectedGroupId == firstGroup || selectedGroupId == secondGroup);
+	}
+
+	@Test
+	void doesNotChooseAGroupThatLeavesWhileStaleSelectionIsBeingRepaired() throws Exception {
+		long previousGroup = seedGroup(900000001);
+		long fallbackGroup = seedGroup(900000002);
+		long currentGroup = seedGroup(900000004);
+		addMember(previousGroup, 900000003);
+		addMember(fallbackGroup, 900000003);
+		addMember(currentGroup, 900000003);
+		String authorization = "Bearer " + sessions.issue(900000003).accessToken();
+		mvc.perform(put("/api/v1/users/me/groups/selected").header("Authorization", authorization)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"groupId\":" + previousGroup + "}"))
+			.andExpect(status().isOk());
+		jdbc.sql("UPDATE group_members SET left_at=statement_timestamp(), leave_reason='LEFT' WHERE group_id=:group AND user_id=900000003")
+				.param("group", previousGroup).update();
+
+		try (Connection connection = dataSource.getConnection()) {
+			connection.setAutoCommit(false);
+			try (PreparedStatement lock = connection.prepareStatement("SELECT id FROM groups WHERE id=? FOR UPDATE")) {
+				lock.setLong(1, currentGroup);
+				lock.executeQuery().close();
+			}
+			try (var executor = Executors.newSingleThreadExecutor()) {
+				var pendingRead = executor.submit(() -> mvc.perform(get("/api/v1/users/me/groups")
+						.header("Authorization", authorization)).andReturn());
+				boolean blocked = waitUntilBlocked(connection);
+				if (!blocked) {
+					connection.rollback();
+					pendingRead.get(5, TimeUnit.SECONDS);
+				}
+				assertTrue(blocked);
+				try (PreparedStatement leave = connection.prepareStatement("UPDATE group_members SET left_at=statement_timestamp(), leave_reason='LEFT' WHERE group_id=? AND user_id=900000003")) {
+					leave.setLong(1, currentGroup);
+					leave.executeUpdate();
+				}
+				connection.commit();
+				MvcResult response = pendingRead.get(5, TimeUnit.SECONDS);
+				assertEquals(200, response.getResponse().getStatus());
+				assertEquals(fallbackGroup, jdbc.sql("SELECT group_id FROM user_group_contexts WHERE user_id=900000003")
+						.query(Long.class).single());
+				assertEquals(fallbackGroup, tools.jackson.databind.json.JsonMapper.shared()
+						.readTree(response.getResponse().getContentAsString()).path("selectedGroupId").asLong());
+				assertEquals(1, tools.jackson.databind.json.JsonMapper.shared()
+						.readTree(response.getResponse().getContentAsString()).path("groups").size());
+			}
+		}
+
+		mvc.perform(get("/api/v1/users/me/groups").header("Authorization", authorization))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.selectedGroupId").value(fallbackGroup))
+			.andExpect(jsonPath("$.groups.length()").value(1));
+	}
+
+	private boolean waitUntilBlocked(Connection blocker) throws Exception {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+		while (System.nanoTime() < deadline) {
+			try (var statement = blocker.createStatement();
+					var result = statement.executeQuery("SELECT EXISTS (SELECT 1 FROM pg_stat_activity waiter WHERE waiter.datname=current_database() AND pg_blocking_pids(waiter.pid) @> ARRAY[pg_backend_pid()])")) {
+				if (result.next() && result.getBoolean(1)) return true;
+			}
+			Thread.sleep(10);
+		}
+		return false;
 	}
 
 	private long readWhenReleased(CountDownLatch start, String authorization) {

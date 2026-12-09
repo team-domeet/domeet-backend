@@ -31,26 +31,29 @@ public class MyGroupService {
 	@Transactional
 	public MyGroups getMyGroups(String authorization) {
 		long userId = sessions.requireActiveMember(authorization);
-		var activeGroups = members.findActiveGroupContexts(userId);
-		Long selectedGroupId = contexts.findGroupIdByUserId(userId).orElse(null);
-		if (activeGroups.isEmpty()) {
-			if (selectedGroupId != null) {
-				contexts.deleteIfCurrent(userId, selectedGroupId);
+		var activeGroups = List.<GroupMemberRepository.ActiveGroupContext>of();
+		Long selectedGroupId = null;
+		for (int attempt = 0; attempt < 3; attempt++) {
+			activeGroups = members.findActiveGroupContexts(userId);
+			selectedGroupId = contexts.findGroupIdByUserId(userId).orElse(null);
+			if (activeGroups.isEmpty()) {
+				if (selectedGroupId != null) {
+					contexts.deleteIfCurrent(userId, selectedGroupId);
+				}
+				return new MyGroups(null, List.of());
 			}
-			return new MyGroups(null, List.of());
-		}
-
-		long defaultGroupId = activeGroups.getFirst().getGroupId();
-		if (selectedGroupId == null) {
-			contexts.insertIfAbsent(userId, defaultGroupId);
-		} else {
 			Long storedSelection = selectedGroupId;
-			if (activeGroups.stream().noneMatch(group -> group.getGroupId().equals(storedSelection))) {
-				contexts.replaceIfCurrent(userId, storedSelection, defaultGroupId);
+			if (storedSelection != null && activeGroups.stream()
+					.anyMatch(group -> group.getGroupId().equals(storedSelection))) {
+				break;
+			}
+			if (selectDefaultIfStillActive(userId, storedSelection, activeGroups.getFirst().getGroupId())) {
+				break;
 			}
 		}
 
 		selectedGroupId = contexts.findGroupIdByUserId(userId).orElse(null);
+		activeGroups = members.findActiveGroupContexts(userId);
 		Long resolvedSelection = selectedGroupId;
 		var items = activeGroups.stream()
 				.map(group -> new GroupItem(group.getGroupId(), group.getName(), group.getProfileImageKey(), group.getJoinedAt(),
@@ -69,6 +72,19 @@ public class MyGroupService {
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
 		contexts.choose(userId, groupId);
 		return groupId;
+	}
+
+	private boolean selectDefaultIfStillActive(long userId, Long previousGroupId, long defaultGroupId) {
+		if (groups.lockByIdAndStatus(defaultGroupId, GroupStatus.ACTIVE).isEmpty()
+				|| members.lockActiveMembership(defaultGroupId, userId).isEmpty()) {
+			return false;
+		}
+		if (previousGroupId == null) {
+			contexts.insertIfAbsent(userId, defaultGroupId);
+		} else {
+			contexts.replaceIfCurrent(userId, previousGroupId, defaultGroupId);
+		}
+		return true;
 	}
 
 	public record MyGroups(Long selectedGroupId, List<GroupItem> groups) {
