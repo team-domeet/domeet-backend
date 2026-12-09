@@ -50,7 +50,7 @@ public class ChatController implements ChatApi {
 	public ResponseEntity<List<ChatResponse.RoomSummary>> listRooms(String authorization) {
 		var rooms = chats.listRooms(authorization).stream()
 				.map(room -> new ChatResponse.RoomSummary(room.roomId(), room.groupId(), room.groupName(),
-						room.profileImageKey(), room.unreadCount()))
+						room.profileImageKey(), room.unreadCount(), room.lastMessagePreview(), room.lastMessageAt()))
 				.toList();
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(rooms);
 	}
