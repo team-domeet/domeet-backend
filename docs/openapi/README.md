@@ -26,10 +26,12 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | --- | --- |
 | `POST /api/v1/groups` | 그룹·최초 가입·관심사와 그룹 채팅방·최초 참여 기록 실제 저장. 회원 생성 자격·사진 검증은 명시적 group-mock fixture이며 일반 환경은 관련 연동 전 503 |
 | `GET /api/v1/groups/{groupId}` | 활성 회원의 활성 그룹 상세 조회. 비멤버도 조회 가능하며 해체 그룹은 동일 404. 멤버는 닉네임·사진 키만 반환 |
-| `POST /api/v1/groups/{targetGroupId}/match-requests` | MATCH-001 자격 검증 후 매칭 요청·양측 투표 그룹·자격 스냅샷 생성. API 명세에 경로와 응답이 없어 제안 계약이며, MY-001 선택 그룹은 group-mock에서 최신 소속으로 대체하고 일반 프로필은 503 |
+| `POST /api/v1/groups/{targetGroupId}/match-requests` | MATCH-001 자격 검증 후 매칭 요청·양측 투표 그룹·자격 스냅샷 생성. MY-001에 저장된 현재 그룹을 사용하며, 미선택·유효하지 않은 경우 충돌 처리 |
 | `POST /api/v1/match-requests/{matchRequestId}/votes` | MATCH-002 고정 자격 회원의 APPROVE/REJECT 저장, MATCH-003 진행 중 요청에서 마지막 선택 변경, MATCH-006 양측 각각 `ceil(n / 2)` 찬성 시 성공·투표 잠금 및 MATCH-007 공식 채팅방·성공 이벤트 생성. 자격 변경 후 기준 재판정. 제출 응답에는 선택값을 포함하지 않는 제안 계약 |
 | `GET /api/v1/chat-rooms` | CHAT-001 그룹·공식 채팅 목록. `roomType`으로 구분하고 공식 방은 `matchRequestId`를 반환 |
 | `GET /api/v1/match-requests/{matchRequestId}/vote-status` | MATCH-004 참여 그룹 활성 회원에게 양쪽 그룹 합계와 본인의 유효한 투표 선택을 제공하고 MATCH-005 DB 시각 기준 잔여 초를 반환. 타인의 개별 선택은 제외한 제안 계약 |
+| `GET /api/v1/users/me/groups` | MY-001 본인의 활성 그룹과 계정 단위 현재 선택을 반환. 최초 조회 또는 선택 만료 시 최근 가입 그룹을 기본 선택. 원본 API 명세 미확인으로 제안 계약 |
+| `PUT /api/v1/users/me/groups/selected` | MY-001 본인의 활성 소속 그룹을 계정 단위로 선택. 원본 API 명세 미확인으로 제안 계약 |
 | `PUT /api/v1/users/me/favorite-groups/{groupId}` | 현재 사용자의 그룹 관심 등록. 멱등, 사용자당 최대 100개 |
 | `DELETE /api/v1/users/me/favorite-groups/{groupId}` | 현재 사용자의 그룹 관심 해제. 멱등 |
 | `GET /api/v1/groups` | DISCOVER-001·002 홈 그룹 카드 20개 커서 조회. 이름·지역 계층·성별 구성·관심사 필터. 상세 조회 성공 시 최근 기록 갱신. 제한 상태 연동이 없는 일반 프로필은 503으로 실패 처리 |
@@ -53,6 +55,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - [group-001.yaml](group-001.yaml)은 GROUP-001의 승인·구현 계약이다. 우리 그룹 채팅방·그룹장 최초 참여는 실제 저장한다. 사진 소유권·회원 제재 검증은 미연동이며 [연동 안내](../integration/group-creation.md)의 교체 지점을 따른다.
 - [group-002.yaml](group-002.yaml)은 GROUP-002 상세 조회의 경로·접근·응답 계약이다. `isFavorite`은 현재 인증 사용자 기준이며 성공 시 사용자별 최근 조회 기록도 갱신한다.
 - [discover-003.yaml](discover-003.yaml)은 DISCOVER-003 관심 등록·해제 계약이다. 원본 API 명세에 세부 경로가 없어 `/users/me/favorite-groups/{groupId}`를 제안해 구현했으며 모바일 연동 전에 경로를 함께 확인한다.
+- [my-001.yaml](my-001.yaml)은 MY-001 현재 그룹 조회·선택 제안 계약이다. 선택은 계정 단위로 저장하고, 최초 조회와 선택 그룹 이탈 후 최근 활성 그룹을 기본으로 사용한다. 원본 Notion API 명세를 확인할 수 없어 앱 연동 전에 경로·필드를 확인해야 한다.
 - [match-001.yaml](match-001.yaml)은 MATCH-001 신청과 양측 투표 시작의 제안 계약이다. 세부 경로·응답은 원본 API 명세에 없어 모바일 연동 전에 확인한다. 찬반 입력은 MATCH-002에서 연결한다.
 - [match-002.yaml](match-002.yaml)은 MATCH-002 최초 찬반 제출, MATCH-003 진행 중 투표 변경, MATCH-006 양측 그룹별 찬성 기준 성공 판정과 자격 변경 후 기준 재판정의 제안 계약이다. MATCH-008/MY-004 90일 이력 정리는 포함하지 않는다. 계정 정지 상태는 현재 UserStatus에 없어 별도 상태 도입 전까지 투표 제한에 반영할 수 없다.
 - [match-004.yaml](match-004.yaml)은 MATCH-004 그룹별 투표 현황 및 MATCH-005 잔여 시간 조회 제안 계약이다. 원본 API 명세에서 경로와 응답을 확인할 수 없어 모바일 연동 전 확인이 필요하며, 응답은 그룹별 합계·본인의 유효한 선택·DB 기준 잔여 초만 제공한다.

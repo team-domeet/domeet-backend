@@ -37,7 +37,6 @@ public interface MatchingApi {
 	@ApiResponse(responseCode = "404", description = "대상 그룹 없음 또는 해체됨", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "409", description = "신청 불가 조건·한도·중복·재신청 대기", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@ApiResponse(responseCode = "503", description = "현재 선택 그룹 연동을 사용할 수 없음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@PostMapping("/api/v1/groups/{targetGroupId}/match-requests")
 	ResponseEntity<MatchingResponse.Created> create(
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,

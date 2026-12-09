@@ -48,7 +48,8 @@ class OpenApiTests {
 				"/api/v1/groups/{groupId}/leadership-delegations", "/api/v1/groups/{groupId}/leadership-delegations/pending",
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/accept",
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/reject", "/api/v1/chat-rooms",
-				"/api/v1/users/me/favorite-groups/{groupId}", "/api/v1/groups/{targetGroupId}/match-requests",
+				"/api/v1/users/me/favorite-groups/{groupId}", "/api/v1/users/me/groups",
+				"/api/v1/users/me/groups/selected", "/api/v1/groups/{targetGroupId}/match-requests",
 				"/api/v1/chat-rooms/{roomId}/messages", "/api/v1/chat-rooms/{roomId}/read-position",
 				"/api/v1/chat-rooms/{roomId}/messages/{messageId}",
 				"/api/v1/chat-rooms/{roomId}/messages/sync",
@@ -69,9 +70,17 @@ class OpenApiTests {
 		assertEquals(Set.of("put", "delete"), favoriteGroup.propertyNames());
 		assertEquals(Set.of("204", "400", "401", "404", "409", "500"), favoriteGroup.path("put").path("responses").propertyNames());
 		assertEquals(Set.of("204", "400", "401", "500"), favoriteGroup.path("delete").path("responses").propertyNames());
+		JsonNode myGroups = document.at("/paths/" + pointer("/api/v1/users/me/groups") + "/get");
+		assertTrue(myGroups.at("/security/0").has("accessBearer"));
+		assertEquals(Set.of("200", "401", "500"), myGroups.path("responses").propertyNames());
+		JsonNode selectMyGroup = document.at("/paths/" + pointer("/api/v1/users/me/groups/selected") + "/put");
+		assertTrue(selectMyGroup.at("/security/0").has("accessBearer"));
+		assertEquals(Set.of("200", "400", "401", "404", "500"), selectMyGroup.path("responses").propertyNames());
+		assertEquals("#/components/schemas/SelectedGroupRequest",
+				selectMyGroup.at("/requestBody/content/application~1json/schema/$ref").asString());
 		JsonNode matchRequest = document.at("/paths/" + pointer("/api/v1/groups/{targetGroupId}/match-requests") + "/post");
 		assertTrue(matchRequest.at("/security/0").has("accessBearer"));
-		assertEquals(Set.of("201", "400", "401", "403", "404", "409", "500", "503"),
+		assertEquals(Set.of("201", "400", "401", "403", "404", "409", "500"),
 				matchRequest.path("responses").propertyNames());
 		assertEquals("#/components/schemas/MatchRequestCreatedResponse",
 				matchRequest.at("/responses/201/content/application~1json/schema/$ref").asString());
