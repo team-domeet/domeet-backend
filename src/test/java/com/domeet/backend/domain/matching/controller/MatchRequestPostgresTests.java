@@ -2,6 +2,7 @@ package com.domeet.backend.domain.matching.controller;
 
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.group.service.GroupChatCreator;
+import com.domeet.backend.domain.matching.service.MatchExpirationService;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
@@ -36,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {"spring.datasource.hikari.maximum-pool-size=2", "domeet.group.mock.allowed-user-ids=920000001,920000002,920000003,920000004,920000005,920000006,920000007,920000008,920000009,920000010,920000011,920000012,920000013,920000014,920000015,920000016,920000017,920000018,920000019,920000020"})
+@SpringBootTest(properties = {"spring.datasource.hikari.maximum-pool-size=2", "domeet.matching.expiration.initial-delay-ms=3600000", "domeet.matching.expiration.fixed-delay-ms=3600000", "domeet.group.mock.allowed-user-ids=920000001,920000002,920000003,920000004,920000005,920000006,920000007,920000008,920000009,920000010,920000011,920000012,920000013,920000014,920000015,920000016,920000017,920000018,920000019,920000020"})
 @AutoConfigureMockMvc
 @ActiveProfiles("group-mock")
 class MatchRequestPostgresTests {
@@ -53,6 +54,8 @@ class MatchRequestPostgresTests {
 	LoginSessionService sessions;
 	@Autowired
 	GroupChatCreator chats;
+	@Autowired
+	MatchExpirationService expirations;
 
 	@DynamicPropertySource
 	static void signingKey(DynamicPropertyRegistry registry) {
@@ -204,6 +207,78 @@ class MatchRequestPostgresTests {
 				.andExpect(jsonPath("$.remainingSeconds").value(0))
 				.andExpect(jsonPath("$.groups[0].eligibleVoterCount").value(2))
 				.andExpect(jsonPath("$.groups[0].pendingCount").value(2));
+	}
+
+	@Test
+	void expiresOnlyRequestsAtOrPastDeadlineAndFailsBothVoteGroupsOnce() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long dueTarget = createGroup(FIRST_USER_ID + 2);
+		addMember(dueTarget, FIRST_USER_ID + 2);
+		addMember(dueTarget, FIRST_USER_ID + 3);
+		long dueRequest = createMatchRequest(dueTarget, FIRST_USER_ID);
+		castVote(dueRequest, FIRST_USER_ID + 1, "APPROVE").andExpect(status().isCreated());
+		jdbc.sql("UPDATE match_requests SET expires_at=statement_timestamp() WHERE id=:id")
+				.param("id", dueRequest).update();
+
+		long futureTarget = createGroup(FIRST_USER_ID + 4);
+		addMember(futureTarget, FIRST_USER_ID + 4);
+		addMember(futureTarget, FIRST_USER_ID + 5);
+		long futureRequest = createMatchRequest(futureTarget, FIRST_USER_ID);
+
+		assertEquals(1, expirations.expireDueRequests());
+		assertEquals("FAILED", matchRequestStatus(dueRequest));
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_requests WHERE id=:id AND failure_reason='EXPIRED' AND vote_ended_at=ended_at")
+				.param("id", dueRequest).query(Integer.class).single());
+		assertEquals(2, jdbc.sql("SELECT count(*) FROM match_vote_groups WHERE match_request_id=:id AND status='FAILED'")
+				.param("id", dueRequest).query(Integer.class).single());
+		assertEquals("VOTING", matchRequestStatus(futureRequest));
+		assertEquals(0, expirations.expireDueRequests());
+		mvc.perform(get(voteStatusPath(dueRequest)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("FAILED"))
+				.andExpect(jsonPath("$.remainingSeconds").value(0));
+	}
+
+	@Test
+	void processesExpiredRequestsInBoundedBatches() {
+		for (int index = 0; index < 101; index++) {
+			long requester = createGroup(FIRST_USER_ID);
+			long target = createGroup(FIRST_USER_ID + 1);
+			long requestId = jdbc.sql("INSERT INTO match_requests (requester_group_id,target_group_id,requested_by,status,started_at,expires_at) VALUES (:requester,:target,:user,'VOTING',statement_timestamp()-interval '1 day',statement_timestamp()-interval '1 second') RETURNING id")
+					.param("requester", requester).param("target", target).param("user", FIRST_USER_ID).query(Long.class).single();
+			jdbc.sql("INSERT INTO match_vote_groups (match_request_id,group_id,status) VALUES (:request,:requester,'VOTING'),(:request,:target,'VOTING')")
+					.param("request", requestId).param("requester", requester).param("target", target).update();
+		}
+
+		assertEquals(100, expirations.expireDueRequests());
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_requests WHERE requester_group_id IN (SELECT id FROM groups WHERE region_code=:region) AND status='VOTING'")
+				.param("region", REGION_CODE).query(Integer.class).single());
+		assertEquals(1, expirations.expireDueRequests());
+		assertEquals(0, expirations.expireDueRequests());
+	}
+
+	@Test
+	void concurrentExpirationWorkersSplitLockedRowsWithoutDuplicateTransitions() throws Exception {
+		for (int index = 0; index < 4; index++) {
+			long requester = createGroup(FIRST_USER_ID);
+			long target = createGroup(FIRST_USER_ID + 1);
+			long requestId = jdbc.sql("INSERT INTO match_requests (requester_group_id,target_group_id,requested_by,status,started_at,expires_at) VALUES (:requester,:target,:user,'VOTING',statement_timestamp()-interval '1 day',statement_timestamp()-interval '1 second') RETURNING id")
+					.param("requester", requester).param("target", target).param("user", FIRST_USER_ID).query(Long.class).single();
+			jdbc.sql("INSERT INTO match_vote_groups (match_request_id,group_id,status) VALUES (:request,:requester,'VOTING'),(:request,:target,'VOTING')")
+					.param("request", requestId).param("requester", requester).param("target", target).update();
+		}
+		var start = new CountDownLatch(1);
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			var first = executor.submit(() -> expireWhenReleased(start));
+			var second = executor.submit(() -> expireWhenReleased(start));
+			start.countDown();
+			assertEquals(4, first.get() + second.get());
+		}
+		assertEquals(4, jdbc.sql("SELECT count(*) FROM match_requests WHERE requester_group_id IN (SELECT id FROM groups WHERE region_code=:region) AND status='FAILED' AND failure_reason='EXPIRED'")
+				.param("region", REGION_CODE).query(Integer.class).single());
+		assertEquals(8, jdbc.sql("SELECT count(*) FROM match_vote_groups WHERE match_request_id IN (SELECT id FROM match_requests WHERE requester_group_id IN (SELECT id FROM groups WHERE region_code=:region)) AND status='FAILED'")
+				.param("region", REGION_CODE).query(Integer.class).single());
 	}
 
 	@Test
@@ -912,6 +987,11 @@ class MatchRequestPostgresTests {
 				SELECT count(*) FROM match_vote_eligibilities e JOIN match_vote_groups g ON g.id=e.match_vote_group_id
 				WHERE g.match_request_id=:id AND e.is_eligible AND g.status='VOTING'
 				""").param("id", requestId).query(Integer.class).single());
+		assertEquals(1, expirations.expireDueRequests());
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM match_requests WHERE id=:id AND status='FAILED' AND failure_reason='EXPIRED'")
+				.param("id", requestId).query(Integer.class).single());
+		assertEquals(2, jdbc.sql("SELECT count(*) FROM match_vote_groups WHERE match_request_id=:id AND status='FAILED'")
+				.param("id", requestId).query(Integer.class).single());
 	}
 
 	@ParameterizedTest
@@ -1138,6 +1218,11 @@ class MatchRequestPostgresTests {
 		start.await();
 		return mvc.perform(post(requestPath(targetGroupId)).header("Authorization", authorization)).andReturn()
 				.getResponse().getStatus();
+	}
+
+	private int expireWhenReleased(CountDownLatch start) throws Exception {
+		start.await();
+		return expirations.expireDueRequests();
 	}
 
 	private int voteWhenReleased(CountDownLatch start, long matchRequestId, String authorization, String choice) throws Exception {
