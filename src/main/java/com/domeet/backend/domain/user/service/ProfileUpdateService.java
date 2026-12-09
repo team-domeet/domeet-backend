@@ -8,8 +8,10 @@ import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class ProfileUpdateService {
@@ -18,14 +20,24 @@ public class ProfileUpdateService {
 	private final UserProfileRepository profiles;
 	private final UserService userService;
 	private final DatabaseClock clock;
+	private final ProfilePhotoStorage photos;
 
 	public ProfileUpdateService(ProfileAccess access, UserRepository users, UserProfileRepository profiles,
-			UserService userService, DatabaseClock clock) {
+			UserService userService, DatabaseClock clock, ProfilePhotoStorage photos) {
 		this.access = access;
 		this.users = users;
 		this.profiles = profiles;
 		this.userService = userService;
 		this.clock = clock;
+		this.photos = photos;
+	}
+
+	public UUID uploadPhoto(String authorization, MultipartFile photo) {
+		long userId = access.requireProfileMember(authorization);
+		if (!profiles.existsById(userId)) {
+			throw new CustomException(ErrorCode.USER_PROFILE_NOT_FOUND);
+		}
+		return photos.uploadForEdit(userId, photo);
 	}
 
 	@Transactional
@@ -41,11 +53,14 @@ public class ProfileUpdateService {
 				|| profiles.countActiveInterests(interests) != interests.size()) {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
+		if (input.photoId() != null) {
+			profile.replacePhoto(photos.requireOwnedPhoto(userId, input.photoId()));
+		}
 		profile.updateDetails(input.nickname(), input.gender(), input.regionCode(), input.bio(), interests, clock.statementTime());
 		profiles.flush();
 		return userService.getProfileForEdit(userId);
 	}
 
-	public record Details(String nickname, String gender, String regionCode, String bio, List<Short> interestIds) {
+	public record Details(String nickname, String gender, String regionCode, String bio, List<Short> interestIds, UUID photoId) {
 	}
 }

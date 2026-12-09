@@ -2,20 +2,30 @@ package com.domeet.backend.domain.user.controller;
 
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.file.Path;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(properties = {
 		"DOMEET_ACCESS_TOKEN_SECRET=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -29,6 +39,13 @@ class MyProfilePostgresTests {
 	@Autowired private JdbcClient jdbc;
 	@Autowired private LoginSessionService sessions;
 	@Autowired private SignupTokenIssuer signupTokens;
+
+	@TempDir static Path photoDirectory;
+
+	@DynamicPropertySource
+	static void photoStorage(DynamicPropertyRegistry registry) {
+		registry.add("domeet.signup.photo-directory", () -> photoDirectory.toString());
+	}
 
 	@Test
 	void returnsOnlyTheAuthenticatedMembersScreenFields() throws Exception {
@@ -110,6 +127,30 @@ class MyProfilePostgresTests {
 		mvc.perform(get(PATH).header("Authorization", authorization))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.nickname").value("edited"));
+
+		var png = new ByteArrayOutputStream();
+		ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "PNG", png);
+		var invalid = new MockMultipartFile("photo", "image.jpg", "image/jpeg", png.toByteArray());
+		mvc.perform(multipart(PATH + "/photos").file(invalid).header("Authorization", authorization))
+				.andExpect(status().isBadRequest());
+		var valid = new MockMultipartFile("photo", "image.png", "image/png", png.toByteArray());
+		var upload = mvc.perform(multipart(PATH + "/photos").file(valid).header("Authorization", authorization))
+				.andExpect(status().isCreated())
+				.andReturn().getResponse();
+		var photoId = JsonMapper.shared().readTree(upload.getContentAsString()).path("photoId").asString();
+		mvc.perform(get(PATH).header("Authorization", authorization))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.profileImageKey").value("profile/viewer.png"));
+		String withPhoto = body.strip().replace("}", ",\"photoId\":\"" + photoId + "\"}");
+		long other = createUser();
+		saveProfile(other, "other");
+		mvc.perform(put(PATH + "/edit-details").header("Authorization", authorization(other))
+						.contentType(MediaType.APPLICATION_JSON).content(withPhoto))
+				.andExpect(status().isBadRequest());
+		mvc.perform(put(PATH + "/edit-details").header("Authorization", authorization)
+						.contentType(MediaType.APPLICATION_JSON).content(withPhoto))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.profile.profileImageKey").value(viewer + "/" + photoId + ".jpg"));
 	}
 
 	private long createUser() {
