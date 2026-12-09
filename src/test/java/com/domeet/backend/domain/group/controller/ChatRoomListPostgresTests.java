@@ -8,6 +8,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -63,6 +64,36 @@ class ChatRoomListPostgresTests extends GroupTestSupport {
 	}
 
 	@Test
+	void previewsNewestVisibleMessageAndSortsRoomsByItsTime() throws Exception {
+		long olderRoom = roomId(seedGroupWithChat(900000001));
+		long newerRoom = roomId(seedGroupWithChat(900000001));
+		long emptyRoom = roomId(seedGroupWithChat(900000001));
+		long first = insertMessage(olderRoom, 900000001, 900000001);
+		long latest = insertMessage(olderRoom, 900000001, 900000001);
+		long other = insertMessage(newerRoom, 900000001, 900000001);
+		jdbc.sql("""
+				UPDATE chat_messages
+				SET content=CASE WHEN id=:latest THEN 'latest' ELSE 'earlier ID' END, created_at=statement_timestamp()
+				WHERE id IN (:first,:latest)
+				""").param("first", first).param("latest", latest).update();
+
+		list(authorization(900000001)).andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].roomId").value(olderRoom))
+				.andExpect(jsonPath("$[0].lastMessagePreview").value("latest"))
+				.andExpect(jsonPath("$[0].lastMessageAt").isString())
+				.andExpect(jsonPath("$[1].roomId").value(newerRoom))
+				.andExpect(jsonPath("$[2].roomId").value(emptyRoom))
+				.andExpect(jsonPath("$[2].lastMessagePreview").value(nullValue()))
+				.andExpect(jsonPath("$[2].lastMessageAt").value(nullValue()));
+
+		jdbc.sql("UPDATE chat_messages SET created_at=(SELECT created_at FROM chat_messages WHERE id=:latest) WHERE id=:other")
+				.param("latest", latest).param("other", other).update();
+		list(authorization(900000001)).andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].roomId").value(newerRoom))
+				.andExpect(jsonPath("$[1].roomId").value(olderRoom));
+	}
+
+	@Test
 	void countsOtherMembersMessagesFromCurrentParticipationAfterTheReadPosition() throws Exception {
 		long groupId = seedGroupWithChat(900000001);
 		long otherGroup = seedGroupWithChat(900000002);
@@ -89,8 +120,16 @@ class ChatRoomListPostgresTests extends GroupTestSupport {
 		list(member).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
 		join(groupId, leader, member);
 		assertUnreadCount(member, roomId, 0);
+		list(member).andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].roomId").value(otherRoomId))
+				.andExpect(jsonPath("$[1].roomId").value(roomId))
+				.andExpect(jsonPath("$[1].lastMessagePreview").value(nullValue()))
+				.andExpect(jsonPath("$[1].lastMessageAt").value(nullValue()));
 		insertMessage(roomId, 900000001, 900000002);
 		assertUnreadCount(member, roomId, 1);
+		list(member).andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].roomId").value(roomId))
+				.andExpect(jsonPath("$[0].lastMessagePreview").value("text"));
 	}
 
 	private void join(long groupId, String leader, String member) throws Exception {

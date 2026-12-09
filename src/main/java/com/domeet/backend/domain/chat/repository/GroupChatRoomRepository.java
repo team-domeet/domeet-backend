@@ -2,6 +2,7 @@ package com.domeet.backend.domain.chat.repository;
 
 import com.domeet.backend.domain.chat.entity.GroupChatRoom;
 import com.domeet.backend.domain.group.enums.GroupStatus;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -13,6 +14,7 @@ public interface GroupChatRoomRepository extends JpaRepository<GroupChatRoom, Lo
 
 	@Query("""
 			select room.id as roomId, g.id as groupId, g.name as groupName, g.profileImageKey as profileImageKey,
+				latest.content as lastMessagePreview, latest.createdAt as lastMessageAt,
 				(select count(message.id) from ChatMessage message
 				 join GroupChatMember sender on sender.id = message.senderParticipantId
 				 where message.chatRoomId = room.id and sender.userId <> :userId
@@ -24,12 +26,19 @@ public interface GroupChatRoomRepository extends JpaRepository<GroupChatRoom, Lo
 			join Group g on g.id = room.groupId
 			left join ChatReadPosition position on position.participantId = member.id
 			left join position.lastReadMessage lastRead
+			left join lateral (
+				select message.content as content, message.createdAt as createdAt
+				from ChatMessage message
+				where message.chatRoomId = room.id and message.createdAt >= member.joinedAt
+				order by message.createdAt desc, message.id desc
+				limit 1
+			) latest
 			where member.userId = :userId and member.leftAt is null and g.status = :status
 			and exists (
 				select 1 from GroupMember membership
 				where membership.groupId = g.id and membership.userId = :userId and membership.leftAt is null
 			)
-			order by room.createdAt desc, room.id desc
+			order by latest.createdAt desc nulls last, room.createdAt desc, room.id desc
 			""")
 	List<RoomSummary> findRoomsForMember(@Param("userId") long userId, @Param("status") GroupStatus status);
 
@@ -39,5 +48,7 @@ public interface GroupChatRoomRepository extends JpaRepository<GroupChatRoom, Lo
 		String getGroupName();
 		String getProfileImageKey();
 		long getUnreadCount();
+		String getLastMessagePreview();
+		Instant getLastMessageAt();
 	}
 }
