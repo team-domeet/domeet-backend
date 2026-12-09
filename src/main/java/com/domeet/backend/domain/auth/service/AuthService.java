@@ -1,6 +1,7 @@
 package com.domeet.backend.domain.auth.service;
 
 import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.dto.AuthRequest;
 import com.domeet.backend.domain.auth.dto.AuthResponse;
 import com.domeet.backend.domain.auth.dto.AuthRequest.Consent;
@@ -11,7 +12,7 @@ import com.domeet.backend.domain.auth.dto.AuthResponse.SignupProgress;
 import com.domeet.backend.domain.auth.dto.AuthResponse.SignupRequired;
 import com.domeet.backend.domain.auth.dto.AuthResponse.LoggedIn;
 import com.domeet.backend.domain.auth.dto.AuthResponse.LoginResult;
-import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedGoogleToken;
+import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedSignupToken;
 import com.domeet.backend.domain.terms.service.TermsService.Term;
 import com.domeet.backend.domain.terms.service.TermsService;
 import com.domeet.backend.domain.user.service.ProfileAccess;
@@ -23,6 +24,8 @@ import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwtEncodingException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
@@ -35,10 +38,13 @@ public class AuthService implements ProfileAccess {
 	private final IdentityVerificationService identity;
 	private final TermsService terms;
 	private final LoginSessionService sessions;
+	private final SocialLoginAttemptService loginAttempts;
+	private final TransactionTemplate loginTransaction;
 
 	public AuthService(OAuthClientFactory oauthClients, SocialLoginUserLookup users, SignupTokenIssuer tokens,
 			SignupService signup, IdentityVerificationService identity,
-			TermsService terms, LoginSessionService sessions) {
+			TermsService terms, LoginSessionService sessions, SocialLoginAttemptService loginAttempts,
+			PlatformTransactionManager transactionManager) {
 		this.oauthClients = oauthClients;
 		this.users = users;
 		this.tokens = tokens;
@@ -46,6 +52,8 @@ public class AuthService implements ProfileAccess {
 		this.identity = identity;
 		this.terms = terms;
 		this.sessions = sessions;
+		this.loginAttempts = loginAttempts;
+		this.loginTransaction = new TransactionTemplate(transactionManager);
 	}
 
 	public LoginResult login(SocialLogin request) {
@@ -53,24 +61,38 @@ public class AuthService implements ProfileAccess {
 		if (!client.isConfigured()) {
 			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
 		}
-		String subject = client.authenticate(request.idToken()).providerUserId();
+		var provider = request.provider();
+		if (provider == SocialProvider.KAKAO && request.attemptId() == null) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		var verified = client.authenticate(request.idToken());
 		try {
-			var linked = users.findGoogleUser(subject);
-			if (linked.state() == SocialLoginUserLookup.State.EXISTING_USER) {
-				var issued = sessions.issue(linked.userId());
-				return new LoggedIn("LOGGED_IN", issued.accessToken(), issued.refreshToken(), issued.accessTokenExpiresIn());
+			if (provider == SocialProvider.KAKAO) {
+				return loginTransaction.execute(status -> {
+					loginAttempts.consume(request.attemptId(), provider, verified.nonce());
+					return completeLogin(provider, verified.providerUserId());
+				});
 			}
-			if (linked.state() == SocialLoginUserLookup.State.SIGNUP_INCOMPLETE) {
-				var step = signup.resumeStep(linked.userId());
-				if (step.isPresent()) {
-					return new SignupRequired("SIGNUP_REQUIRED", tokens.issueForGoogle(subject), step.get().name());
-				}
-			}
-			if (linked.state() == SocialLoginUserLookup.State.NO_LINKED_USER) {
-				return new SignupRequired(tokens.issueForGoogle(subject));
-			}
+			return completeLogin(provider, verified.providerUserId());
 		} catch (DataAccessException | JwtEncodingException | TransactionException exception) {
 			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE, exception);
+		}
+	}
+
+	private LoginResult completeLogin(SocialProvider provider, String subject) {
+		var linked = users.findUser(provider, subject);
+		if (linked.state() == SocialLoginUserLookup.State.EXISTING_USER) {
+			var issued = sessions.issue(linked.userId());
+			return new LoggedIn("LOGGED_IN", issued.accessToken(), issued.refreshToken(), issued.accessTokenExpiresIn());
+		}
+		if (linked.state() == SocialLoginUserLookup.State.SIGNUP_INCOMPLETE) {
+			var step = signup.resumeStep(linked.userId());
+			if (step.isPresent()) {
+				return new SignupRequired("SIGNUP_REQUIRED", tokens.issue(provider, subject), step.get().name());
+			}
+		}
+		if (linked.state() == SocialLoginUserLookup.State.NO_LINKED_USER) {
+			return new SignupRequired(tokens.issue(provider, subject));
 		}
 		throw new CustomException(ErrorCode.SOCIAL_LOGIN_NOT_IMPLEMENTED);
 	}
@@ -108,7 +130,8 @@ public class AuthService implements ProfileAccess {
 			return false;
 		}
 		try {
-			var result = users.findGoogleUser(tokens.verifyGoogleSubject(authorization.substring(7)));
+			var token = tokens.verify(authorization.substring(7));
+			var result = users.findUser(token.provider(), token.subject());
 			return result.state() == SocialLoginUserLookup.State.SIGNUP_INCOMPLETE
 					|| result.state() == SocialLoginUserLookup.State.NO_LINKED_USER;
 		} catch (BadJwtException | JwtEncodingException exception) {
@@ -130,10 +153,10 @@ public class AuthService implements ProfileAccess {
 			throw new CustomException(ErrorCode.SIGNUP_TERMS_UNAVAILABLE);
 		}
 		try {
-			String subject = verifySignupToken(authorization).subject();
+			var token = verifySignupToken(authorization);
 			var consents = request.consents().stream()
 					.map(item -> new Term(item.id(), item.version())).toList();
-			return switch (signup.consentForGoogle(subject, consents)) {
+			return switch (signup.consent(token.provider(), token.subject(), consents)) {
 				case ACCEPTED -> new SignupProgress("IDENTITY_VERIFICATION");
 				case INVALID_CONSENTS -> throw new CustomException(ErrorCode.INVALID_TERMS_CONSENTS);
 				case CONFLICT -> throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
@@ -178,12 +201,12 @@ public class AuthService implements ProfileAccess {
 		return new AuthResponse.SignupCompleted("SIGNUP_COMPLETED");
 	}
 
-	private VerifiedGoogleToken verifySignupToken(String authorization) {
+	private VerifiedSignupToken verifySignupToken(String authorization) {
 		if (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
 			throw new CustomException(ErrorCode.INVALID_SIGNUP_TOKEN);
 		}
 		try {
-			return tokens.verifyGoogleToken(authorization.substring(7));
+			return tokens.verify(authorization.substring(7));
 		} catch (BadJwtException exception) {
 			throw new CustomException(ErrorCode.INVALID_SIGNUP_TOKEN, exception);
 		}

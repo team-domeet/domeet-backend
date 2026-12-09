@@ -14,7 +14,7 @@ class AuthDtoTests {
 
 	@Test
 	void groupedLoginRequestPreservesJsonFieldsAndHidesTokensInToString() {
-		var request = new AuthRequest.SocialLogin(SocialProvider.GOOGLE, "fixture-id-token", "fixture-code");
+		var request = new AuthRequest.SocialLogin(SocialProvider.GOOGLE, "fixture-id-token", "fixture-code", null);
 		var body = json.readTree(json.writeValueAsString(request));
 		assertEquals(Set.of("provider", "idToken", "authorizationCode"), body.propertyNames());
 		assertEquals("GOOGLE", body.path("provider").asString());

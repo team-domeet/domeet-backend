@@ -1,5 +1,7 @@
 package com.domeet.backend.domain.auth.controller;
 
+import org.springframework.transaction.PlatformTransactionManager;
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
 import com.domeet.backend.domain.auth.service.AuthService;
 import com.domeet.backend.domain.auth.service.SocialLoginAttemptService;
@@ -66,13 +68,13 @@ class SignupTermsPostgresTests {
 	@BeforeEach
 	void setUp() {
 		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class),
-				mock(SocialLoginUserLookup.class), issuer, service, mock(IdentityVerificationService.class), new TermsService(true), mock(LoginSessionService.class)), mock(SocialLoginAttemptService.class)))
+				mock(SocialLoginUserLookup.class), issuer, service, mock(IdentityVerificationService.class), new TermsService(true), mock(LoginSessionService.class), mock(SocialLoginAttemptService.class), mock(PlatformTransactionManager.class)), mock(SocialLoginAttemptService.class)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 
 	@Test
 	void createsPendingUserAndPreservesConsentOnRetry() throws Exception {
-		String token = issuer.issueForGoogle(subject);
+		String token = issuer.issue(SocialProvider.GOOGLE, subject);
 		submit(token, VALID_CONSENTS).andExpect(status().isOk())
 				.andExpect(jsonPath("$.nextStep").value("IDENTITY_VERIFICATION"));
 		var saved = readProgress();
@@ -89,7 +91,7 @@ class SignupTermsPostgresTests {
 
 	@Test
 	void rejectsMissingAndIncorrectConsentVersions() throws Exception {
-		String token = issuer.issueForGoogle(subject);
+		String token = issuer.issue(SocialProvider.GOOGLE, subject);
 		submit(token, """
 				{"consents":[{"id":"service","version":"draft-1"}]}
 				""").andExpect(status().isBadRequest());
@@ -100,7 +102,7 @@ class SignupTermsPostgresTests {
 
 	@Test
 	void rejectsExpiredTokenAndTokenForAnotherAudience() throws Exception {
-		SignedJWT issued = SignedJWT.parse(issuer.issueForGoogle(subject));
+		SignedJWT issued = SignedJWT.parse(issuer.issue(SocialProvider.GOOGLE, subject));
 		Instant expiredAt = Instant.now().minusSeconds(60);
 		submit(sign(issued, new JWTClaimsSet.Builder(issued.getJWTClaimsSet())
 				.issueTime(Date.from(expiredAt.minusSeconds(900)))
@@ -116,7 +118,7 @@ class SignupTermsPostgresTests {
 		byte[] otherKey = new byte[32];
 		otherKey[0] = 1;
 		var otherIssuer = new SignupTokenIssuer(Base64.getEncoder().encodeToString(otherKey));
-		submit(otherIssuer.issueForGoogle(subject), VALID_CONSENTS).andExpect(status().isUnauthorized());
+		submit(otherIssuer.issue(SocialProvider.GOOGLE, subject), VALID_CONSENTS).andExpect(status().isUnauthorized());
 		assertNoSocialAccount();
 	}
 
@@ -128,7 +130,7 @@ class SignupTermsPostgresTests {
 				SELECT id, 'GOOGLE', :subject FROM member
 				""").param("subject", subject).update();
 
-		submit(issuer.issueForGoogle(subject), VALID_CONSENTS).andExpect(status().isConflict());
+		submit(issuer.issue(SocialProvider.GOOGLE, subject), VALID_CONSENTS).andExpect(status().isConflict());
 		assertEquals(0, jdbc.sql("""
 				SELECT count(*) FROM signup_progress p JOIN social_accounts a ON a.user_id = p.user_id
 				WHERE a.provider = 'GOOGLE' AND a.provider_user_id = :subject
@@ -142,7 +144,7 @@ class SignupTermsPostgresTests {
 		var start = new CyclicBarrier(2);
 		Callable<Outcome> submit = () -> {
 			start.await(5, TimeUnit.SECONDS);
-			return service.consentForGoogle(subject, consents);
+			return service.consent(SocialProvider.GOOGLE, subject, consents);
 		};
 		try {
 			try (var threads = Executors.newFixedThreadPool(2)) {
@@ -152,7 +154,7 @@ class SignupTermsPostgresTests {
 				assertEquals(Outcome.ACCEPTED, second.get(10, TimeUnit.SECONDS));
 			}
 			var saved = readProgress();
-			assertEquals(Outcome.ACCEPTED, service.consentForGoogle(subject, consents));
+			assertEquals(Outcome.ACCEPTED, service.consent(SocialProvider.GOOGLE, subject, consents));
 			assertEquals(saved, readProgress());
 		} finally {
 			jdbc.sql("""

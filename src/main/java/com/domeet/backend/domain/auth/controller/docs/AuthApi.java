@@ -116,7 +116,7 @@ public interface AuthApi {
 	ResponseEntity<AuthResponse.RefreshedTokens> refresh(@Valid @RequestBody AuthRequest.Refresh request);
 
 	@Operation(operationId = "socialLogin", summary = "소셜 로그인 및 가입 진입",
-			description = "기존 활성 Google 회원은 로그인 세션을 발급받고, 신규 또는 가입 중인 Google 계정은 가입 토큰을 발급받습니다.")
+			description = "Google·카카오 활성 회원에게 로그인 세션을 발급하고 신규·가입 중 계정에는 가입 토큰을 발급합니다. 카카오는 로그인 시도 ID가 필요합니다.")
 	@ApiResponse(responseCode = "200", description = "기존 활성 회원 로그인 또는 가입 진행",
 			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,

@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.user.repository;
 
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.service.SocialLoginUserLookup.Result;
 import com.domeet.backend.domain.auth.service.SocialLoginUserLookup.State;
 import com.domeet.backend.domain.auth.service.SocialLoginUserLookup;
@@ -142,7 +143,7 @@ class UserRepositoryPostgresTests {
 		String subject = UUID.randomUUID().toString();
 		linkGoogleAccount(user.getId(), subject);
 
-		assertEquals(new Result(State.SIGNUP_INCOMPLETE, user.getId()), userLookup.findGoogleUser(subject));
+		assertEquals(new Result(State.SIGNUP_INCOMPLETE, user.getId()), userLookup.findUser(SocialProvider.GOOGLE, subject));
 	}
 
 	@Test

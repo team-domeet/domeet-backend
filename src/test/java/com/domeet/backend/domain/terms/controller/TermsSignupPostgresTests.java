@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.terms.controller;
 
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer;
 import com.domeet.backend.domain.user.repository.UserRepository;
 import java.util.List;
@@ -55,7 +56,7 @@ class TermsSignupPostgresTests {
 		String subject = UUID.randomUUID().toString();
 
 		mvc.perform(post("/api/v1/auth/signup/terms-consents")
-				.header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issueForGoogle(subject))
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(SocialProvider.GOOGLE, subject))
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(json.writeValueAsString(Map.of("consents", consents))))
 				.andExpect(status().isOk())
@@ -81,7 +82,7 @@ class TermsSignupPostgresTests {
 		String subject = UUID.randomUUID().toString();
 
 		mvc.perform(post("/api/v1/auth/signup/terms-consents")
-				.header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issueForGoogle(subject))
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.issue(SocialProvider.GOOGLE, subject))
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(json.writeValueAsString(Map.of("consents", consents))))
 				.andExpect(status().isBadRequest())

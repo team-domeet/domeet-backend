@@ -34,12 +34,14 @@ public final class AuthRequest {
 
 	@Schema(name = "SocialLoginRequest")
 	public record SocialLogin(
-			@Schema(description = "현재 Google만 지원", example = "GOOGLE")
+			@Schema(description = "Google 또는 카카오. Apple은 후속 지원", example = "GOOGLE")
 			@NotNull SocialProvider provider,
 			@Schema(description = "소셜 제공자 ID 토큰. 실제 토큰을 예시에 저장하지 않음", example = "example-google-id-token")
 			@NotBlank String idToken,
 			@Schema(description = "후속 제공자 연동용 예약 필드. 현재 사용하지 않음")
-			String authorizationCode
+			String authorizationCode,
+			@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+			@Schema(description = "카카오 로그인 시도 ID") UUID attemptId
 	) {
 
 		@Override

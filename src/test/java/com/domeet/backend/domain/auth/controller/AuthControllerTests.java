@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.auth.controller;
 
+import org.springframework.transaction.PlatformTransactionManager;
 import com.domeet.backend.domain.auth.client.oauth.GoogleOAuthClient;
 import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
 import com.domeet.backend.domain.auth.client.oauth.OAuthUserInfo;
@@ -111,7 +112,7 @@ class AuthControllerTests {
 				.andExpect(jsonPath("$.code").value("SOCIAL_LOGIN_NOT_IMPLEMENTED"))
 				.andExpect(jsonPath("$.message").isNotEmpty())
 				.andExpect(jsonPath("$.signupToken").doesNotExist());
-		verify(userLookup).findGoogleUser("google-subject");
+		verify(userLookup).findUser(SocialProvider.GOOGLE, "google-subject");
 	}
 
 	@Test
@@ -142,7 +143,7 @@ class AuthControllerTests {
 	private void stubVerifiedGoogleUser(Result result) {
 		when(verifier.isConfigured()).thenReturn(true);
 		when(verifier.authenticate("example")).thenReturn(new OAuthUserInfo(SocialProvider.GOOGLE, "google-subject"));
-		when(userLookup.findGoogleUser("google-subject")).thenReturn(result);
+		when(userLookup.findUser(SocialProvider.GOOGLE, "google-subject")).thenReturn(result);
 	}
 
 	@Test
@@ -176,7 +177,7 @@ class AuthControllerTests {
 	void returnsServiceUnavailableWhenUserLookupFails() throws Exception {
 		when(verifier.isConfigured()).thenReturn(true);
 		when(verifier.authenticate("example")).thenReturn(new OAuthUserInfo(SocialProvider.GOOGLE, "google-subject"));
-		when(userLookup.findGoogleUser("google-subject"))
+		when(userLookup.findUser(SocialProvider.GOOGLE, "google-subject"))
 				.thenThrow(new DataAccessResourceFailureException("Database unavailable"));
 		performGoogleLogin().andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.code").value("SOCIAL_LOGIN_UNAVAILABLE"))
@@ -203,7 +204,7 @@ class AuthControllerTests {
 		when(factory.getClient(SocialProvider.GOOGLE)).thenReturn(verifier);
 		return MockMvcBuilders.standaloneSetup(
 				new AuthController(new AuthService(factory, userLookup, new SignupTokenIssuer(signingKey),
-						signup, mock(IdentityVerificationService.class), new TermsService(false), sessions), mock(SocialLoginAttemptService.class)))
+						signup, mock(IdentityVerificationService.class), new TermsService(false), sessions, mock(SocialLoginAttemptService.class), mock(PlatformTransactionManager.class)), mock(SocialLoginAttemptService.class)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 

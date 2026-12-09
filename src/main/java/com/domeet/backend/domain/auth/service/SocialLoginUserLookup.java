@@ -15,8 +15,8 @@ public class SocialLoginUserLookup {
 		this.socialAccounts = socialAccounts;
 	}
 
-	public Result findGoogleUser(String verifiedSubject) {
-		return socialAccounts.findLinkedUser(SocialProvider.GOOGLE, verifiedSubject)
+	public Result findUser(SocialProvider provider, String verifiedSubject) {
+		return socialAccounts.findLinkedUser(provider, verifiedSubject)
 				.map(user -> new Result(switch (user.status()) {
 					case ACTIVE -> State.EXISTING_USER;
 					case PENDING -> State.SIGNUP_INCOMPLETE;

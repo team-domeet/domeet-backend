@@ -1,5 +1,8 @@
 package com.domeet.backend.domain.auth.controller;
 
+import com.domeet.backend.domain.auth.client.oauth.KakaoOAuthClient;
+import com.domeet.backend.domain.auth.client.oauth.OAuthUserInfo;
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -10,17 +13,22 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "domeet.auth.social-login-attempts-enabled=true")
+@SpringBootTest(properties = {
+		"domeet.auth.social-login-attempts-enabled=true", "DOMEET_KAKAO_CLIENT_ID=kakao-fixture",
+		"DOMEET_SIGNUP_TOKEN_SECRET=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+})
 @AutoConfigureMockMvc
 @Transactional
 class SocialLoginAttemptPostgresTests {
@@ -28,6 +36,7 @@ class SocialLoginAttemptPostgresTests {
 	@Autowired private MockMvc mvc;
 	@Autowired private JdbcClient jdbc;
 	@Autowired private EntityManager entities;
+	@MockitoSpyBean private KakaoOAuthClient kakao;
 
 	@Test
 	void issuesProviderSpecificNoncesAndStoresOnlyTheirHashes() throws Exception {
@@ -57,5 +66,21 @@ class SocialLoginAttemptPostgresTests {
 	void rejectsGoogleAttempts() throws Exception {
 		mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content("{\"provider\":\"GOOGLE\"}"))
 				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+	}
+
+	@Test
+	void consumesSuccessfulKakaoAttemptAndRejectsReplay() throws Exception {
+		var issued = mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"provider\":\"KAKAO\"}"))
+				.andExpect(status().isCreated()).andReturn().getResponse();
+		var attempt = JsonMapper.shared().readTree(issued.getContentAsString());
+		doReturn(new OAuthUserInfo(SocialProvider.KAKAO, UUID.randomUUID().toString(), attempt.path("nonce").asString()))
+				.when(kakao).authenticate("verified-fixture");
+		String body = JsonMapper.shared().writeValueAsString(java.util.Map.of("provider", "KAKAO",
+				"idToken", "verified-fixture", "attemptId", attempt.path("attemptId").asString()));
+		mvc.perform(post("/api/v1/auth/social-logins").contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.result").value("SIGNUP_REQUIRED"));
+		mvc.perform(post("/api/v1/auth/social-logins").contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_SOCIAL_TOKEN"));
 	}
 }

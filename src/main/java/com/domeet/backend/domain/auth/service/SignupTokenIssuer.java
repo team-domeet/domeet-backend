@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.auth.service;
 
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -26,7 +27,7 @@ public class SignupTokenIssuer {
 	private static final Duration LIFETIME = Duration.ofMinutes(15);
 	private static final String ISSUER = "domeet";
 	private static final String AUDIENCE = "domeet-signup";
-	private static final String PROVIDER = "GOOGLE";
+	private static final List<String> PROVIDERS = List.of("GOOGLE", "KAKAO");
 	private static final JWSHeader HEADER = new JWSHeader.Builder(JWSAlgorithm.HS256)
 			.type(new JOSEObjectType("signup+jwt"))
 			.build();
@@ -44,7 +45,7 @@ public class SignupTokenIssuer {
 		}
 	}
 
-	public String issueForGoogle(String verifiedSubject) {
+	public String issue(SocialProvider provider, String verifiedSubject) {
 		if (signingKey.length == 0) {
 			throw new JwtEncodingException("Signup token signing key is not configured");
 		}
@@ -53,7 +54,7 @@ public class SignupTokenIssuer {
 				.issuer(ISSUER)
 				.audience(AUDIENCE)
 				.subject(verifiedSubject)
-				.claim("provider", PROVIDER)
+				.claim("provider", provider.name())
 				.issueTime(Date.from(issuedAt))
 				.expirationTime(Date.from(issuedAt.plus(LIFETIME)))
 				.build());
@@ -65,11 +66,7 @@ public class SignupTokenIssuer {
 		}
 	}
 
-	public String verifyGoogleSubject(String value) {
-		return verifyGoogleToken(value).subject();
-	}
-
-	public VerifiedGoogleToken verifyGoogleToken(String value) {
+	public VerifiedSignupToken verify(String value) {
 		if (signingKey.length == 0) {
 			throw new JwtEncodingException("Signup token signing key is not configured");
 		}
@@ -83,7 +80,7 @@ public class SignupTokenIssuer {
 			JWTClaimsSet claims = token.getJWTClaimsSet();
 			Instant now = Instant.now();
 			if (!ISSUER.equals(claims.getIssuer()) || !List.of(AUDIENCE).equals(claims.getAudience())
-					|| !PROVIDER.equals(claims.getStringClaim("provider"))
+					|| !supportedProvider(claims.getStringClaim("provider"))
 					|| !StringUtils.hasText(claims.getSubject()) || claims.getSubject().length() > 255
 					|| claims.getIssueTime() == null || claims.getIssueTime().toInstant().isAfter(now)
 					|| claims.getExpirationTime() == null || !claims.getExpirationTime().toInstant().isAfter(now)
@@ -91,12 +88,16 @@ public class SignupTokenIssuer {
 					|| (claims.getNotBeforeTime() != null && claims.getNotBeforeTime().toInstant().isAfter(now))) {
 				throw new BadJwtException("Invalid signup token");
 			}
-			return new VerifiedGoogleToken(claims.getSubject(), claims.getExpirationTime().toInstant());
+			return new VerifiedSignupToken(SocialProvider.valueOf(claims.getStringClaim("provider")), claims.getSubject(), claims.getExpirationTime().toInstant());
 		} catch (ParseException | JOSEException exception) {
 			throw new BadJwtException("Invalid signup token");
 		}
 	}
 
-	public record VerifiedGoogleToken(String subject, Instant expiresAt) {
+	public record VerifiedSignupToken(SocialProvider provider, String subject, Instant expiresAt) {
+	}
+
+	private boolean supportedProvider(String provider) {
+		return provider != null && PROVIDERS.contains(provider);
 	}
 }

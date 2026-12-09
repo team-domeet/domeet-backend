@@ -36,10 +36,10 @@ public class SocialAccount {
 	protected SocialAccount() {
 	}
 
-	public static SocialAccount linkGoogle(long userId, String subject) {
+	public static SocialAccount link(long userId, SocialProvider provider, String subject) {
 		SocialAccount account = new SocialAccount();
 		account.userId = userId;
-		account.provider = SocialProvider.GOOGLE;
+		account.provider = provider;
 		account.providerUserId = subject;
 		return account;
 	}
