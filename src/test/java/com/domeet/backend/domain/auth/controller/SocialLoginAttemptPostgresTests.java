@@ -1,6 +1,7 @@
 package com.domeet.backend.domain.auth.controller;
 
 import com.domeet.backend.domain.auth.client.oauth.KakaoOAuthClient;
+import com.domeet.backend.domain.auth.client.oauth.AppleOAuthClient;
 import com.domeet.backend.domain.auth.client.oauth.OAuthUserInfo;
 import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.service.SocialLoginAttemptCleanupService;
@@ -29,6 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
 		"domeet.auth.social-login-attempts-enabled=true", "DOMEET_KAKAO_CLIENT_ID=kakao-fixture",
+		"DOMEET_APPLE_CLIENT_ID=apple-fixture", "DOMEET_APPLE_CLIENT_SECRET=apple-fixture-secret",
 		"DOMEET_SIGNUP_TOKEN_SECRET=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
 })
 @AutoConfigureMockMvc
@@ -40,6 +42,30 @@ class SocialLoginAttemptPostgresTests {
 	@Autowired private EntityManager entities;
 	@Autowired private SocialLoginAttemptCleanupService cleanup;
 	@MockitoSpyBean private KakaoOAuthClient kakao;
+	@MockitoSpyBean private AppleOAuthClient apple;
+
+	@Test
+	void consumesAnAppleAttemptAndIssuesAProviderBoundSignupToken() throws Exception {
+		var issued = mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"provider\":\"APPLE\"}"))
+				.andExpect(status().isCreated()).andReturn().getResponse();
+		var attempt = JsonMapper.shared().readTree(issued.getContentAsString());
+		String subject = UUID.randomUUID().toString();
+		doReturn(new OAuthUserInfo(SocialProvider.APPLE, subject, attempt.path("nonce").asString()))
+				.when(apple).authenticate("verified-apple", "valid-code");
+		String body = JsonMapper.shared().writeValueAsString(java.util.Map.of("provider", "APPLE",
+				"idToken", "verified-apple", "authorizationCode", "valid-code",
+				"attemptId", attempt.path("attemptId").asString()));
+		var response = mvc.perform(post("/api/v1/auth/social-logins").contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.result").value("SIGNUP_REQUIRED"))
+				.andReturn().getResponse();
+		var token = JsonMapper.shared().readTree(response.getContentAsString()).path("signupToken").asString();
+		var claims = com.nimbusds.jwt.SignedJWT.parse(token).getJWTClaimsSet();
+		assertEquals("APPLE", claims.getStringClaim("provider"));
+		assertEquals(subject, claims.getSubject());
+		mvc.perform(post("/api/v1/auth/social-logins").contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_SOCIAL_TOKEN"));
+	}
 
 	@Test
 	void deletesExpiredAttemptsInBatchesAndPreservesActiveAttempts() {

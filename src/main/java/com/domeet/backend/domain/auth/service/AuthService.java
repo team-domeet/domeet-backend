@@ -62,12 +62,18 @@ public class AuthService implements ProfileAccess {
 			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
 		}
 		var provider = request.provider();
-		if (provider == SocialProvider.KAKAO && request.attemptId() == null) {
+		boolean requiresAttempt = provider == SocialProvider.KAKAO || provider == SocialProvider.APPLE;
+		if (requiresAttempt && request.attemptId() == null) {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
-		var verified = client.authenticate(request.idToken());
+		if (requiresAttempt) {
+			loginAttempts.requireEnabled();
+		}
+		var verified = provider == SocialProvider.APPLE
+				? client.authenticate(request.idToken(), request.authorizationCode())
+				: client.authenticate(request.idToken());
 		try {
-			if (provider == SocialProvider.KAKAO) {
+			if (requiresAttempt) {
 				return loginTransaction.execute(status -> {
 					loginAttempts.consume(request.attemptId(), provider, verified.nonce());
 					return completeLogin(provider, verified.providerUserId());
