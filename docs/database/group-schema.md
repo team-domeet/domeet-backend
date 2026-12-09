@@ -75,3 +75,7 @@ V9은 그룹장 위임 요청 이력을 저장하는 group_leadership_delegation
 위임 수락 시 그룹장 변경, 요청자의 그룹 소속·우리 그룹 채팅 참여 종료, 요청 상태 전이를 한 트랜잭션에서 처리한다. 채팅 참여는 GroupChatAccessRemover가 종료한다. GroupDepartureEffects는 모든 프로필에서 매칭 도메인을 통해 진행 중인 투표 자격을 갱신한다. 마지막 멤버 탈퇴에 따른 그룹 해체는 GROUP-008 범위다.
 
 GROUP-008은 V7에 이미 있는 groups.status=DISBANDED와 disbanded_at을 재사용한다. 마지막 활성 멤버 탈퇴, group_members 이력 종료, 그룹 상태 전이는 같은 트랜잭션에 저장하며 그룹·멤버 이력과 관심사는 물리 삭제하지 않는다. 투표·탐색·채팅 효과는 GroupDisbandmentEffects에 위임한다.
+
+## 지난 매칭 투표 조회 인덱스
+
+지난 매칭 투표 조회 인덱스는 `V23__index_match_votes_by_user.sql`에서 생성한다. V22는 먼저 반영된 채팅 참여 이력 퇴장 사유에 사용한다.
