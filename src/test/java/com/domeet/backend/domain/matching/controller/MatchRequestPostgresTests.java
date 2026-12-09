@@ -91,6 +91,7 @@ class MatchRequestPostgresTests {
 		assertTrue(indexExists("idx_match_requests_active_requester_group"));
 		assertTrue(indexExists("idx_match_requests_active_target_group"));
 		assertTrue(indexExists("uq_match_votes_vote_group_user"));
+		assertTrue(indexExists("idx_match_votes_user_id_vote_group_id"));
 	}
 
 	@Test
@@ -143,6 +144,47 @@ class MatchRequestPostgresTests {
 		assertFalse(response.contains("userId"));
 		assertFalse(response.contains("voter"));
 		assertFalse(response.contains("\"REJECT\""));
+	}
+
+	@Test
+	void listsOnlyMyCompletedVotesInStableTwentyItemCursorPages() throws Exception {
+		var requestIds = new java.util.ArrayList<Long>();
+		for (int index = 0; index < 21; index++) {
+			requestIds.add(seedVoteHistory(FIRST_USER_ID, index % 2 == 0 ? "MATCHED" : "FAILED", "APPROVE"));
+		}
+		seedVoteHistory(FIRST_USER_ID + 1, "MATCHED", "REJECT");
+		seedVoteHistory(FIRST_USER_ID, "VOTING", "REJECT");
+
+		MvcResult first = mvc.perform(get("/api/v1/users/me/match-votes")
+				.header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(jsonPath("$.votes.length()").value(20))
+				.andExpect(jsonPath("$.votes[0].matchRequestId").value(requestIds.get(20)))
+				.andExpect(jsonPath("$.votes[0].myChoice").value("APPROVE"))
+				.andExpect(jsonPath("$.votes[0].status").value("MATCHED"))
+				.andExpect(jsonPath("$.votes[0].failureReason").doesNotExist())
+				.andExpect(jsonPath("$.nextCursor").isNotEmpty())
+				.andReturn();
+		var firstBody = tools.jackson.databind.json.JsonMapper.shared().readTree(first.getResponse().getContentAsString());
+		String cursor = firstBody.path("nextCursor").asText();
+		assertFalse(first.getResponse().getContentAsString().contains("userId"));
+
+		var second = mvc.perform(get("/api/v1/users/me/match-votes").param("cursor", cursor)
+				.header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.votes.length()").value(1))
+				.andExpect(jsonPath("$.votes[0].matchRequestId").value(requestIds.getFirst()))
+				.andExpect(jsonPath("$.nextCursor").isEmpty()).andReturn();
+		assertFalse(second.getResponse().getContentAsString().contains("REJECT"));
+	}
+
+	@Test
+	void returnsEmptyPastVotePageAndRejectsInvalidCursorOrMissingSession() throws Exception {
+		mvc.perform(get("/api/v1/users/me/match-votes").header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.votes").isEmpty())
+				.andExpect(jsonPath("$.nextCursor").isEmpty());
+		mvc.perform(get("/api/v1/users/me/match-votes").param("cursor", "not-a-cursor")
+				.header("Authorization", authorization(FIRST_USER_ID))).andExpect(status().isBadRequest());
+		mvc.perform(get("/api/v1/users/me/match-votes")).andExpect(status().isUnauthorized());
 	}
 
 	@Test
@@ -1317,6 +1359,36 @@ class MatchRequestPostgresTests {
 				VALUES ('매칭 그룹',:region,:leader,'ACTIVE',:requestId,:hash) RETURNING id
 				""").param("region", REGION_CODE).param("leader", leaderUserId).param("requestId", UUID.randomUUID())
 				.param("hash", "a".repeat(64)).query(Long.class).single();
+	}
+
+	private long seedVoteHistory(long userId, String status, String choice) {
+		long myGroup = createGroup(userId);
+		long otherGroup = createGroup(userId + 1);
+		addMember(myGroup, userId);
+		addMember(otherGroup, userId + 1);
+		long requestId = jdbc.sql("""
+				INSERT INTO match_requests (requester_group_id,target_group_id,requested_by,status,failure_reason,started_at,expires_at,vote_ended_at,ended_at)
+				VALUES (:myGroup,:otherGroup,:userId,:status,:failureReason,'2026-12-09T00:00:00Z','2026-12-11T00:00:00Z','2026-12-10T00:00:00Z',CAST(:endedAt AS timestamptz))
+				RETURNING id
+				""")
+				.param("myGroup", myGroup).param("otherGroup", otherGroup).param("userId", userId).param("status", status)
+				.param("failureReason", "FAILED".equals(status) ? "EXPIRED" : null)
+				.param("endedAt", "VOTING".equals(status) || "MATCHED".equals(status) ? null : "2026-12-10T00:00:00Z")
+				.query(Long.class).single();
+		long myVoteGroup = jdbc.sql("INSERT INTO match_vote_groups (match_request_id,group_id,status) VALUES (:requestId,:groupId,:status) RETURNING id")
+				.param("requestId", requestId).param("groupId", myGroup)
+				.param("status", "VOTING".equals(status) ? "VOTING" : "FAILED".equals(status) ? "FAILED" : "PASSED")
+				.query(Long.class).single();
+		jdbc.sql("INSERT INTO match_vote_groups (match_request_id,group_id,status) VALUES (:requestId,:groupId,:status)")
+				.param("requestId", requestId).param("groupId", otherGroup)
+				.param("status", "VOTING".equals(status) ? "VOTING" : "FAILED".equals(status) ? "FAILED" : "PASSED").update();
+		long memberId = jdbc.sql("SELECT id FROM group_members WHERE group_id=:groupId AND user_id=:userId")
+				.param("groupId", myGroup).param("userId", userId).query(Long.class).single();
+		jdbc.sql("INSERT INTO match_vote_eligibilities (match_vote_group_id,group_member_id,user_id,is_eligible) VALUES (:voteGroup,:member,:userId,true)")
+				.param("voteGroup", myVoteGroup).param("member", memberId).param("userId", userId).update();
+		jdbc.sql("INSERT INTO match_votes (match_vote_group_id,user_id,choice) VALUES (:voteGroup,:userId,:choice)")
+				.param("voteGroup", myVoteGroup).param("userId", userId).param("choice", choice).update();
+		return requestId;
 	}
 
 	private void addMember(long groupId, long userId) {

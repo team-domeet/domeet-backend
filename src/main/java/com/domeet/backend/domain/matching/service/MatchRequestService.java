@@ -13,12 +13,16 @@ import com.domeet.backend.domain.matching.enums.MatchVoteChoice;
 import com.domeet.backend.domain.matching.repository.MatchRequestRepository;
 import com.domeet.backend.domain.matching.repository.MatchVoteEligibilityRepository;
 import com.domeet.backend.domain.matching.repository.MatchVoteGroupRepository;
+import com.domeet.backend.domain.matching.repository.MatchVoteHistoryQueryRepository;
 import com.domeet.backend.domain.matching.repository.MatchVoteRepository;
 import com.domeet.backend.domain.matching.entity.MatchVote;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
 import java.time.Duration;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -46,12 +50,13 @@ public class MatchRequestService {
 	private final MatchVoteRepository votes;
 	private final DatabaseClock clock;
 	private final MatchOfficialChatCreator officialChats;
+	private final MatchVoteHistoryQueryRepository voteHistory;
 
 	public MatchRequestService(LoginSessionService sessions, CurrentGroupSelection currentGroupSelection,
 			GroupRepository groups, GroupMemberRepository members,
 			MatchRequestRepository requests, MatchVoteGroupRepository voteGroups,
 			MatchVoteEligibilityRepository eligibilities, MatchVoteRepository votes, DatabaseClock clock,
-			MatchOfficialChatCreator officialChats) {
+			MatchOfficialChatCreator officialChats, MatchVoteHistoryQueryRepository voteHistory) {
 		this.sessions = sessions;
 		this.currentGroupSelection = currentGroupSelection;
 		this.groups = groups;
@@ -62,6 +67,7 @@ public class MatchRequestService {
 		this.votes = votes;
 		this.clock = clock;
 		this.officialChats = officialChats;
+		this.voteHistory = voteHistory;
 	}
 
 	@Transactional
@@ -121,6 +127,48 @@ public class MatchRequestService {
 			remainingSeconds = remainingSeconds(clock.statementTime(), request.getExpiresAt());
 		}
 		return new VoteStatus(matchRequestId, request.getStatus(), myChoice, remainingSeconds, groups);
+	}
+
+	@Transactional(readOnly = true)
+	public VoteHistoryPage findMyVoteHistory(String authorization, String cursorValue) {
+		long userId = sessions.requireActiveMember(authorization);
+		var cursor = decodeHistoryCursor(cursorValue);
+		var rows = voteHistory.findCompletedVotes(userId, cursor, 21);
+		boolean hasNext = rows.size() > 20;
+		var visible = rows.stream().limit(20).toList();
+		String nextCursor = hasNext ? encodeHistoryCursor(visible.getLast().voteEndedAt(), visible.getLast().matchRequestId()) : null;
+		var votes = visible.stream().map(row -> new VoteHistoryItem(row.matchRequestId(), row.myGroupId(), row.myGroupName(),
+				row.targetGroupId(), row.targetGroupName(), row.myChoice(), row.status(), row.failureReason(), row.voteEndedAt())).toList();
+		return new VoteHistoryPage(votes, nextCursor);
+	}
+
+	private MatchVoteHistoryQueryRepository.Cursor decodeHistoryCursor(String value) {
+		if (value == null) {
+			return null;
+		}
+		try {
+			if (value.isEmpty() || value.length() > 256) {
+				throw new IllegalArgumentException();
+			}
+			String decoded = new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8);
+			String[] fields = decoded.split("\\|", -1);
+			if (fields.length != 2) {
+				throw new IllegalArgumentException();
+			}
+			var cursor = new MatchVoteHistoryQueryRepository.Cursor(Instant.parse(fields[0]), Long.parseLong(fields[1]));
+			if (cursor.matchRequestId() <= 0
+					|| !encodeHistoryCursor(cursor.voteEndedAt(), cursor.matchRequestId()).equals(value)) {
+				throw new IllegalArgumentException();
+			}
+			return cursor;
+		} catch (RuntimeException exception) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+	}
+
+	private String encodeHistoryCursor(Instant voteEndedAt, long matchRequestId) {
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(
+				(voteEndedAt + "|" + matchRequestId).getBytes(StandardCharsets.UTF_8));
 	}
 
 	@Transactional
@@ -283,5 +331,13 @@ public class MatchRequestService {
 
 	public record VoteGroupStatus(long groupId, long eligibleVoterCount, long approveCount, long rejectCount,
 			long pendingCount) {
+	}
+
+	public record VoteHistoryPage(List<VoteHistoryItem> votes, String nextCursor) {
+	}
+
+	public record VoteHistoryItem(long matchRequestId, long myGroupId, String myGroupName, long targetGroupId,
+			String targetGroupName, MatchVoteChoice myChoice, MatchRequestStatus status, String failureReason,
+			Instant voteEndedAt) {
 	}
 }
