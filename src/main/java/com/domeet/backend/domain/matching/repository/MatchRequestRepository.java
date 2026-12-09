@@ -29,6 +29,15 @@ public interface MatchRequestRepository extends JpaRepository<MatchRequest, Long
 	@Query("select m from MatchRequest m where (m.requesterGroupId = :groupId or m.targetGroupId = :groupId) and m.status = 'MATCHED' order by m.id")
 	List<MatchRequest> lockMatchedByGroupId(long groupId);
 
+	@Query(value = """
+			SELECT * FROM match_requests
+			WHERE status = 'VOTING' AND expires_at <= :now
+			ORDER BY id
+			LIMIT :batchSize
+			FOR UPDATE SKIP LOCKED
+			""", nativeQuery = true)
+	List<MatchRequest> lockExpiredVotingRequests(Instant now, int batchSize);
+
 	@Query("""
 			select count(m) from MatchRequest m
 			where (m.requesterGroupId = :groupId or m.targetGroupId = :groupId)
