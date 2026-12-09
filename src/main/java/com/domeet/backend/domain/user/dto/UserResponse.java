@@ -1,0 +1,26 @@
+package com.domeet.backend.domain.user.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.util.List;
+
+public final class UserResponse {
+	private UserResponse() {
+	}
+
+	@Schema(name = "MyProfileResponse")
+	public record Profile(
+			@Schema(description = "닉네임") String nickname,
+			@Schema(description = "프로필 사진 저장 키") String profileImageKey,
+			@Schema(description = "자기소개", nullable = true) String bio,
+			@Schema(description = "개인 지역") Region region,
+			@Schema(description = "관심사 목록") List<Interest> interests) {
+	}
+
+	@Schema(name = "MyProfileRegion")
+	public record Region(@Schema(description = "읍면동 코드") String code, @Schema(description = "읍면동 이름") String name) {
+	}
+
+	@Schema(name = "MyProfileInterest")
+	public record Interest(@Schema(description = "관심사 ID") short id, @Schema(description = "관심사 이름") String name) {
+	}
+}

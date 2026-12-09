@@ -1,0 +1,80 @@
+package com.domeet.backend.domain.user.controller;
+
+import com.domeet.backend.domain.auth.service.LoginSessionService;
+import com.domeet.backend.domain.auth.service.SignupTokenIssuer;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = {
+		"DOMEET_ACCESS_TOKEN_SECRET=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+		"DOMEET_SIGNUP_TOKEN_SECRET=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+})
+@AutoConfigureMockMvc
+@Transactional
+class MyProfilePostgresTests {
+	private static final String PATH = "/api/v1/users/me/profile";
+	@Autowired private MockMvc mvc;
+	@Autowired private JdbcClient jdbc;
+	@Autowired private LoginSessionService sessions;
+	@Autowired private SignupTokenIssuer signupTokens;
+
+	@Test
+	void returnsOnlyTheAuthenticatedMembersScreenFields() throws Exception {
+		long viewer = createUser();
+		long other = createUser();
+		jdbc.sql("INSERT INTO regions (code,name,level,is_active) VALUES ('test-profile-dong','Test neighborhood','EUPMYEONDONG',false)").update();
+		jdbc.sql("INSERT INTO interests (id,name,display_order,is_active) VALUES (31800,'Second',2,false),(31801,'First',1,true)").update();
+		saveProfile(viewer, "viewer");
+		saveProfile(other, "other");
+		jdbc.sql("INSERT INTO user_interests (user_id,interest_id) VALUES (:user,31800),(:user,31801)")
+				.param("user", viewer).update();
+		String authorization = authorization(viewer);
+		mvc.perform(get(PATH).param("userId", Long.toString(other)).header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(jsonPath("$.nickname").value("viewer"))
+				.andExpect(jsonPath("$.profileImageKey").value("profile/viewer.png"))
+				.andExpect(jsonPath("$.bio").value("my bio"))
+				.andExpect(jsonPath("$.region.code").value("test-profile-dong"))
+				.andExpect(jsonPath("$.region.name").value("Test neighborhood"))
+				.andExpect(jsonPath("$.interests[0].id").value(31801))
+				.andExpect(jsonPath("$.interests[1].name").value("Second"))
+				.andExpect(jsonPath("$.gender").doesNotExist())
+				.andExpect(jsonPath("$.birthYear").doesNotExist())
+				.andExpect(jsonPath("$.verifiedIdentityKey").doesNotExist());
+	}
+
+	@Test
+	void distinguishesMissingAuthenticationIncompleteSignupAndMissingProfile() throws Exception {
+		mvc.perform(get(PATH)).andExpect(status().isUnauthorized());
+		String token = signupTokens.issueForGoogle("test-profile-new-signup");
+		mvc.perform(get(PATH).header("Authorization", "Bearer " + token))
+				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PROFILE_SIGNUP_REQUIRED"));
+		mvc.perform(get(PATH).header("Authorization", authorization(createUser())))
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("USER_PROFILE_NOT_FOUND"));
+	}
+
+	private long createUser() {
+		return jdbc.sql("INSERT INTO users (status,birth_year) VALUES ('ACTIVE',1999) RETURNING id").query(Long.class).single();
+	}
+
+	private void saveProfile(long userId, String nickname) {
+		jdbc.sql("""
+				INSERT INTO user_profiles (user_id,nickname,profile_image_key,gender,region_code,bio,updated_at)
+				VALUES (:user,:nickname,:image,'FEMALE','test-profile-dong','my bio',statement_timestamp())
+				""").param("user", userId).param("nickname", nickname).param("image", "profile/" + nickname + ".png").update();
+	}
+
+	private String authorization(long userId) {
+		return "Bearer " + sessions.issue(userId).accessToken();
+	}
+}
