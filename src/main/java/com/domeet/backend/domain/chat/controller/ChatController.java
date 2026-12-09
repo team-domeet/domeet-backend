@@ -74,7 +74,8 @@ public class ChatController implements ChatApi {
 		var participants = room.participants().stream()
 				.map(participant -> new ChatResponse.RoomParticipant(participant.nickname(), participant.profileImageKey()))
 				.toList();
-		return new ChatResponse.RoomSummary(room.roomId(), room.groupId(), room.groupName(), room.profileImageKey(),
-				room.unreadCount(), participants.size(), participants, room.lastMessagePreview(), room.lastMessageAt());
+		return new ChatResponse.RoomSummary(room.roomId(), room.roomType(), room.groupId(), room.matchRequestId(),
+				room.groupName(), room.profileImageKey(), room.unreadCount(), participants.size(), participants,
+				room.lastMessagePreview(), room.lastMessageAt());
 	}
 }

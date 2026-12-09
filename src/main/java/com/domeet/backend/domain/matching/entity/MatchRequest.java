@@ -87,4 +87,11 @@ public class MatchRequest {
 		this.status = MatchRequestStatus.MATCHED;
 		this.voteEndedAt = voteEndedAt;
 	}
+
+	public void end(Instant endedAt) {
+		if (this.status == MatchRequestStatus.MATCHED) {
+			this.status = MatchRequestStatus.ENDED;
+			this.endedAt = endedAt;
+		}
+	}
 }

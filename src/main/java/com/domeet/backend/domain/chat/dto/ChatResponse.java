@@ -40,7 +40,10 @@ public final class ChatResponse {
 	@Schema(name = "ChatRoomSummary")
 	public record RoomSummary(
 			@Schema(description = "채팅방 ID") long roomId,
-			@Schema(description = "그룹 ID") long groupId,
+			@Schema(description = "방 종류", allowableValues = {"GROUP", "OFFICIAL"},
+					requiredMode = Schema.RequiredMode.REQUIRED) String roomType,
+			@Schema(description = "그룹 채팅의 그룹 ID", nullable = true) Long groupId,
+			@Schema(description = "공식 매칭 채팅의 매칭 요청 ID", nullable = true) Long matchRequestId,
 			@Schema(description = "그룹 이름") String groupName,
 			@Schema(description = "그룹 사진 저장 키", nullable = true) String profileImageKey,
 			@Schema(description = "현재 참여 구간에서 아직 읽지 않은 다른 회원의 메시지 수", minimum = "0",

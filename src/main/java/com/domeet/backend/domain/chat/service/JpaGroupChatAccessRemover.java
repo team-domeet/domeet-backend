@@ -3,6 +3,8 @@ package com.domeet.backend.domain.chat.service;
 import com.domeet.backend.domain.chat.repository.GroupChatMemberRepository;
 import com.domeet.backend.domain.chat.repository.GroupChatRoomRepository;
 import com.domeet.backend.domain.group.service.GroupChatAccessRemover;
+import com.domeet.backend.domain.matching.repository.MatchRequestRepository;
+import com.domeet.backend.domain.group.repository.GroupMemberRepository;
 import java.time.Instant;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -12,10 +14,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class JpaGroupChatAccessRemover implements GroupChatAccessRemover {
 	private final GroupChatRoomRepository rooms;
 	private final GroupChatMemberRepository members;
+	private final MatchRequestRepository matches;
+	private final GroupMemberRepository groupMembers;
 
-	public JpaGroupChatAccessRemover(GroupChatRoomRepository rooms, GroupChatMemberRepository members) {
+	public JpaGroupChatAccessRemover(GroupChatRoomRepository rooms, GroupChatMemberRepository members,
+			MatchRequestRepository matches, GroupMemberRepository groupMembers) {
 		this.rooms = rooms;
 		this.members = members;
+		this.matches = matches;
+		this.groupMembers = groupMembers;
 	}
 
 	@Override
@@ -24,5 +31,22 @@ public class JpaGroupChatAccessRemover implements GroupChatAccessRemover {
 		rooms.findByGroupId(groupId)
 				.flatMap(room -> members.findByChatRoomIdAndUserIdAndLeftAtIsNull(room.getId(), userId))
 				.ifPresent(member -> member.leave(leftAt));
+		for (var match : matches.lockMatchedByGroupId(groupId)) {
+			var room = rooms.findByMatchRequestId(match.getId()).orElse(null);
+			if (room == null || room.isClosed()) {
+				continue;
+			}
+			long otherGroupId = match.getRequesterGroupId() == groupId
+					? match.getTargetGroupId() : match.getRequesterGroupId();
+			boolean remainsInOtherGroup = groupMembers.existsByGroupIdAndUserIdAndLeftAtIsNull(otherGroupId, userId);
+			if (!remainsInOtherGroup) {
+				members.findByChatRoomIdAndUserIdAndLeftAtIsNull(room.getId(), userId)
+						.ifPresent(member -> member.leave(leftAt));
+			}
+			if (members.countActiveParticipantsFromGroupExcluding(room.getId(), groupId, userId) == 0) {
+				room.close(leftAt);
+				match.end(leftAt);
+			}
+		}
 	}
 }
