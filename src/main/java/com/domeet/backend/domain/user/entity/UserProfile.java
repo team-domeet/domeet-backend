@@ -49,4 +49,16 @@ public class UserProfile {
 	public boolean hasInterests(Set<Short> submitted) {
 		return interests.equals(submitted);
 	}
+
+	public void updateDetails(String nickname, String gender, String regionCode, String bio, Set<Short> interestIds, Instant now) {
+		this.nickname = nickname;
+		this.gender = gender;
+		this.regionCode = regionCode;
+		this.bio = bio;
+		if (!interests.equals(interestIds)) {
+			interests.clear();
+			interests.addAll(interestIds);
+		}
+		this.updatedAt = now;
+	}
 }

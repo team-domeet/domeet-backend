@@ -6,11 +6,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -73,6 +75,41 @@ class MyProfilePostgresTests {
 				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("USER_PROFILE_NOT_FOUND"));
 		mvc.perform(get(PATH + "/edit-details").header("Authorization", authorization(createUser())))
 				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("USER_PROFILE_NOT_FOUND"));
+	}
+
+	@Test
+	void updatesScreenFieldsAndRejectsDuplicateInterestsWithoutChangingProfile() throws Exception {
+		long viewer = createUser();
+		jdbc.sql("INSERT INTO regions (code,name,level,is_active) VALUES ('test-profile-dong','Old','EUPMYEONDONG',true),('test-new-dong','New','EUPMYEONDONG',true)").update();
+		jdbc.sql("INSERT INTO interests (id,name,display_order,is_active) VALUES (31800,'Old',2,true),(31801,'New',1,true)").update();
+		saveProfile(viewer, "viewer");
+		jdbc.sql("INSERT INTO user_interests (user_id,interest_id) VALUES (:user,31800)").param("user", viewer).update();
+		String authorization = authorization(viewer);
+		String body = """
+				{"nickname":"edited","gender":"MALE","regionCode":"test-new-dong","bio":"edited bio","interestIds":[31801]}
+				""";
+		mvc.perform(put(PATH + "/edit-details").contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isUnauthorized());
+		mvc.perform(put(PATH + "/edit-details").header("Authorization", authorization)
+						.contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isOk())
+				.andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(jsonPath("$.profile.nickname").value("edited"))
+				.andExpect(jsonPath("$.profile.profileImageKey").value("profile/viewer.png"))
+				.andExpect(jsonPath("$.profile.bio").value("edited bio"))
+				.andExpect(jsonPath("$.profile.region.code").value("test-new-dong"))
+				.andExpect(jsonPath("$.profile.interests.length()").value(1))
+				.andExpect(jsonPath("$.profile.interests[0].id").value(31801))
+				.andExpect(jsonPath("$.gender").value("MALE"))
+				.andExpect(jsonPath("$.birthYear").value(1999));
+		mvc.perform(put(PATH + "/edit-details").header("Authorization", authorization)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(body.replace("edited", "rejected").replace("[31801]", "[31801,31801]")))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+		mvc.perform(get(PATH).header("Authorization", authorization))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.nickname").value("edited"));
 	}
 
 	private long createUser() {
