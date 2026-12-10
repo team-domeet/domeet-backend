@@ -47,11 +47,12 @@ public class ChatMessageService {
 	private final DatabaseClock clock;
 	private final MatchRequestRepository matchRequests;
 	private final NotificationService notifications;
+	private final OfficialChatClosureService closure;
 
 	public ChatMessageService(LoginSessionService sessions, GroupChatRoomRepository rooms, GroupRepository groups,
 			GroupMemberRepository groupMembers, GroupChatMemberRepository participants, ChatMessageRepository messages,
 			ChatReadPositionRepository readPositions, DatabaseClock clock, MatchRequestRepository matchRequests,
-			NotificationService notifications) {
+			NotificationService notifications, OfficialChatClosureService closure) {
 		this.sessions = sessions;
 		this.rooms = rooms;
 		this.groups = groups;
@@ -62,6 +63,7 @@ public class ChatMessageService {
 		this.clock = clock;
 		this.matchRequests = matchRequests;
 		this.notifications = notifications;
+		this.closure = closure;
 	}
 
 	@Transactional
@@ -116,13 +118,12 @@ public class ChatMessageService {
 			throw new CustomException(ErrorCode.CHAT_ROOM_LEAVE_UNSUPPORTED);
 		}
 		var participant = access.participant();
-		participant.leave(access.now(), ChatLeaveReason.VOLUNTARY);
 		long userId = participant.getUserId();
 		if (participants.countActiveParticipantsFromGroupExcluding(roomId, match.getRequesterGroupId(), userId) == 0
 				|| participants.countActiveParticipantsFromGroupExcluding(roomId, match.getTargetGroupId(), userId) == 0) {
-			access.room().close(access.now());
-			match.end(access.now());
+			closure.close(access.room(), match, access.now());
 		}
+		participant.leave(access.now(), ChatLeaveReason.VOLUNTARY);
 	}
 
 	@Transactional

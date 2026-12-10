@@ -17,13 +17,15 @@ public class JpaGroupChatAccessRemover implements GroupChatAccessRemover {
 	private final GroupChatMemberRepository members;
 	private final MatchRequestRepository matches;
 	private final GroupMemberRepository groupMembers;
+	private final OfficialChatClosureService closure;
 
 	public JpaGroupChatAccessRemover(GroupChatRoomRepository rooms, GroupChatMemberRepository members,
-			MatchRequestRepository matches, GroupMemberRepository groupMembers) {
+			MatchRequestRepository matches, GroupMemberRepository groupMembers, OfficialChatClosureService closure) {
 		this.rooms = rooms;
 		this.members = members;
 		this.matches = matches;
 		this.groupMembers = groupMembers;
+		this.closure = closure;
 	}
 
 	@Override
@@ -40,13 +42,12 @@ public class JpaGroupChatAccessRemover implements GroupChatAccessRemover {
 			long otherGroupId = match.getRequesterGroupId() == groupId
 					? match.getTargetGroupId() : match.getRequesterGroupId();
 			boolean remainsInOtherGroup = groupMembers.existsByGroupIdAndUserIdAndLeftAtIsNull(otherGroupId, userId);
+			if (members.countActiveParticipantsFromGroupExcluding(room.getId(), groupId, userId) == 0) {
+				closure.close(room, match, leftAt);
+			}
 			if (!remainsInOtherGroup) {
 				members.findByChatRoomIdAndUserIdAndLeftAtIsNull(room.getId(), userId)
 						.ifPresent(member -> member.leave(leftAt, ChatLeaveReason.GROUP_MEMBERSHIP_ENDED));
-			}
-			if (members.countActiveParticipantsFromGroupExcluding(room.getId(), groupId, userId) == 0) {
-				room.close(leftAt);
-				match.end(leftAt);
 			}
 		}
 	}

@@ -6,6 +6,12 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface GroupChatMemberRepository extends JpaRepository<GroupChatMember, Long> {
+	@org.springframework.data.jpa.repository.Query("""
+			select distinct p.userId from GroupChatMember p
+			where p.chatRoomId = :roomId and p.leftAt is null order by p.userId
+			""")
+	List<Long> findCurrentParticipantIds(long roomId);
+
 	Optional<GroupChatMember> findByChatRoomIdAndUserIdAndLeftAtIsNull(long chatRoomId, long userId);
 
 	Optional<GroupChatMember> findFirstByChatRoomIdAndUserIdOrderByJoinedAtDescIdDesc(long chatRoomId, long userId);
