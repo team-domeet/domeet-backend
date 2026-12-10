@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.auth.service;
 
+import com.domeet.backend.domain.admin.repository.UserSanctionRepository;
 import com.domeet.backend.domain.auth.entity.UserSession;
 import com.domeet.backend.domain.auth.repository.UserSessionRepository;
 import com.domeet.backend.domain.user.enums.UserStatus;
@@ -48,13 +49,16 @@ public class LoginSessionService {
 	private final SecureRandom random = new SecureRandom();
 	private final UserRepository users;
 	private final UserSessionRepository sessions;
+	private final UserSanctionRepository sanctions;
 	private final DatabaseClock clock;
 	private final byte[] signingKey;
 
 	public LoginSessionService(UserRepository users, UserSessionRepository sessions, DatabaseClock clock,
+			UserSanctionRepository sanctions,
 			@Value("${DOMEET_ACCESS_TOKEN_SECRET:}") String encodedKey) {
 		this.users = users;
 		this.sessions = sessions;
+		this.sanctions = sanctions;
 		this.clock = clock;
 		try {
 			signingKey = Base64.getDecoder().decode(encodedKey);
@@ -105,6 +109,15 @@ public class LoginSessionService {
 
 	@Transactional(readOnly = true)
 	public long requireActiveMember(String authorization, Instant now) {
+		long userId = requireMemberSession(authorization, now);
+		if (sanctions.hasActiveRestriction(userId, now)) {
+			throw new CustomException(ErrorCode.ACCOUNT_TEMPORARILY_RESTRICTED);
+		}
+		return userId;
+	}
+
+	@Transactional(readOnly = true)
+	public long requireMemberSession(String authorization, Instant now) {
 		var access = verifyAccessToken(authorization, now);
 		if (!sessions.existsActiveSession(access.sessionId(), access.userId(), now)) {
 			throw new CustomException(ErrorCode.INVALID_ACCESS_TOKEN);

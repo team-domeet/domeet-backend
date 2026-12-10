@@ -32,10 +32,12 @@ public class GroupDepartureService {
 	private final GroupDepartureEffects effects;
 	private final GroupChatAccessRemover chats;
 	private final GroupDisbandmentEffects disbandments;
+	private final GroupActingLeadership leadership;
 
 	public GroupDepartureService(LoginSessionService sessions, UserRepository users, GroupRepository groups,
 			GroupMemberRepository members, GroupLeadershipDelegationRepository delegations, DatabaseClock clock,
-			GroupDepartureEffects effects, GroupDisbandmentEffects disbandments, GroupChatAccessRemover chats) {
+			GroupDepartureEffects effects, GroupDisbandmentEffects disbandments, GroupChatAccessRemover chats,
+			GroupActingLeadership leadership) {
 		this.sessions = sessions;
 		this.users = users;
 		this.groups = groups;
@@ -45,6 +47,7 @@ public class GroupDepartureService {
 		this.effects = effects;
 		this.chats = chats;
 		this.disbandments = disbandments;
+		this.leadership = leadership;
 	}
 
 	@Transactional
@@ -68,6 +71,10 @@ public class GroupDepartureService {
 			effects.removeVotingEligibility(groupId, userId, leftAt);
 		}
 		membership.leave(leftAt, VOLUNTARY);
+		if (java.util.Objects.equals(group.getActingLeaderUserId(), userId)) {
+			members.flush();
+			leadership.reconcileLockedGroup(group, leftAt);
+		}
 	}
 
 	@Transactional
@@ -108,7 +115,8 @@ public class GroupDepartureService {
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_DELEGATION_NOT_FOUND));
 		requireTarget(delegation, userId);
 		Instant now = clock.statementTime();
-		if (delegation.getStatus() != GroupLeadershipDelegationStatus.PENDING || group.getLeaderUserId() != requesterId) {
+		if (delegation.getStatus() != GroupLeadershipDelegationStatus.PENDING || group.getLeaderUserId() != requesterId
+				|| !leadership.canActAsRegularLeader(group, now)) {
 			throw new CustomException(ErrorCode.GROUP_DELEGATION_CONFLICT);
 		}
 		if (!delegation.getExpiresAt().isAfter(now)) {

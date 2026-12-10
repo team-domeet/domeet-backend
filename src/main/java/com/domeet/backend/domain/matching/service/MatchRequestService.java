@@ -202,15 +202,16 @@ public class MatchRequestService {
 			throw new CustomException(ErrorCode.MATCH_REQUEST_FORBIDDEN);
 		}
 
-		var requesterVoters = members.findVoteEligibilityCandidates(requesterGroupId);
-		var targetVoters = members.findVoteEligibilityCandidates(targetGroupId);
+		var snapshotAt = clock.statementTime();
+		var requesterVoters = members.findVoteEligibilityCandidates(requesterGroupId, snapshotAt);
+		var targetVoters = members.findVoteEligibilityCandidates(targetGroupId, snapshotAt);
 		var sharedUserIds = members.findSharedActiveUserIds(requesterGroupId, targetGroupId);
 		List<Long> eligibleUserIds = new ArrayList<>();
-		requesterVoters.stream().filter(candidate -> Boolean.TRUE.equals(candidate.getEligible()))
+		requesterVoters.stream().filter(candidate -> candidate.getInvalidReason() == null)
 				.filter(candidate -> !sharedUserIds.contains(candidate.getUserId()))
 				.forEach(candidate -> eligibleUserIds.add(candidate.getUserId()));
 		if (eligibleUserIds.size() < MIN_ELIGIBLE_VOTERS
-				|| targetVoters.stream().filter(candidate -> Boolean.TRUE.equals(candidate.getEligible()))
+				|| targetVoters.stream().filter(candidate -> candidate.getInvalidReason() == null)
 						.filter(candidate -> !sharedUserIds.contains(candidate.getUserId())).count() < MIN_ELIGIBLE_VOTERS) {
 			throw new CustomException(ErrorCode.MATCH_VOTERS_TOO_FEW);
 		}
@@ -234,18 +235,18 @@ public class MatchRequestService {
 		var targetVoteGroup = voteGroups.saveAndFlush(new MatchVoteGroup(request.getId(), targetGroupId));
 		var eligibilityRows = new ArrayList<MatchVoteEligibility>();
 		requesterVoters.forEach(candidate -> {
-			boolean eligible = Boolean.TRUE.equals(candidate.getEligible()) && !sharedUserIds.contains(candidate.getUserId());
+			String reason = sharedUserIds.contains(candidate.getUserId()) ? "COMMON_MEMBER" : candidate.getInvalidReason();
 			eligibilityRows.add(new MatchVoteEligibility(requesterVoteGroup.getId(), candidate.getGroupMemberId(),
-					candidate.getUserId(), eligible, now, eligible ? null : sharedUserIds.contains(candidate.getUserId()) ? "COMMON_MEMBER" : "USER_INACTIVE"));
+					candidate.getUserId(), reason == null, now, reason));
 		});
 		targetVoters.forEach(candidate -> {
-			boolean eligible = Boolean.TRUE.equals(candidate.getEligible()) && !sharedUserIds.contains(candidate.getUserId());
+			String reason = sharedUserIds.contains(candidate.getUserId()) ? "COMMON_MEMBER" : candidate.getInvalidReason();
 			eligibilityRows.add(new MatchVoteEligibility(targetVoteGroup.getId(), candidate.getGroupMemberId(),
-					candidate.getUserId(), eligible, now, eligible ? null : sharedUserIds.contains(candidate.getUserId()) ? "COMMON_MEMBER" : "USER_INACTIVE"));
+					candidate.getUserId(), reason == null, now, reason));
 		});
 		eligibilities.saveAllAndFlush(eligibilityRows);
 		var notificationRecipients = java.util.stream.Stream.concat(requesterVoters.stream(), targetVoters.stream())
-				.filter(candidate -> Boolean.TRUE.equals(candidate.getEligible()))
+				.filter(candidate -> candidate.getInvalidReason() == null)
 				.map(GroupMemberRepository.VoteEligibilityCandidate::getUserId).distinct().toList();
 		notifications.recordMatchVotingStarted(request.getId(), notificationRecipients, now);
 		return new MatchCreated(request.getId(), request.getStatus(), request.getStartedAt(), request.getExpiresAt());
@@ -272,6 +273,25 @@ public class MatchRequestService {
 				invalidateForGroup(request, request.getTargetGroupId(), userId, joinedAt, "COMMON_MEMBER");
 				completeMatchIfApproved(request, clock.statementTime());
 			}
+		}
+	}
+
+	@Transactional
+	public void restrictVotingEligibility(List<Long> groupIds, long userId, Instant restrictedAt) {
+		if (groupIds.isEmpty()) {
+			return;
+		}
+		for (var request : requests.lockVotingByGroupIds(groupIds, restrictedAt)) {
+			if (request.getStatus() != MatchRequestStatus.VOTING || !request.getExpiresAt().isAfter(clock.statementTime())) {
+				continue;
+			}
+			if (groupIds.contains(request.getRequesterGroupId())) {
+				invalidateForGroup(request, request.getRequesterGroupId(), userId, restrictedAt, "USER_RESTRICTED");
+			}
+			if (groupIds.contains(request.getTargetGroupId())) {
+				invalidateForGroup(request, request.getTargetGroupId(), userId, restrictedAt, "USER_RESTRICTED");
+			}
+			completeMatchIfApproved(request, clock.statementTime());
 		}
 	}
 
