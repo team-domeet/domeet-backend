@@ -30,12 +30,17 @@ public class InboxNotification {
 
 	public static InboxNotification create(long userId, long eventId, NotificationType type,
 			String targetType, Long targetId, Instant at) {
+		return create(userId, eventId, type, targetType, targetId, at, type.body());
+	}
+
+	public static InboxNotification create(long userId, long eventId, NotificationType type,
+			String targetType, Long targetId, Instant at, String body) {
 		var notification = new InboxNotification();
 		notification.userId = userId;
 		notification.eventId = eventId;
 		notification.type = type.name();
 		notification.title = type.title();
-		notification.body = type.body();
+		notification.body = body;
 		notification.targetType = targetType;
 		notification.targetId = targetId;
 		notification.createdAt = at;

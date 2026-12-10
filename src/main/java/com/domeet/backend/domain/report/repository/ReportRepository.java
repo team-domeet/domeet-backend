@@ -22,6 +22,27 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 			""", nativeQuery = true)
 	Optional<String> lockAvailableReport(long reportId);
 
+	@Query(value = """
+			SELECT CASE r.target_type
+				WHEN 'USER' THEN r.target_id
+				WHEN 'MESSAGE' THEN (
+					SELECT CAST(e.snapshot_data->>'senderUserId' AS bigint) FROM report_evidence e
+					WHERE e.report_id = r.id AND e.evidence_type = 'CHAT_MESSAGE'
+						AND e.snapshot_data->>'target' = 'true' AND e.expires_at > statement_timestamp()
+					ORDER BY e.sequence_no LIMIT 1
+				)
+			END AS user_id
+			FROM reports r WHERE r.id = :reportId
+			""", nativeQuery = true)
+	Optional<Long> findSanctionUserId(long reportId);
+
+	@Modifying
+	@Query(value = """
+			UPDATE reports SET status = 'COMPLETED', resolution = :resolution, resolved_at = statement_timestamp()
+			WHERE id = :reportId
+			""", nativeQuery = true)
+	void completeWithSanction(long reportId, String resolution);
+
 	@Modifying
 	@Query(value = "UPDATE reports SET status = 'REVIEWING', assigned_admin_id = :adminId WHERE id = :reportId",
 			nativeQuery = true)

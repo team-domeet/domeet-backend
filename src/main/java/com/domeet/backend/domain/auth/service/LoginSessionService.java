@@ -110,9 +110,10 @@ public class LoginSessionService {
 	@Transactional(readOnly = true)
 	public long requireActiveMember(String authorization, Instant now) {
 		long userId = requireMemberSession(authorization, now);
-		if (sanctions.hasActiveRestriction(userId, now)) {
-			throw new CustomException(ErrorCode.ACCOUNT_TEMPORARILY_RESTRICTED);
-		}
+		sanctions.findActiveRestrictionType(userId, now).ifPresent(type -> {
+			throw new CustomException("TEMP_RESTRICTION".equals(type) ? ErrorCode.ACCOUNT_TEMPORARILY_RESTRICTED
+					: ErrorCode.ACCOUNT_SUSPENDED);
+		});
 		return userId;
 	}
 

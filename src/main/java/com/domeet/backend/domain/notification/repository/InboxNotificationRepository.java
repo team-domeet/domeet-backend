@@ -50,7 +50,8 @@ public interface InboxNotificationRepository extends JpaRepository<InboxNotifica
 						and exists (select membership.id from GroupMember membership
 							where membership.userId = :userId and membership.leftAt is null
 								and membership.groupId in (request.requesterGroupId, request.targetGroupId))
-				) then n.targetId else null end as matchRequestId
+				) then n.targetId else null end as matchRequestId,
+				case when n.targetType = 'USER_SANCTION' then n.targetId else null end as sanctionId
 			from InboxNotification n
 			where n.userId = :userId and n.expiresAt > :now and n.id < :beforeId
 			order by n.id desc
@@ -66,5 +67,6 @@ public interface InboxNotificationRepository extends JpaRepository<InboxNotifica
 		Instant getReadAt();
 		Long getChatRoomId();
 		Long getMatchRequestId();
+		Long getSanctionId();
 	}
 }
