@@ -54,6 +54,7 @@ class OpenApiTests {
 				"/api/v1/users/me/groups/selected", "/api/v1/groups/{targetGroupId}/match-requests",
 				"/api/v1/chat-rooms/{roomId}/messages", "/api/v1/chat-rooms/{roomId}/read-position",
 				"/api/v1/chat-rooms/{roomId}/photo-messages", "/api/v1/chat-rooms/{roomId}/messages/{messageId}/photos/{position}",
+				"/api/v1/chat-rooms/{roomId}/messages/{messageId}/reports",
 				"/api/v1/chat-rooms/{roomId}/messages/{messageId}",
 				"/api/v1/chat-rooms/{roomId}/messages/sync",
 				"/api/v1/chat-rooms/{roomId}/messages/search",

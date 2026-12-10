@@ -25,6 +25,14 @@ public class ChatController implements ChatApi {
 	}
 
 	@Override
+	public ResponseEntity<ChatResponse.ReportReceipt> reportMessage(String authorization, long roomId, long messageId,
+			ChatRequest.MessageReport request) {
+		long id = messages.reportMessage(authorization, roomId, messageId, request.reason().name(), request.description());
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+				.body(new ChatResponse.ReportReceipt(id, "RECEIVED"));
+	}
+
+	@Override
 	public ResponseEntity<Void> leaveOfficialRoom(String authorization, long roomId) {
 		messages.leaveOfficialRoom(authorization, roomId);
 		return ResponseEntity.noContent().build();
