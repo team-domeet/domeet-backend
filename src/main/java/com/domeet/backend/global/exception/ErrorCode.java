@@ -4,6 +4,9 @@ import org.springframework.http.HttpStatus;
 
 public enum ErrorCode {
 	ADMIN_ACCESS_FORBIDDEN(HttpStatus.FORBIDDEN, "운영자 권한이 필요합니다."),
+	ACCOUNT_TEMPORARILY_RESTRICTED(HttpStatus.FORBIDDEN, "안전 관련 사항을 확인하고 있어요."),
+	TEMP_RESTRICTION_ALREADY_ACTIVE(HttpStatus.CONFLICT, "이미 임시 이용 제한 중입니다."),
+	TEMP_RESTRICTION_NOT_FOUND(HttpStatus.NOT_FOUND, "해제할 수 있는 임시 이용 제한을 찾을 수 없습니다."),
 	REPORT_NOT_FOUND(HttpStatus.NOT_FOUND, "신고를 찾을 수 없습니다."),
 	REPORT_EVIDENCE_NOT_FOUND(HttpStatus.NOT_FOUND, "신고 증거를 찾을 수 없습니다."),
 	REPORT_REVIEW_STATE_CONFLICT(HttpStatus.CONFLICT, "현재 신고 상태에서 처리할 수 없습니다."),

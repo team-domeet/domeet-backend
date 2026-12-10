@@ -22,6 +22,8 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 
 운영자 신고 조회·검토, 증거 보존 연장 및 신고자 상태 조회는 [ADMIN-001/002/003 신고 API](admin-report-read.md)를 참고한다.
 
+임시 이용 제한 API는 [ADMIN-003 임시 이용 제한](temporary-restrictions.md)을 참고한다.
+
 자동 생성 문서는 실제 Controller가 구현한 `/api/v1/**` 요청만 표시한다. 별도 YAML은 기능별 계약 검토용이며 Swagger UI에 병합하지 않는다.
 
 | API | 현재 구현 범위 |
