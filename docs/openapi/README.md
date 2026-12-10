@@ -71,7 +71,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - [group-006.yaml](group-006.yaml)은 GROUP-006의 미정 API 경로·본문·응답을 제안한 계약이다. 투표 대상·표·마감은 변경하지 않으며 실제 알림 연동은 아직 없다.
 - [group-007.yaml](group-007.yaml)은 GROUP-007·008의 Notion API 계약이 없어 본인 탈퇴 API와 마지막 멤버 자동 해체 동작을 제안한 계약이다. 일반 탈퇴 시 채팅 접근 종료와 매칭 투표 자격 갱신은 모든 프로필에서 동작한다. 마지막 멤버의 자동 해체는 별도 해체 연동이 필요해 일반 프로필에서 503을 반환한다.
 - [group-004.yaml](group-004.yaml)은 초대 발급·공개 미리보기·명시적 수락의 실제 구현 계약이다. 초대 토큰은 URL에서 자격 증명처럼 보호하고 접근 로그에 남기지 않는다. 실제 제재 연동은 아직이며 group-mock 프로필에서만 allowlist를 제공하고 일반 프로필은 503으로 실패 처리한다. 그룹 생성 시 방·최초 참여 저장은 실제 DB를 사용한다.
-- [auth-002.yaml](auth-002.yaml)은 Google·카카오 로그인과 카카오·Apple 로그인 시도 발급 계약을 포함한다. 카카오는 `DOMEET_KAKAO_CLIENT_ID`와 `domeet.auth.social-login-attempts-enabled=true` 설정이 필요하다. Apple 로그인 완료 연동은 후속 작업이다.
+- [auth-002.yaml](auth-002.yaml)은 Google·카카오·Apple 로그인과 카카오·Apple 로그인 시도 발급 계약을 포함한다. 카카오는 `DOMEET_KAKAO_CLIENT_ID`를 사용한다. Apple iOS 네이티브는 `DOMEET_APPLE_CLIENT_ID`에 앱 번들 ID, `DOMEET_APPLE_CLIENT_SECRET`에 Apple 토큰 교환용으로 서명한 유효한 클라이언트 시크릿 JWT를 사용한다. 카카오·Apple은 `domeet.auth.social-login-attempts-enabled=true` 설정이 필요하다. Apple 앱은 서버 nonce를 인증 요청에 그대로 전달한다.
 - [auth-001.yaml](auth-001.yaml)은 현재 가입 검증 API의 계약이다. 관심사 제출 성공 시 회원을 활성화한다. 세션 발급은 기존 회원의 AUTH-002 로그인에서 수행한다.
 - [terms.yaml](terms.yaml)은 COMMON-005에서 추가한 초안 목록 조회 계약이다. 정식 약관 본문·상세 조회·독립 동의 이력 계약은 후속 협의 범위다. 기존 Notion API 명세의 가입 네 API 경로·응답은 변경하지 않는다.
 - API 변경 시 `*Api`·DTO·해당 YAML을 대조한다. 예정 계약을 구현 응답으로 오인하게 표시하지 않는다. HTTP 상태·오류 코드·본문·헤더 변경은 앱과 합의한다.
