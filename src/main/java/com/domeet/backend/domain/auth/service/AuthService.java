@@ -90,6 +90,9 @@ public class AuthService implements ProfileAccess {
 			if (step.isPresent()) {
 				return new SignupRequired("SIGNUP_REQUIRED", tokens.issue(provider, subject), step.get().name());
 			}
+			if (signup.canRestart(linked.userId())) {
+				return new SignupRequired(tokens.issue(provider, subject));
+			}
 		}
 		if (linked.state() == SocialLoginUserLookup.State.NO_LINKED_USER) {
 			return new SignupRequired(tokens.issue(provider, subject));

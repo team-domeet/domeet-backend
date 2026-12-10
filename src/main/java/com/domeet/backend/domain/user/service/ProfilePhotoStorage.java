@@ -5,8 +5,11 @@ import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.image.JpegNormalizer;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -50,6 +53,27 @@ public class ProfilePhotoStorage {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
 		return userId + "/" + id + ".jpg";
+	}
+
+	public void removeExpiredSignupPhotos(long userId) {
+		if (directory.isBlank()) {
+			return;
+		}
+		Path folder = Path.of(directory).resolve(Long.toString(userId));
+		try {
+			if (!Files.readAttributes(folder, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isDirectory()) {
+				throw new CustomException(ErrorCode.SIGNUP_PHOTO_UNAVAILABLE);
+			}
+			try (var entries = Files.newDirectoryStream(folder, "*.jpg")) {
+				for (Path file : entries) {
+					Files.deleteIfExists(file);
+				}
+			}
+		} catch (NoSuchFileException exception) {
+			// No draft photos were uploaded, or a prior cleanup already removed the directory.
+		} catch (IOException | java.nio.file.DirectoryIteratorException exception) {
+			throw new CustomException(ErrorCode.SIGNUP_PHOTO_UNAVAILABLE, exception);
+		}
 	}
 
 	private Path path(long userId, UUID id) {
