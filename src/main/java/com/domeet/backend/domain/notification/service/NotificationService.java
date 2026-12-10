@@ -99,7 +99,8 @@ public class NotificationService {
 		var rows = inbox.findInbox(userId, clock.statementTime(), beforeId == null ? Long.MAX_VALUE : beforeId,
 				PageRequest.of(0, PAGE_SIZE + 1));
 		var items = rows.stream().limit(PAGE_SIZE).map(row -> new InboxItem(row.getId(), row.getType(), row.getTitle(),
-				row.getBody(), row.getCreatedAt(), row.getReadAt(), row.getChatRoomId(), row.getMatchRequestId())).toList();
+				row.getBody(), row.getCreatedAt(), row.getReadAt(), row.getChatRoomId(), row.getMatchRequestId(),
+				row.getSanctionId())).toList();
 		return new InboxPage(items, rows.size() > PAGE_SIZE ? items.getLast().id() : null);
 	}
 
@@ -115,6 +116,6 @@ public class NotificationService {
 	}
 
 	public record InboxItem(long id, String type, String title, String body, Instant createdAt, Instant readAt,
-			Long chatRoomId, Long matchRequestId) {
+			Long chatRoomId, Long matchRequestId, Long sanctionId) {
 	}
 }

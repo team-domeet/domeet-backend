@@ -26,6 +26,14 @@ public class AdminController implements AdminApi {
 	}
 
 	@Override
+	public ResponseEntity<AdminResponse.Sanction> issueFromReport(String authorization, long reportId,
+			AdminRequest.IssueSanction request) {
+		var type = TemporaryRestrictionService.FormalType.valueOf(request.type().name());
+		var row = restrictions.issueFromReport(authorization, reportId, type, request.reason().strip());
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(sanction(row));
+	}
+
+	@Override
 	public ResponseEntity<Void> releaseFormal(String authorization, long userId, long sanctionId,
 			AdminRequest.ReleaseSuspension request) {
 		restrictions.releaseFormal(authorization, userId, sanctionId, request.reason().strip());

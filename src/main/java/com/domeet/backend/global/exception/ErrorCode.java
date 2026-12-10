@@ -8,6 +8,7 @@ public enum ErrorCode {
 	ACCOUNT_SUSPENDED(HttpStatus.FORBIDDEN, "계정 이용이 정지되었습니다."),
 	SUSPENSION_ALREADY_ACTIVE(HttpStatus.CONFLICT, "이미 정지 중인 계정입니다."),
 	SUSPENSION_NOT_FOUND(HttpStatus.NOT_FOUND, "해제할 수 있는 정지를 찾을 수 없습니다."),
+	REPORT_SANCTION_TARGET_UNAVAILABLE(HttpStatus.CONFLICT, "신고에서 제재할 활성 사용자를 확인할 수 없습니다."),
 	TEMP_RESTRICTION_ALREADY_ACTIVE(HttpStatus.CONFLICT, "이미 임시 이용 제한 중입니다."),
 	TEMP_RESTRICTION_NOT_FOUND(HttpStatus.NOT_FOUND, "해제할 수 있는 임시 이용 제한을 찾을 수 없습니다."),
 	REPORT_NOT_FOUND(HttpStatus.NOT_FOUND, "신고를 찾을 수 없습니다."),

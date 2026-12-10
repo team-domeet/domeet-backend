@@ -17,6 +17,18 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 
 public interface AdminApi {
+	@PostMapping("/api/v1/admin/reports/{reportId}/sanctions")
+	@Operation(summary = "신고 검토를 완료하고 제재 적용", security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "201", description = "제재 생성과 신고 처리 완료")
+	@ApiResponse(responseCode = "400", description = "잘못된 제재 유형 또는 사유")
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰")
+	@ApiResponse(responseCode = "403", description = "운영자 권한 없음")
+	@ApiResponse(responseCode = "404", description = "조회할 수 없는 신고")
+	@ApiResponse(responseCode = "409", description = "처리 상태 또는 제재 대상이 유효하지 않음")
+	ResponseEntity<AdminResponse.Sanction> issueFromReport(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable @Positive long reportId, @Valid @RequestBody AdminRequest.IssueSanction request);
+
 	@PostMapping("/api/v1/admin/users/{userId}/sanctions")
 	@Operation(summary = "경고 또는 기간제 정지 적용", security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "201", description = "정식 제재 기록")

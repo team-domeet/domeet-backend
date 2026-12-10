@@ -91,8 +91,29 @@ public class TemporaryRestrictionService {
 
 	@Transactional
 	public FormalSanction issueFormal(String authorization, long userId, FormalType type, String reason) {
+		return issueForUser(requireAdmin(authorization), null, userId, type, reason);
+	}
+
+	@Transactional
+	public FormalSanction issueFromReport(String authorization, long reportId, FormalType type, String reason) {
 		long adminId = requireAdmin(authorization);
-		lockActiveUser(userId);
+		String status = reports.lockAvailableReport(reportId)
+				.orElseThrow(() -> new CustomException(ErrorCode.REPORT_NOT_FOUND));
+		if (!"REVIEWING".equals(status)) {
+			throw new CustomException(ErrorCode.REPORT_REVIEW_STATE_CONFLICT);
+		}
+		long userId = reports.findSanctionUserId(reportId)
+				.orElseThrow(() -> new CustomException(ErrorCode.REPORT_SANCTION_TARGET_UNAVAILABLE));
+		var decision = issueForUser(adminId, reportId, userId, type, reason);
+		reports.completeWithSanction(reportId, type.name());
+		reports.auditReviewAction(adminId, "COMPLETE_REPORT_WITH_SANCTION", reportId);
+		return decision;
+	}
+
+	private FormalSanction issueForUser(long adminId, Long reportId, long userId, FormalType type, String reason) {
+		users.lockById(userId).filter(user -> user.getStatus() == UserStatus.ACTIVE)
+				.orElseThrow(() -> new CustomException(reportId == null ? ErrorCode.SUSPENSION_NOT_FOUND
+						: ErrorCode.REPORT_SANCTION_TARGET_UNAVAILABLE));
 		var lockedGroups = lockMemberGroups(userId);
 		Instant now = clock.statementTime();
 		recordExpiry(userId, now);
@@ -111,7 +132,7 @@ public class TemporaryRestrictionService {
 			}
 			endsAt = startsAt.plus(type.days, ChronoUnit.DAYS);
 		}
-		long id = sanctions.issueFormalSanction(userId, adminId, type.name(), reason, startsAt, endsAt, now);
+		long id = sanctions.issueFormalSanction(userId, adminId, reportId, type.name(), reason, startsAt, endsAt, now);
 		lockedGroups.forEach(group -> leadership.reconcileLockedGroup(group, now));
 		if (type != FormalType.WARNING) {
 			matching.restrictVotingEligibility(lockedGroups.stream().map(Group::getId).toList(), userId, now);

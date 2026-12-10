@@ -46,13 +46,13 @@ public interface UserSanctionRepository extends JpaRepository<UserSanction, Long
 	Optional<Long> startRestriction(long userId, long adminId, String reason, Instant startsAt, Instant endsAt);
 
 	@Query(value = """
-			INSERT INTO user_sanctions (user_id, admin_id, type, status, reason,
+			INSERT INTO user_sanctions (user_id, admin_id, report_id, type, status, reason,
 				starts_at, ends_at, created_at, notified_at)
-			VALUES (:userId, :adminId, :type, CASE WHEN :type = 'WARNING' THEN 'ISSUED' ELSE 'ACTIVE' END,
+			VALUES (:userId, :adminId, :reportId, :type, CASE WHEN :type = 'WARNING' THEN 'ISSUED' ELSE 'ACTIVE' END,
 				:reason, :startsAt, :endsAt, :now, :now)
 			RETURNING id
 			""", nativeQuery = true)
-	long issueFormalSanction(long userId, long adminId, String type, String reason, Instant startsAt,
+	long issueFormalSanction(long userId, long adminId, Long reportId, String type, String reason, Instant startsAt,
 			Instant endsAt, Instant now);
 
 	@Modifying

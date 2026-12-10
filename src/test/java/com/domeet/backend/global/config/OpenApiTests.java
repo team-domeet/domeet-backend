@@ -48,6 +48,7 @@ class OpenApiTests {
 				"/api/v1/admin/users/{userId}/temporary-restrictions/{restrictionId}/releases",
 				"/api/v1/users/me/temporary-restriction",
 				"/api/v1/admin/users/{userId}/sanctions",
+				"/api/v1/admin/reports/{reportId}/sanctions",
 				"/api/v1/admin/users/{userId}/sanctions/{sanctionId}/releases",
 				"/api/v1/users/me/suspension",
 				"/api/v1/users/me/profile",

@@ -45,6 +45,7 @@ class AdminReportPostgresTests {
 	private static final String REVIEW = DETAIL + "/reviews";
 	private static final String COMPLETE = DETAIL + "/no-action-resolutions";
 	private static final String EXTENSION = DETAIL + "/evidence-retention-extensions";
+	private static final String SANCTION = DETAIL + "/sanctions";
 
 	@Autowired
 	private MockMvc mvc;
@@ -52,6 +53,67 @@ class AdminReportPostgresTests {
 	private JdbcClient jdbc;
 	@Autowired
 	private LoginSessionService sessions;
+
+	@Test
+	void reportDecisionSanctionsTheCapturedSenderAndOnlyExposesStatusToTheReporter() throws Exception {
+		long reporter = createUser();
+		long sender = createUser();
+		long moderator = createUser();
+		createAdmin(moderator, true);
+		String operator = authorization(moderator);
+		String reporterAuth = authorization(reporter);
+		long report = createReport(reporter, 1001);
+		long evidence = createEvidence(report, 1, 30);
+		jdbc.sql("""
+				UPDATE report_evidence SET snapshot_data = snapshot_data ||
+					jsonb_build_object('senderUserId', CAST(:sender AS bigint)) WHERE id = :id
+				""").param("sender", sender).param("id", evidence).update();
+		String warning = "{\"type\":\"WARNING\",\"reason\":\"커뮤니티 규칙 위반\"}";
+		mvc.perform(post(SANCTION, report).header("Authorization", reporterAuth)
+				.contentType("application/json").content(warning)).andExpect(status().isForbidden());
+		mvc.perform(post(SANCTION, report).header("Authorization", operator)
+				.contentType("application/json").content(warning)).andExpect(status().isConflict());
+		mvc.perform(post(REVIEW, report).header("Authorization", operator)).andExpect(status().isNoContent());
+		var result = mvc.perform(post(SANCTION, report).header("Authorization", operator)
+				.contentType("application/json").content(warning)).andExpect(status().isCreated()).andReturn();
+		long sanctionId = JsonMapper.shared().readTree(result.getResponse().getContentAsString()).path("id").asLong();
+		mvc.perform(post(SANCTION, report).header("Authorization", operator)
+				.contentType("application/json").content(warning)).andExpect(status().isConflict());
+		assertThat(jdbc.sql("SELECT user_id FROM user_sanctions WHERE report_id = :report")
+				.param("report", report).query(Long.class).list()).containsExactly(sender);
+		mvc.perform(get(MY_REPORT, report).header("Authorization", reporterAuth))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"))
+				.andExpect(jsonPath("$.resolution").doesNotHaveJsonPath());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(sender)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.notifications[0].sanctionId").value(sanctionId))
+				.andExpect(jsonPath("$.notifications[0].reportId").doesNotHaveJsonPath())
+				.andExpect(jsonPath("$.notifications[0].reporterUserId").doesNotHaveJsonPath());
+	}
+
+	@Test
+	void leavesGroupReportAndReportWithoutValidSenderEvidenceInReview() throws Exception {
+		long reporter = createUser();
+		long moderator = createUser();
+		createAdmin(moderator, true);
+		String operator = authorization(moderator);
+		long groupReport = createReport(reporter, 1111);
+		long expiredEvidenceReport = createReport(reporter, 2222);
+		jdbc.sql("UPDATE reports SET target_type = 'GROUP' WHERE id = :id").param("id", groupReport).update();
+		createEvidence(expiredEvidenceReport, 1, 0);
+		String warning = "{\"type\":\"WARNING\",\"reason\":\"커뮤니티 규칙 위반\"}";
+		for (long report : new long[]{groupReport, expiredEvidenceReport}) {
+			mvc.perform(post(REVIEW, report).header("Authorization", operator)).andExpect(status().isNoContent());
+			mvc.perform(post(SANCTION, report).header("Authorization", operator)
+							.contentType("application/json").content(warning))
+					.andExpect(status().isConflict())
+					.andExpect(jsonPath("$.code").value("REPORT_SANCTION_TARGET_UNAVAILABLE"));
+			assertThat(jdbc.sql("SELECT status FROM reports WHERE id = :id")
+					.param("id", report).query(String.class).single()).isEqualTo("REVIEWING");
+			assertThat(jdbc.sql("SELECT id FROM user_sanctions WHERE report_id = :report")
+					.param("report", report).query(Long.class).list()).isEmpty();
+		}
+	}
 
 	@DynamicPropertySource
 	static void signingKey(DynamicPropertyRegistry registry) {
