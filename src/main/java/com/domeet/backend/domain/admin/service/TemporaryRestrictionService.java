@@ -2,6 +2,10 @@ package com.domeet.backend.domain.admin.service;
 
 import com.domeet.backend.domain.admin.repository.UserSanctionRepository;
 import com.domeet.backend.domain.auth.service.LoginSessionService;
+import com.domeet.backend.domain.group.enums.GroupStatus;
+import com.domeet.backend.domain.group.repository.GroupMemberRepository;
+import com.domeet.backend.domain.group.repository.GroupRepository;
+import com.domeet.backend.domain.matching.service.MatchRequestService;
 import com.domeet.backend.domain.report.repository.ReportRepository;
 import com.domeet.backend.domain.user.enums.UserStatus;
 import com.domeet.backend.domain.user.repository.UserRepository;
@@ -21,14 +25,21 @@ public class TemporaryRestrictionService {
 	private final LoginSessionService sessions;
 	private final ReportRepository reports;
 	private final UserRepository users;
+	private final GroupMemberRepository members;
+	private final GroupRepository groups;
+	private final MatchRequestService matching;
 	private final DatabaseClock clock;
 
 	public TemporaryRestrictionService(UserSanctionRepository sanctions, LoginSessionService sessions,
-			ReportRepository reports, UserRepository users, DatabaseClock clock) {
+			ReportRepository reports, UserRepository users, GroupMemberRepository members, GroupRepository groups,
+			MatchRequestService matching, DatabaseClock clock) {
 		this.sanctions = sanctions;
 		this.sessions = sessions;
 		this.reports = reports;
 		this.users = users;
+		this.members = members;
+		this.groups = groups;
+		this.matching = matching;
 		this.clock = clock;
 	}
 
@@ -36,11 +47,15 @@ public class TemporaryRestrictionService {
 	public Restriction start(String authorization, long userId, int days, String reason) {
 		long adminId = requireAdmin(authorization);
 		lockActiveUser(userId);
+		// Match creation snapshots eligibility under the same group locks.
+		var groupIds = members.findActiveGroupIdsNewestFirst(userId).stream().sorted()
+				.filter(groupId -> groups.lockByIdAndStatus(groupId, GroupStatus.ACTIVE).isPresent()).toList();
 		Instant now = clock.statementTime();
 		Instant endsAt = now.plus(days, ChronoUnit.DAYS);
 		sanctions.expireForUser(userId, now);
 		long id = sanctions.startRestriction(userId, adminId, reason, now, endsAt)
 				.orElseThrow(() -> new CustomException(ErrorCode.TEMP_RESTRICTION_ALREADY_ACTIVE));
+		matching.restrictVotingEligibility(groupIds, userId, now);
 		sanctions.audit(adminId, "START_TEMP_RESTRICTION", id, now);
 		return new Restriction(id, now, endsAt);
 	}

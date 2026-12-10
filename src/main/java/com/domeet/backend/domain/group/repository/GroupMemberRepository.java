@@ -60,14 +60,17 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 	@Query("select m.userId from GroupMember m where m.groupId = :firstGroupId and m.leftAt is null and exists (select other.id from GroupMember other where other.groupId = :secondGroupId and other.userId = m.userId and other.leftAt is null)")
 	List<Long> findSharedActiveUserIds(long firstGroupId, long secondGroupId);
 
-	@Query("""
-			select m.id as groupMemberId, m.userId as userId,
-			case when u.status = com.domeet.backend.domain.user.enums.UserStatus.ACTIVE then true else false end as eligible
-			from GroupMember m, User u
-			where m.groupId = :groupId and m.leftAt is null and u.id = m.userId
-			order by m.joinedAt, m.id
-			""")
-	List<VoteEligibilityCandidate> findVoteEligibilityCandidates(long groupId);
+	@Query(value = """
+			SELECT m.id AS "groupMemberId", m.user_id AS "userId",
+				CASE WHEN u.status <> 'ACTIVE' THEN 'USER_INACTIVE'
+					WHEN s.id IS NOT NULL THEN 'USER_RESTRICTED' END AS "invalidReason"
+			FROM group_members m JOIN users u ON u.id = m.user_id
+			LEFT JOIN user_sanctions s ON s.user_id = u.id AND s.status = 'ACTIVE'
+				AND s.starts_at <= :now AND s.ends_at > :now
+			WHERE m.group_id = :groupId AND m.left_at IS NULL
+			ORDER BY m.joined_at, m.id
+			""", nativeQuery = true)
+	List<VoteEligibilityCandidate> findVoteEligibilityCandidates(long groupId, Instant now);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select m from GroupMember m where m.groupId = :groupId and m.userId = :userId and m.leftAt is null")
@@ -115,7 +118,7 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 	interface VoteEligibilityCandidate {
 		Long getGroupMemberId();
 		Long getUserId();
-		Boolean getEligible();
+		String getInvalidReason();
 	}
 
 	interface ActiveGroupContext {
