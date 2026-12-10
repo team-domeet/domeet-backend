@@ -3,7 +3,7 @@ info:
   title: 두밋 GROUP-004 그룹 멤버 초대
   version: v1
   description: >-
-    2026-12-07 구현 계약. 정식 그룹장이 7일 유효한 일회용 초대 토큰을 발급하고,
+    정식 또는 임시 그룹장이 7일 유효한 일회용 초대 토큰을 발급하고,
     로그인 회원이 명시적으로 수락하면 그룹 가입과 초대 소모를 원자적으로 처리한다.
 servers:
   - url: http://localhost:8080
@@ -14,7 +14,7 @@ paths:
       tags: [그룹 초대]
       summary: 그룹 초대 링크 발급
       description: >-
-        활성 회원인 정식 그룹장만 호출할 수 있다. 임시 그룹장은 포함하지 않는다.
+        활성 상태인 정식 그룹장 또는 제한 기간의 임시 그룹장이 호출할 수 있다.
         매 발급마다 새 토큰을 만들며 이전 링크는 취소되지 않는다.
       security:
         - accessBearer: []
@@ -52,7 +52,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '403':
-          description: GROUP_INVITATION_ISSUE_FORBIDDEN. 정식 그룹장이 아님
+          description: GROUP_INVITATION_ISSUE_FORBIDDEN. 그룹장 권한 없음
           headers:
             Cache-Control: {$ref: '#/components/headers/InvitationCacheControl'}
             Referrer-Policy: {$ref: '#/components/headers/InvitationReferrerPolicy'}

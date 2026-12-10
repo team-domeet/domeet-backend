@@ -24,6 +24,8 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 
 운영자 신고 조회·검토, 증거 보존 연장 및 신고자 상태 조회는 [ADMIN-001/002/003 신고 API](admin-report-read.md)를 참고한다.
 
+임시 이용 제한 API는 [ADMIN-003 임시 이용 제한](temporary-restrictions.md)을 참고한다.
+
 자동 생성 문서는 실제 Controller가 구현한 `/api/v1/**` 요청만 표시한다. 별도 YAML은 기능별 계약 검토용이며 Swagger UI에 병합하지 않는다.
 
 | API | 현재 구현 범위 |
@@ -41,10 +43,10 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | `DELETE /api/v1/users/me/favorite-groups/{groupId}` | 현재 사용자의 그룹 관심 해제. 멱등 |
 | `GET /api/v1/users/me/favorite-groups` | MY-003 본인의 활성 관심 그룹을 최근 등록 순으로 20개 커서 조회. 원본 API 명세 미확인으로 제안 계약 |
 | `GET /api/v1/groups` | DISCOVER-001·002 홈 그룹 카드 20개 커서 조회. 이름·지역 계층·성별 구성·관심사 필터. 상세 조회 성공 시 최근 기록 갱신. 제한 상태 연동이 없는 일반 프로필은 503으로 실패 처리 |
-| `PUT /api/v1/groups/{groupId}` | GROUP-006 정식 그룹장의 전체 정보 수정. 투표 반영 adapter 연결 전에는 일반 환경 503 |
+| `PUT /api/v1/groups/{groupId}` | GROUP-006 정식 또는 임시 그룹장의 전체 정보 수정. 투표 반영 adapter 연결 전에는 일반 환경 503 |
 | `DELETE /api/v1/groups/{groupId}/members/me` | GROUP-007 일반 탈퇴·위임 및 GROUP-008 마지막 멤버 탈퇴 시 자동 해체 |
 | `/api/v1/groups/{groupId}/leadership-delegations/**` | 그룹장 위임 생성·대상 조회·수락·거절. 제안 API 계약으로 명세와 구현을 동기화 |
-| `POST /api/v1/groups/{groupId}/invitations` | 정식 그룹장의 7일 일회용 링크 발급. 32-byte base64url 토큰은 한 번만 반환하고 DB에는 SHA-256 해시만 저장 |
+| `POST /api/v1/groups/{groupId}/invitations` | 정식 또는 임시 그룹장의 7일 일회용 링크 발급. 32-byte base64url 토큰은 한 번만 반환하고 DB에는 SHA-256 해시만 저장 |
 | `GET /api/v1/group-invitations/{token}` | 로그인 전 공개 미리보기. 그룹 기본 정보만 반환하고 가입·정원 예약은 하지 않음 |
 | `POST /api/v1/group-invitations/{token}/accept` | 명시적 가입 수락. 최대 6명·회원당 활성 그룹 5개와 이용 자격을 재검증하고 초대 소모·가입 이력을 트랜잭션으로 기록 |
 | `GET /api/v1/terms` | 필수 개발용 초안의 ID·버전·필수 여부와 draft=true. 본문 제공 없음 |

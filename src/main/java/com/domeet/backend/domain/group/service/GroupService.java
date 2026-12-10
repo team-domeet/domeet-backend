@@ -57,6 +57,7 @@ public class GroupService {
 	private final GroupPhotoAccess photos;
 	private final GroupChatCreator chats;
 	private final GroupInformationUpdateEffects informationUpdates;
+	private final GroupActingLeadership leadership;
 	private final DatabaseClock clock;
 	private final TransactionTemplate transaction;
 
@@ -66,7 +67,8 @@ public class GroupService {
 			RegionAdjacencyProvider regionAdjacency, GroupMemberRepository members,
 			RegionRepository regions, InterestRepository interests,
 			GroupCreationEligibility eligibility, GroupPhotoAccess photos, GroupChatCreator chats,
-			GroupInformationUpdateEffects informationUpdates, DatabaseClock clock, PlatformTransactionManager transactionManager) {
+			GroupInformationUpdateEffects informationUpdates, GroupActingLeadership leadership, DatabaseClock clock,
+			PlatformTransactionManager transactionManager) {
 		this.sessions = sessions;
 		this.profileAccess = profileAccess;
 		this.users = users;
@@ -82,6 +84,7 @@ public class GroupService {
 		this.photos = photos;
 		this.chats = chats;
 		this.informationUpdates = informationUpdates;
+		this.leadership = leadership;
 		this.clock = clock;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -241,8 +244,9 @@ public class GroupService {
 		GroupFields normalized = normalize(command);
 		var group = groups.lockByIdAndStatus(groupId, GroupStatus.ACTIVE)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
-		sessions.requireActiveMember(authorization);
-		if (group.getLeaderUserId() != userId) {
+		Instant now = clock.statementTime();
+		sessions.requireActiveMember(authorization, now);
+		if (!leadership.canManageLockedGroup(group, userId, now)) {
 			throw new CustomException(ErrorCode.GROUP_UPDATE_FORBIDDEN);
 		}
 		validateReferences(userId, normalized);

@@ -66,6 +66,62 @@ class MatchRequestPostgresTests {
 	MatchVoteReminderService reminders;
 
 	@Test
+	void temporaryRestrictionInvalidatesVotesAndOnlyFutureVotesAreAvailableAfterRelease() throws Exception {
+		long restrictedUser = FIRST_USER_ID + 1;
+		long operator = FIRST_USER_ID + 19;
+		long requester = createGroup(FIRST_USER_ID);
+		addMember(requester, FIRST_USER_ID);
+		addMember(requester, restrictedUser);
+		addMember(requester, FIRST_USER_ID + 2);
+		long firstTarget = createGroup(FIRST_USER_ID + 3);
+		addMember(firstTarget, FIRST_USER_ID + 3);
+		addMember(firstTarget, FIRST_USER_ID + 4);
+		long secondTarget = createGroup(FIRST_USER_ID + 5);
+		addMember(secondTarget, FIRST_USER_ID + 5);
+		addMember(secondTarget, FIRST_USER_ID + 6);
+		long thirdTarget = createGroup(FIRST_USER_ID + 7);
+		addMember(thirdTarget, FIRST_USER_ID + 7);
+		addMember(thirdTarget, FIRST_USER_ID + 8);
+		long existing = createMatchRequest(firstTarget, FIRST_USER_ID);
+		castVote(existing, restrictedUser, "REJECT").andExpect(status().isCreated());
+		castVote(existing, FIRST_USER_ID, "APPROVE").andExpect(status().isCreated());
+		jdbc.sql("INSERT INTO admin_accounts (user_id, role, is_active) VALUES (:user, 'ADMIN', true)")
+				.param("user", operator).update();
+		String adminAuth = authorization(operator);
+		var started = mvc.perform(post("/api/v1/admin/users/{userId}/temporary-restrictions", restrictedUser)
+				.header("Authorization", adminAuth).contentType("application/json")
+				.content("{\"days\":1,\"reason\":\"investigation\"}")).andExpect(status().isCreated()).andReturn();
+		long restrictionId = tools.jackson.databind.json.JsonMapper.shared()
+				.readTree(started.getResponse().getContentAsString()).path("id").asLong();
+
+		mvc.perform(get(voteStatusPath(existing)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.groups[0].eligibleVoterCount").value(2))
+				.andExpect(jsonPath("$.groups[0].approveCount").value(1))
+				.andExpect(jsonPath("$.groups[0].rejectCount").value(0));
+		assertEquals("REJECT", jdbc.sql("""
+				SELECT choice FROM match_votes WHERE match_vote_group_id = :groupId AND user_id = :userId
+				""").param("groupId", voteGroupId(existing, requester)).param("userId", restrictedUser)
+				.query(String.class).single());
+		long during = createMatchRequest(secondTarget, FIRST_USER_ID);
+		assertEquals("USER_RESTRICTED", jdbc.sql("""
+				SELECT invalid_reason FROM match_vote_eligibilities
+				WHERE match_vote_group_id = :groupId AND user_id = :userId
+				""").param("groupId", voteGroupId(during, requester)).param("userId", restrictedUser)
+				.query(String.class).single());
+		mvc.perform(post("/api/v1/admin/users/{userId}/temporary-restrictions/{id}/releases",
+						restrictedUser, restrictionId).header("Authorization", adminAuth).contentType("application/json")
+				.content("{\"reason\":\"investigation finished\"}")).andExpect(status().isNoContent());
+		castVote(existing, restrictedUser, "APPROVE").andExpect(status().isForbidden());
+		castVote(during, restrictedUser, "APPROVE").andExpect(status().isForbidden());
+		castVote(existing, FIRST_USER_ID + 3, "APPROVE").andExpect(status().isCreated());
+		assertEquals("MATCHED", jdbc.sql("SELECT status FROM match_requests WHERE id = :id")
+				.param("id", existing).query(String.class).single());
+		long after = createMatchRequest(thirdTarget, FIRST_USER_ID);
+		castVote(after, restrictedUser, "APPROVE").andExpect(status().isCreated());
+	}
+
+	@Test
 	void remindsOnlyPendingVotersInTheFinalThreeHoursOnce() throws Exception {
 		long requesterGroup = createGroup(FIRST_USER_ID);
 		addMember(requesterGroup, FIRST_USER_ID);
@@ -1690,6 +1746,14 @@ class MatchRequestPostgresTests {
 	}
 
 	private void clearFixtures() {
+		jdbc.sql("""
+				DELETE FROM admin_audit_logs WHERE admin_id IN (
+					SELECT id FROM admin_accounts WHERE user_id BETWEEN :first AND :last)
+				""").param("first", FIRST_USER_ID).param("last", FIRST_USER_ID + 19).update();
+		jdbc.sql("DELETE FROM user_sanctions WHERE user_id BETWEEN :first AND :last")
+				.param("first", FIRST_USER_ID).param("last", FIRST_USER_ID + 19).update();
+		jdbc.sql("DELETE FROM admin_accounts WHERE user_id BETWEEN :first AND :last")
+				.param("first", FIRST_USER_ID).param("last", FIRST_USER_ID + 19).update();
 		jdbc.sql("DELETE FROM notifications WHERE user_id BETWEEN :first AND :last")
 				.param("first", FIRST_USER_ID).param("last", FIRST_USER_ID + 19).update();
 		jdbc.sql("""
