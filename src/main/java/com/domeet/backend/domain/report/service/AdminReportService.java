@@ -4,6 +4,7 @@ import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.report.repository.ReportRepository;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
+import java.time.Instant;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +46,44 @@ public class AdminReportService {
 				.orElseThrow(() -> new CustomException(ErrorCode.REPORT_EVIDENCE_NOT_FOUND));
 		reports.auditReportRead(adminId, "VIEW_EVIDENCE_IMAGE", reportId, evidenceId, position);
 		return image;
+	}
+
+	@Transactional
+	public void startReview(String authorization, long reportId) {
+		long adminId = requireAdmin(authorization);
+		requireReportStatus(reportId, "RECEIVED");
+		reports.startReview(reportId, adminId);
+		reports.auditReviewAction(adminId, "START_REPORT_REVIEW", reportId);
+	}
+
+	@Transactional
+	public void completeWithoutAction(String authorization, long reportId) {
+		long adminId = requireAdmin(authorization);
+		requireReportStatus(reportId, "REVIEWING");
+		reports.completeWithoutAction(reportId);
+		reports.auditReviewAction(adminId, "COMPLETE_REPORT_NO_ACTION", reportId);
+	}
+
+	@Transactional
+	public int extendEvidence(String authorization, long reportId, Instant expiresAt, String reason) {
+		long adminId = requireAdmin(authorization);
+		lockReport(reportId);
+		int updated = reports.extendEvidence(reportId, expiresAt, reason);
+		if (updated == 0) {
+			throw new CustomException(ErrorCode.REPORT_RETENTION_NOT_EXTENDED);
+		}
+		reports.auditRetentionExtension(adminId, reportId, expiresAt, updated, reason);
+		return updated;
+	}
+
+	private void requireReportStatus(long reportId, String expected) {
+		if (!expected.equals(lockReport(reportId))) {
+			throw new CustomException(ErrorCode.REPORT_REVIEW_STATE_CONFLICT);
+		}
+	}
+
+	private String lockReport(long reportId) {
+		return reports.lockAvailableReport(reportId).orElseThrow(() -> new CustomException(ErrorCode.REPORT_NOT_FOUND));
 	}
 
 	private long requireAdmin(String authorization) {

@@ -13,3 +13,16 @@
 조회할 수 없는 신고·증거는 404를 반환한다. 증거 만료는 DB 시각과 비교하며, 연장된 증거가 남아 있으면 해당 신고도 열람할 수 있다. 사진은 접수 당시 저장한 증거 사본에서 읽는다.
 
 Flyway V30은 `admin_accounts`와 `admin_audit_logs`를 추가한다. 일반 회원에게 운영자 권한이 자동 부여되지 않는다. 상세와 사진 조회에 성공하면 운영자 ID, 신고 ID, 시각을 같은 트랜잭션에서 기록한다. 사진 조회는 증거 ID와 사진 위치도 기록한다. 감사 로그는 신고 ID로 추적하며 신고 데이터 정리와 별개로 남는다.
+
+## 검토와 신고자 상태
+
+| 경로 | 계약 |
+| --- | --- |
+| `POST /api/v1/admin/reports/{reportId}/reviews` | `RECEIVED`를 `REVIEWING`으로 전환하고 검토를 시작한 운영자를 담당자로 저장한다. 성공 시 204. |
+| `POST /api/v1/admin/reports/{reportId}/no-action-resolutions` | `REVIEWING`을 `COMPLETED`로 전환하고 `NO_ACTION`과 처리 시간을 기록한다. 성공 시 204. |
+| `GET /api/v1/users/me/reports/{reportId}` | 신고자 본인에게 `reportId`와 `status`만 반환한다. 다른 사용자의 신고와 1년이 지난 신고는 404. |
+| `POST /api/v1/admin/reports/{reportId}/evidence-retention-extensions` | `basis` (`LEGAL_OBLIGATION` 또는 `ONGOING_DISPUTE`), `reason`, ISO 8601 `expiresAt`을 받는다. 성공하면 `extendedEvidenceCount`를 반환한다. |
+
+잘못된 상태 전이는 409를 반환한다. 증거 보존 연장은 DB 시각에서 유효하고 요청 시각보다 먼저 만료될 증거에 적용한다. 연장 가능한 증거가 없으면 409를 반환한다. 보존 근거와 새 만료 시각, 연장된 증거 수는 감사 이력에 기록한다.
+
+Flyway V31은 검토를 시작한 운영자와 처리 결과·시각을 `reports`에 추가한다. 운영자 상세 응답의 `assignedAdminId`, `resolution`, `resolvedAt`에서 확인할 수 있다.

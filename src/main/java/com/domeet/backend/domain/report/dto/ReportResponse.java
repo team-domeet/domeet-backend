@@ -18,7 +18,17 @@ public final class ReportResponse {
 	}
 
 	@Schema(name = "AdminReportDetail")
-	public record Detail(Summary report, String description, List<Evidence> evidence) {
+	public record Detail(Summary report, String description, List<Evidence> evidence, Long assignedAdminId,
+			String resolution, Instant resolvedAt) {
+	}
+
+	@Schema(name = "MyReportStatus")
+	public record Status(long reportId,
+			@Schema(allowableValues = {"RECEIVED", "REVIEWING", "COMPLETED"}) String status) {
+	}
+
+	@Schema(name = "AdminEvidenceRetentionResult")
+	public record RetentionResult(int extendedEvidenceCount) {
 	}
 
 	@Schema(name = "AdminChatMessageEvidence")

@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.report.service;
 
+import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.report.repository.ReportRepository;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
@@ -11,9 +12,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ReportService {
 	private final ReportRepository reports;
+	private final LoginSessionService sessions;
 
-	public ReportService(ReportRepository reports) {
+	public ReportService(ReportRepository reports, LoginSessionService sessions) {
 		this.reports = reports;
+		this.sessions = sessions;
+	}
+
+	@Transactional(readOnly = true)
+	public String readOwnStatus(String authorization, long reportId) {
+		long userId = sessions.requireActiveMember(authorization);
+		return reports.findReporterStatus(reportId, userId)
+				.orElseThrow(() -> new CustomException(ErrorCode.REPORT_NOT_FOUND));
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)

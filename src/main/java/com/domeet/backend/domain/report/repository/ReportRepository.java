@@ -9,6 +9,55 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface ReportRepository extends JpaRepository<Report, Long> {
+	@Query(value = """
+			SELECT status FROM reports WHERE id = :reportId AND reporter_user_id = :userId
+				AND expires_at > statement_timestamp()
+			""", nativeQuery = true)
+	Optional<String> findReporterStatus(long reportId, long userId);
+
+	@Query(value = """
+			SELECT status FROM reports r WHERE id = :reportId AND (expires_at > statement_timestamp() OR EXISTS (
+				SELECT 1 FROM report_evidence e WHERE e.report_id = r.id AND e.expires_at > statement_timestamp()
+			)) FOR UPDATE OF r
+			""", nativeQuery = true)
+	Optional<String> lockAvailableReport(long reportId);
+
+	@Modifying
+	@Query(value = "UPDATE reports SET status = 'REVIEWING', assigned_admin_id = :adminId WHERE id = :reportId",
+			nativeQuery = true)
+	void startReview(long reportId, long adminId);
+
+	@Modifying
+	@Query(value = """
+			UPDATE reports SET status = 'COMPLETED', resolution = 'NO_ACTION', resolved_at = statement_timestamp()
+			WHERE id = :reportId
+			""", nativeQuery = true)
+	void completeWithoutAction(long reportId);
+
+	@Modifying
+	@Query(value = """
+			UPDATE report_evidence SET expires_at = :expiresAt, retention_reason = :reason
+			WHERE report_id = :reportId AND expires_at > statement_timestamp() AND expires_at < :expiresAt
+			""", nativeQuery = true)
+	int extendEvidence(long reportId, Instant expiresAt, String reason);
+
+	@Modifying
+	@Query(value = """
+			INSERT INTO admin_audit_logs (admin_id, action, target_type, target_id, created_at)
+			VALUES (:adminId, :action, 'REPORT', :reportId, statement_timestamp())
+			""", nativeQuery = true)
+	void auditReviewAction(long adminId, String action, long reportId);
+
+	@Modifying
+	@Query(value = """
+			INSERT INTO admin_audit_logs (admin_id, action, target_type, target_id, details, created_at)
+			VALUES (:adminId, 'EXTEND_EVIDENCE_RETENTION', 'REPORT', :reportId,
+				jsonb_build_object('expiresAt', CAST(:expiresAt AS timestamptz), 'evidenceCount', CAST(:count AS integer),
+					'reason', CAST(:reason AS text)),
+				statement_timestamp())
+			""", nativeQuery = true)
+	void auditRetentionExtension(long adminId, long reportId, Instant expiresAt, int count, String reason);
+
 	// Serialize access with changes to the operator account until the audit is committed.
 	@Query(value = "SELECT id FROM admin_accounts WHERE user_id = :userId AND is_active FOR SHARE", nativeQuery = true)
 	Optional<Long> lockActiveAdmin(long userId);
@@ -25,7 +74,8 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 
 	@Query(value = """
 			SELECT id, target_type AS "targetType", target_id AS "targetId", reason, status,
-				created_at AS "createdAt", expires_at AS "expiresAt", description
+				created_at AS "createdAt", expires_at AS "expiresAt", description,
+				assigned_admin_id AS "assignedAdminId", resolution, resolved_at AS "resolvedAt"
 			FROM reports r WHERE id = :reportId AND (expires_at > statement_timestamp() OR EXISTS (
 				SELECT 1 FROM report_evidence e WHERE e.report_id = r.id AND e.expires_at > statement_timestamp()
 			))
@@ -76,6 +126,9 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 
 	interface ReportDetail extends ReportSummary {
 		String getDescription();
+		Long getAssignedAdminId();
+		String getResolution();
+		Instant getResolvedAt();
 	}
 
 	interface MessageEvidence {
