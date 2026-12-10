@@ -31,6 +31,18 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RequestMapping("/api/v1/chat-rooms")
 public interface ChatApi {
+	@Operation(operationId = "reportChatMessage", summary = "채팅 메시지 신고 접수",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "201", description = "신고 접수")
+	@ApiResponse(responseCode = "400", description = "잘못된 신고 입력")
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 인증")
+	@ApiResponse(responseCode = "404", description = "접근할 수 없는 채팅방 또는 메시지")
+	@ApiResponse(responseCode = "409", description = "이미 접수된 미처리 신고")
+	@PostMapping(path = "/{roomId}/messages/{messageId}/reports", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<ChatResponse.ReportReceipt> reportMessage(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("roomId") long roomId, @PathVariable("messageId") long messageId,
+			@Valid @RequestBody ChatRequest.MessageReport request);
 
 	@Operation(operationId = "sendChatPhotos", summary = "채팅 사진 메시지 전송",
 			description = "사진은 한 메시지에 1~10장, 원본 장당 최대 10MB다. 같은 전송 키로 동일 사진을 재전송하면 기존 메시지를 반환한다.",

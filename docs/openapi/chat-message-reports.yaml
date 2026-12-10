@@ -1,0 +1,42 @@
+openapi: 3.1.0
+info:
+  title: 두밋 채팅 메시지 신고
+  version: v1
+paths:
+  /api/v1/chat-rooms/{roomId}/messages/{messageId}/reports:
+    post:
+      operationId: reportChatMessage
+      description: 현재 참여 구간의 삭제되지 않은 메시지를 신고한다. 증거는 신고 시점에 별도로 저장한다.
+      security:
+        - accessBearer: []
+      parameters:
+        - {in: path, name: roomId, required: true, schema: {type: integer, format: int64}}
+        - {in: path, name: messageId, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, enum: [ABUSE, SEXUAL_CONTENT, SPAM, IMPERSONATION, OTHER]}
+                description: {type: [string, 'null'], maxLength: 1000}
+      responses:
+        '201':
+          description: 신고 접수
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reportId, status]
+                properties:
+                  reportId: {type: integer, format: int64}
+                  status: {type: string, const: RECEIVED}
+        '400': {description: 잘못된 입력}
+        '401': {description: 유효하지 않은 인증}
+        '404': {description: 접근할 수 없거나 삭제된 메시지}
+        '409': {description: 동일 사유로 접수한 미처리 신고}
+components:
+  securitySchemes:
+    accessBearer: {type: http, scheme: bearer, bearerFormat: JWT}

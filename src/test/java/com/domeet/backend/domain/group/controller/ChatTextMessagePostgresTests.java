@@ -41,6 +41,7 @@ class ChatTextMessagePostgresTests extends GroupTestSupport {
 		var badPhoto = new MockMultipartFile("photos", "bad.png", "image/png", new byte[] {1});
 		mvc.perform(multipart(sendPath, roomId).file(photo).file(badPhoto).param("clientMessageId", clientId)
 						.header("Authorization", auth)).andExpect(status().isBadRequest());
+		seedReportNeighbors(roomId, "before");
 
 		var sent = mvc.perform(multipart(sendPath, roomId).file(photo).file(photo).param("clientMessageId", clientId)
 						.header("Authorization", auth))
@@ -59,12 +60,29 @@ class ChatTextMessagePostgresTests extends GroupTestSupport {
 				.andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_JPEG));
 		mvc.perform(get("/api/v1/chat-rooms/{roomId}/messages", roomId).header("Authorization", auth))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.messages[0].imageCount").value(2));
+		seedReportNeighbors(roomId, "after");
+		var reportPath = "/api/v1/chat-rooms/{roomId}/messages/{messageId}/reports";
+		var reportRequest = post(reportPath, roomId, messageId).header("Authorization", auth)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"SPAM\"}");
+		var receipt = mvc.perform(reportRequest).andExpect(status().isCreated())
+				.andExpect(jsonPath("$.status").value("RECEIVED")).andReturn().getResponse();
+		long reportId = JsonMapper.shared().readTree(receipt.getContentAsString()).path("reportId").asLong();
+		assertEquals(21, jdbc.sql("SELECT count(*) FROM report_evidence WHERE report_id=:id")
+				.param("id", reportId).query(Integer.class).single());
+		assertEquals(11, jdbc.sql("SELECT sequence_no FROM report_evidence WHERE report_id=:id AND (snapshot_data->>'target')='true'")
+				.param("id", reportId).query(Integer.class).single());
+		mvc.perform(reportRequest).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REPORT_ALREADY_RECEIVED"));
 		mvc.perform(delete("/api/v1/chat-rooms/{roomId}/messages/{messageId}", roomId, messageId)
 				.header("Authorization", auth)).andExpect(status().isNoContent());
 		mvc.perform(get(downloadPath, roomId, messageId, 2).header("Authorization", auth))
 				.andExpect(status().isNotFound());
 		assertEquals(0, jdbc.sql("SELECT count(*) FROM chat_message_images WHERE message_id=:id")
 				.param("id", messageId).query(Integer.class).single());
+		assertEquals(2, jdbc.sql("""
+				SELECT count(*) FROM report_evidence_images i JOIN report_evidence e ON e.id=i.evidence_id
+				WHERE e.report_id=:id AND (e.snapshot_data->>'target')='true'
+				""").param("id", reportId).query(Integer.class).single());
+		mvc.perform(reportRequest).andExpect(status().isNotFound());
 		var many = multipart(sendPath, roomId).param("clientMessageId", UUID.randomUUID().toString())
 				.header("Authorization", auth);
 		for (int i = 0; i < 10; i++) {
@@ -72,6 +90,14 @@ class ChatTextMessagePostgresTests extends GroupTestSupport {
 		}
 		mvc.perform(many).andExpect(status().isCreated()).andExpect(jsonPath("$.imageCount").value(10));
 		mvc.perform(many.file(photo)).andExpect(status().isBadRequest());
+	}
+
+	private void seedReportNeighbors(long roomId, String content) {
+		jdbc.sql("""
+				INSERT INTO chat_messages (chat_room_id,sender_participant_id,client_message_id,content,created_at)
+				SELECT p.chat_room_id,p.id,gen_random_uuid(),:content,statement_timestamp()
+				FROM group_chat_members p CROSS JOIN generate_series(1,11) WHERE p.chat_room_id=:room
+				""").param("room", roomId).param("content", content).update();
 	}
 	@Test
 	void sendsTextAndReturnsTheOriginalResultOnRetry() throws Exception {

@@ -20,6 +20,7 @@ import com.domeet.backend.domain.matching.enums.MatchRequestStatus;
 import com.domeet.backend.domain.matching.entity.MatchRequest;
 import com.domeet.backend.domain.matching.repository.MatchRequestRepository;
 import com.domeet.backend.domain.notification.service.NotificationService;
+import com.domeet.backend.domain.report.service.ReportService;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
@@ -56,11 +57,13 @@ public class ChatMessageService {
 	private final NotificationService notifications;
 	private final OfficialChatClosureService closure;
 	private final ChatMessageImageRepository images;
+	private final ReportService reports;
 
 	public ChatMessageService(LoginSessionService sessions, GroupChatRoomRepository rooms, GroupRepository groups,
 			GroupMemberRepository groupMembers, GroupChatMemberRepository participants, ChatMessageRepository messages,
 			ChatReadPositionRepository readPositions, DatabaseClock clock, MatchRequestRepository matchRequests,
-			NotificationService notifications, OfficialChatClosureService closure, ChatMessageImageRepository images) {
+			NotificationService notifications, OfficialChatClosureService closure, ChatMessageImageRepository images,
+			ReportService reports) {
 		this.sessions = sessions;
 		this.rooms = rooms;
 		this.groups = groups;
@@ -73,6 +76,17 @@ public class ChatMessageService {
 		this.notifications = notifications;
 		this.closure = closure;
 		this.images = images;
+		this.reports = reports;
+	}
+
+	@Transactional
+	public long reportMessage(String authorization, long roomId, long messageId, String reason, String description) {
+		var access = lockActiveParticipation(authorization, roomId);
+		var message = messages.findByIdAndChatRoomIdAndCreatedAtGreaterThanEqual(messageId, roomId,
+						access.participant().getJoinedAt()).filter(candidate -> !candidate.isDeleted())
+				.orElseThrow(() -> new CustomException(ErrorCode.CHAT_MESSAGE_NOT_FOUND));
+		return reports.submitMessageReport(access.participant().getUserId(), roomId, messageId,
+				access.participant().getJoinedAt(), message.getCreatedAt(), reason, description, access.now());
 	}
 
 	@Transactional

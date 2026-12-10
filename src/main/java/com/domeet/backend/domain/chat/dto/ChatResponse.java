@@ -6,6 +6,9 @@ import java.util.List;
 import java.util.UUID;
 
 public final class ChatResponse {
+	@Schema(name = "ChatMessageReportReceipt")
+	public record ReportReceipt(long reportId, String status) {
+	}
 	@Schema(name = "ChatReinviteCandidate")
 	public record ReinviteCandidate(
 			@Schema(description = "재초대 요청에 사용할 회원 ID") long userId,

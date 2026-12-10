@@ -5,9 +5,18 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import java.util.UUID;
 
 public final class ChatRequest {
+	@Schema(name = "ChatMessageReportRequest")
+	public record MessageReport(@NotNull ReportReason reason,
+			@Size(max = 1000) @Pattern(regexp = "[^\\x00]*") String description) {
+	}
+
+	public enum ReportReason {
+		ABUSE, SEXUAL_CONTENT, SPAM, IMPERSONATION, OTHER
+	}
 	@Schema(name = "ChatReadPositionRequest")
 	public record ReadPosition(
 			@Schema(description = "현재 참여 구간에서 마지막으로 읽은 메시지 ID") @NotNull @Positive Long messageId) {
