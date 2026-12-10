@@ -56,7 +56,7 @@ public enum ErrorCode {
 
 	// Group
 	GROUP_NOT_FOUND(HttpStatus.NOT_FOUND, "그룹을 찾을 수 없습니다."),
-	GROUP_UPDATE_FORBIDDEN(HttpStatus.FORBIDDEN, "정식 그룹장만 그룹 정보를 수정할 수 있습니다."),
+	GROUP_UPDATE_FORBIDDEN(HttpStatus.FORBIDDEN, "그룹 정보를 수정할 그룹장 권한이 필요합니다."),
 	GROUP_CREATION_REQUEST_CONFLICT(HttpStatus.CONFLICT, "이미 다른 그룹 생성 요청에 사용된 키입니다."),
 	GROUP_MEMBERSHIP_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "소속 그룹은 최대 5개입니다."),
 	GROUP_LEADERSHIP_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "그룹장은 최대 3개 그룹에서 맡을 수 있습니다."),
@@ -69,7 +69,7 @@ public enum ErrorCode {
 	GROUP_ALREADY_MEMBER(HttpStatus.CONFLICT, "이미 그룹에 가입되어 있습니다."),
 	GROUP_FULL(HttpStatus.CONFLICT, "그룹 정원이 가득 찼습니다."),
 	GROUP_JOIN_FORBIDDEN(HttpStatus.FORBIDDEN, "그룹에 가입할 수 없는 회원입니다."),
-	GROUP_INVITATION_ISSUE_FORBIDDEN(HttpStatus.FORBIDDEN, "정식 그룹장만 초대 링크를 발급할 수 있습니다."),
+	GROUP_INVITATION_ISSUE_FORBIDDEN(HttpStatus.FORBIDDEN, "그룹장 권한이 필요합니다."),
 	GROUP_LEADER_DELEGATION_REQUIRED(HttpStatus.CONFLICT, "그룹장은 그룹장 권한을 위임한 뒤 탈퇴할 수 있습니다."),
 	GROUP_DELEGATION_TARGET_ONLY(HttpStatus.FORBIDDEN, "지정된 그룹원만 그룹장 위임 요청을 처리할 수 있습니다."),
 	GROUP_DELEGATION_NOT_FOUND(HttpStatus.NOT_FOUND, "그룹장 위임 요청을 찾을 수 없습니다."),

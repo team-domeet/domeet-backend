@@ -13,6 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
@@ -21,12 +22,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
+@ActiveProfiles("group-mock")
 class TemporaryRestrictionPostgresTests {
 	private static final String START = "/api/v1/admin/users/{userId}/temporary-restrictions";
 	private static final String RELEASE = START + "/{restrictionId}/releases";
@@ -121,7 +124,23 @@ class TemporaryRestrictionPostgresTests {
 		long leaderRestriction = start(admin, leader, request);
 		assertThat(actingLeader(groupId)).isEqualTo(earlier);
 		mvc.perform(post("/api/v1/groups/{groupId}/invitations", groupId).header("Authorization", earlierAuth))
+				.andExpect(status().isCreated());
+		mvc.perform(post("/api/v1/groups/{groupId}/invitations", groupId).header("Authorization", laterAuth))
 				.andExpect(status().isForbidden());
+		mvc.perform(post("/api/v1/groups/{groupId}/leadership-delegations", groupId)
+						.header("Authorization", earlierAuth).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"targetUserId\":" + later + "}")).andExpect(status().isForbidden());
+		jdbc.sql("""
+				INSERT INTO interests (id,name,display_order,is_active) VALUES (31009,'승계 테스트',1,true)
+				ON CONFLICT (id) DO NOTHING
+				""").update();
+		String update = """
+				{"name":"변경한 그룹","description":null,"profileImageKey":null,
+					"regionCode":"test-acting-dong","interestIds":[31009]}
+				""";
+		mvc.perform(put("/api/v1/groups/{groupId}", groupId).header("Authorization", earlierAuth)
+						.contentType(MediaType.APPLICATION_JSON).content(update))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.name").value("변경한 그룹"));
 		long earlierRestriction = start(admin, earlier, request);
 		assertThat(actingLeader(groupId)).isEqualTo(later);
 		mvc.perform(post(RELEASE, earlier, earlierRestriction).header("Authorization", admin)
@@ -144,6 +163,8 @@ class TemporaryRestrictionPostgresTests {
 				UPDATE user_sanctions SET starts_at = statement_timestamp() - INTERVAL '1 day',
 					ends_at = statement_timestamp() WHERE id = :id
 				""").param("id", leaderRestriction).update();
+		mvc.perform(put("/api/v1/groups/{groupId}", groupId).header("Authorization", laterAuth)
+						.contentType(MediaType.APPLICATION_JSON).content(update)).andExpect(status().isForbidden());
 		restrictions.expire();
 		assertThat(actingLeader(groupId)).isNull();
 		mvc.perform(post("/api/v1/groups/{groupId}/invitations", groupId)

@@ -60,11 +60,11 @@ public class GroupInvitationService {
 		long userId = sessions.requireActiveMember(authorization);
 		var group = groups.lockByIdAndStatus(groupId, GroupStatus.ACTIVE)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
-		if (group.getLeaderUserId() != userId) {
-			throw new CustomException(ErrorCode.GROUP_INVITATION_ISSUE_FORBIDDEN);
-		}
 		Instant createdAt = clock.statementTime();
 		sessions.requireActiveMember(authorization, createdAt);
+		if (!leadership.canManageLockedGroup(group, userId, createdAt)) {
+			throw new CustomException(ErrorCode.GROUP_INVITATION_ISSUE_FORBIDDEN);
+		}
 		String token = newToken();
 		Instant expiresAt = createdAt.plus(INVITATION_LIFETIME);
 		invitations.saveAndFlush(new GroupInvitation(groupId, userId, hash(token), expiresAt, createdAt));

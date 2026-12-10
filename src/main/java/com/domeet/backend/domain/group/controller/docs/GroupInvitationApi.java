@@ -24,7 +24,7 @@ public interface GroupInvitationApi {
 	@PostMapping("/api/v1/groups/{groupId}/invitations")
 	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "issueGroupInvitation", summary = "그룹 초대 링크 발급",
-			description = "정식 그룹장이 7일간 유효한 일회용 초대 링크를 발급합니다. 원문 토큰은 발급 응답에만 포함됩니다.")
+			description = "정식 또는 임시 그룹장이 7일간 유효한 일회용 초대 링크를 발급합니다. 원문 토큰은 발급 응답에만 포함됩니다.")
 	@ApiResponse(responseCode = "201", description = "초대 링크 발급",
 			headers = {@Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")),
 				@Header(name = "Referrer-Policy", schema = @Schema(type = "string", example = "no-referrer"))},
@@ -35,7 +35,7 @@ public interface GroupInvitationApi {
 				@Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")),
 				@Header(name = "Referrer-Policy", schema = @Schema(type = "string", example = "no-referrer"))},
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
-	@ApiResponse(responseCode = "403", description = "정식 그룹장이 아님", headers = {@Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")), @Header(name = "Referrer-Policy", schema = @Schema(type = "string", example = "no-referrer"))}, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "403", description = "그룹장 권한 없음", headers = {@Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")), @Header(name = "Referrer-Policy", schema = @Schema(type = "string", example = "no-referrer"))}, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "404", description = "그룹을 찾을 수 없음", headers = {@Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")), @Header(name = "Referrer-Policy", schema = @Schema(type = "string", example = "no-referrer"))}, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", headers = {@Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")), @Header(name = "Referrer-Policy", schema = @Schema(type = "string", example = "no-referrer"))}, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
 	ResponseEntity<GroupInvitationResponse.Issued> issue(
