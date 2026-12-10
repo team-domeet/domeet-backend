@@ -33,6 +33,17 @@ public class NotificationService {
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean recordVoteReminder(long matchId, List<Long> recipients, Instant now) {
+		var type = MatchNotificationType.MATCH_VOTING_REMINDER;
+		// The caller holds the match lock. Recheck after acquiring it in a fresh statement.
+		if (events.existsByEventKey(type.name() + ":" + matchId)) {
+			return false;
+		}
+		recordMatchNotification(matchId, type, "MATCH_REQUEST", matchId, recipients, now);
+		return true;
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
 	public void recordMatchVotingStarted(long matchId, List<Long> recipients, Instant startedAt) {
 		recordMatchNotification(matchId, MatchNotificationType.MATCH_VOTING_STARTED, "MATCH_REQUEST", matchId,
 				recipients, startedAt);
