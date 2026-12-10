@@ -8,6 +8,26 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface ReportRepository extends JpaRepository<Report, Long> {
+	@Modifying
+	@Query(value = """
+			DELETE FROM report_evidence WHERE id IN (
+				SELECT id FROM report_evidence WHERE expires_at <= :now
+				ORDER BY expires_at, id LIMIT :batchSize FOR UPDATE SKIP LOCKED
+			)
+			""", nativeQuery = true)
+	int deleteExpiredEvidence(Instant now, int batchSize);
+
+	// Keep the parent record while any evidence is retained, including an active extension.
+	@Modifying
+	@Query(value = """
+			DELETE FROM reports WHERE id IN (
+				SELECT r.id FROM reports r WHERE r.expires_at <= :now
+					AND NOT EXISTS (SELECT 1 FROM report_evidence e WHERE e.report_id=r.id)
+				ORDER BY r.expires_at, r.id LIMIT :batchSize FOR UPDATE OF r SKIP LOCKED
+			)
+			""", nativeQuery = true)
+	int deleteExpiredReportsWithoutEvidence(Instant now, int batchSize);
+
 	@Query(value = """
 			INSERT INTO reports (reporter_user_id,target_type,target_id,reason,description,status,created_at,expires_at)
 			VALUES (:userId,'MESSAGE',:messageId,:reason,:description,'RECEIVED',:at,CAST(:at AS timestamptz) + interval '365 days')
