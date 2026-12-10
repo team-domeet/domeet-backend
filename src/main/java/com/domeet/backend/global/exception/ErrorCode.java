@@ -3,6 +3,9 @@ package com.domeet.backend.global.exception;
 import org.springframework.http.HttpStatus;
 
 public enum ErrorCode {
+	ADMIN_ACCESS_FORBIDDEN(HttpStatus.FORBIDDEN, "운영자 권한이 필요합니다."),
+	REPORT_NOT_FOUND(HttpStatus.NOT_FOUND, "신고를 찾을 수 없습니다."),
+	REPORT_EVIDENCE_NOT_FOUND(HttpStatus.NOT_FOUND, "신고 증거를 찾을 수 없습니다."),
 
 	// Common
 	SIGNUP_PHOTO_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "가입 사진 저장소를 사용할 수 없습니다."),

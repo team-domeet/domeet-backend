@@ -2,12 +2,94 @@ package com.domeet.backend.domain.report.repository;
 
 import com.domeet.backend.domain.report.entity.Report;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface ReportRepository extends JpaRepository<Report, Long> {
+	// Serialize access with changes to the operator account until the audit is committed.
+	@Query(value = "SELECT id FROM admin_accounts WHERE user_id = :userId AND is_active FOR SHARE", nativeQuery = true)
+	Optional<Long> lockActiveAdmin(long userId);
+
+	@Query(value = """
+			SELECT id, target_type AS "targetType", target_id AS "targetId", reason, status,
+				created_at AS "createdAt", expires_at AS "expiresAt"
+			FROM reports r WHERE id < :beforeId AND (expires_at > statement_timestamp() OR EXISTS (
+				SELECT 1 FROM report_evidence e WHERE e.report_id = r.id AND e.expires_at > statement_timestamp()
+			))
+			ORDER BY id DESC LIMIT :size
+			""", nativeQuery = true)
+	List<ReportSummary> listAdminReports(long beforeId, int size);
+
+	@Query(value = """
+			SELECT id, target_type AS "targetType", target_id AS "targetId", reason, status,
+				created_at AS "createdAt", expires_at AS "expiresAt", description
+			FROM reports r WHERE id = :reportId AND (expires_at > statement_timestamp() OR EXISTS (
+				SELECT 1 FROM report_evidence e WHERE e.report_id = r.id AND e.expires_at > statement_timestamp()
+			))
+			""", nativeQuery = true)
+	Optional<ReportDetail> findAdminReport(long reportId);
+
+	@Query(value = """
+			SELECT e.id, e.sequence_no AS "sequence", CAST(e.snapshot_data->>'messageId' AS bigint) AS "messageId",
+				CAST(e.snapshot_data->>'senderUserId' AS bigint) AS "senderUserId",
+				e.snapshot_data->>'content' AS content,
+				CAST(e.snapshot_data->>'createdAt' AS timestamptz) AS "sentAt",
+				CAST(e.snapshot_data->>'deleted' AS boolean) AS deleted,
+				CAST(e.snapshot_data->>'target' AS boolean) AS "reportedMessage",
+				(SELECT CAST(count(*) AS integer) FROM report_evidence_images i WHERE i.evidence_id = e.id) AS "imageCount",
+				e.expires_at AS "expiresAt"
+			FROM report_evidence e
+			WHERE e.report_id = :reportId AND e.evidence_type = 'CHAT_MESSAGE' AND e.expires_at > statement_timestamp()
+			ORDER BY e.sequence_no
+			""", nativeQuery = true)
+	List<MessageEvidence> findMessageEvidence(long reportId);
+
+	@Query(value = """
+			SELECT i.data FROM report_evidence_images i JOIN report_evidence e ON e.id = i.evidence_id
+			JOIN reports r ON r.id = e.report_id
+			WHERE r.id = :reportId AND e.id = :evidenceId AND i.display_order = :position
+				AND e.evidence_type = 'CHAT_MESSAGE' AND e.expires_at > statement_timestamp()
+			""", nativeQuery = true)
+	Optional<byte[]> findEvidenceImage(long reportId, long evidenceId, short position);
+
+	@Modifying
+	@Query(value = """
+			INSERT INTO admin_audit_logs (admin_id, action, target_type, target_id, details, created_at)
+			VALUES (:adminId, :action, 'REPORT', :reportId,
+				jsonb_strip_nulls(jsonb_build_object('evidenceId', CAST(:evidenceId AS bigint),
+					'position', CAST(:position AS smallint))), statement_timestamp())
+			""", nativeQuery = true)
+	void auditReportRead(long adminId, String action, long reportId, Long evidenceId, Short position);
+
+	interface ReportSummary {
+		long getId();
+		String getTargetType();
+		long getTargetId();
+		String getReason();
+		String getStatus();
+		Instant getCreatedAt();
+		Instant getExpiresAt();
+	}
+
+	interface ReportDetail extends ReportSummary {
+		String getDescription();
+	}
+
+	interface MessageEvidence {
+		long getId();
+		short getSequence();
+		long getMessageId();
+		Long getSenderUserId();
+		String getContent();
+		Instant getSentAt();
+		boolean getDeleted();
+		boolean getReportedMessage();
+		int getImageCount();
+		Instant getExpiresAt();
+	}
 	@Modifying
 	@Query(value = """
 			DELETE FROM report_evidence WHERE id IN (

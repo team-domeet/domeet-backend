@@ -20,6 +20,8 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 
 ## 구현 문서와 계약 초안
 
+운영자 신고 목록·상세 및 증거 사진 조회는 [ADMIN-002 운영자 신고 조회](admin-report-read.md)를 참고한다.
+
 자동 생성 문서는 실제 Controller가 구현한 `/api/v1/**` 요청만 표시한다. 별도 YAML은 기능별 계약 검토용이며 Swagger UI에 병합하지 않는다.
 
 | API | 현재 구현 범위 |
