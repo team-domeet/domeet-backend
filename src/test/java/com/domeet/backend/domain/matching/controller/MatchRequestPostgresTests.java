@@ -605,6 +605,16 @@ class MatchRequestPostgresTests {
 				.andExpect(status().isCreated());
 		long messageId = jdbc.sql("SELECT id FROM chat_messages WHERE chat_room_id=:roomId")
 				.param("roomId", roomId).query(Long.class).single();
+		var png = new java.io.ByteArrayOutputStream();
+		javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_RGB), "PNG", png);
+		var photo = new org.springframework.mock.web.MockMultipartFile("photos", "fixture.png", "image/png", png.toByteArray());
+		var photoSent = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+				.multipart("/api/v1/chat-rooms/{roomId}/photo-messages", roomId).file(photo)
+				.param("clientMessageId", UUID.randomUUID().toString()).header("Authorization", sender))
+				.andExpect(status().isCreated()).andReturn().getResponse();
+		long photoMessageId = tools.jackson.databind.json.JsonMapper.shared().readTree(photoSent.getContentAsString()).path("id").asLong();
+		String photoPath = "/api/v1/chat-rooms/{roomId}/messages/{messageId}/photos/{position}";
+		mvc.perform(get(photoPath, roomId, photoMessageId, 1).header("Authorization", departing)).andExpect(status().isOk());
 		var searchPath = "/api/v1/chat-rooms/{roomId}/messages/search";
 		var sourcePath = "/api/v1/chat-rooms/{roomId}/messages/{messageId}";
 		mvc.perform(get(searchPath, roomId).header("Authorization", departing).param("keyword", "fixture"))
@@ -679,6 +689,9 @@ class MatchRequestPostgresTests {
 		assertEquals(2, jdbc.sql("SELECT count(*) FROM group_members WHERE group_id=:id AND left_at IS NULL")
 				.param("id", targetGroup).query(Integer.class).single());
 		mvc.perform(get(sourcePath, roomId, messageId).header("Authorization", sender)).andExpect(status().isNotFound());
+		mvc.perform(get(photoPath, roomId, photoMessageId, 1).header("Authorization", sender)).andExpect(status().isNotFound());
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM chat_message_images WHERE message_id=:id")
+				.param("id", photoMessageId).query(Integer.class).single());
 		mvc.perform(put(invitePath, roomId, targetUserId).header("Authorization", sender)).andExpect(status().isNotFound());
 		mvc.perform(get(candidatesPath, roomId).header("Authorization", sender)).andExpect(status().isNotFound());
 		mvc.perform(get("/api/v1/notifications").header("Authorization", departing))

@@ -25,6 +25,8 @@ public class ChatMessage {
 	private UUID clientMessageId;
 	@Column(columnDefinition = "text")
 	private String content;
+	private short imageCount;
+	private String imageDigest;
 	@Column(name = "is_deleted", nullable = false)
 	private boolean deleted;
 	@Column(name = "deleted_at")
@@ -47,6 +49,22 @@ public class ChatMessage {
 		return id;
 	}
 
+	public static ChatMessage photo(long roomId, long senderId, UUID clientMessageId, short imageCount,
+			String imageDigest, Instant at) {
+		var message = new ChatMessage(roomId, senderId, clientMessageId, "사진", at);
+		message.imageCount = imageCount;
+		message.imageDigest = imageDigest;
+		return message;
+	}
+
+	public int getImageCount() {
+		return imageCount;
+	}
+
+	public boolean matchesImages(String digest) {
+		return digest.equals(imageDigest);
+	}
+
 	public String getContent() {
 		return content;
 	}
@@ -61,6 +79,8 @@ public class ChatMessage {
 
 	public void deleteForEveryone(Instant deletedAt) {
 		this.content = null;
+		this.imageCount = 0;
+		this.imageDigest = null;
 		this.deleted = true;
 		this.deletedAt = deletedAt;
 	}

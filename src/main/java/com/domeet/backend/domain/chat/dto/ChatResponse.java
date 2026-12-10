@@ -31,7 +31,12 @@ public final class ChatResponse {
 			@Schema(description = "텍스트 메시지 본문") String content,
 			@Schema(description = "메시지 전송 시각") Instant createdAt,
 			@Schema(description = "발신자를 제외한 발송 당시 참여자 중 아직 읽지 않은 수", minimum = "0",
-					requiredMode = Schema.RequiredMode.REQUIRED) long unreadParticipantCount) {
+						requiredMode = Schema.RequiredMode.REQUIRED) long unreadParticipantCount,
+			@Schema(description = "다운로드할 사진 수. 텍스트·삭제 메시지는 0") int imageCount) {
+	}
+
+	@Schema(name = "ChatPhotoMessageResponse")
+	public record SentPhoto(long id, long roomId, UUID clientMessageId, int imageCount, Instant createdAt) {
 	}
 	@Schema(name = "ChatTextMessageResponse")
 	public record SentMessage(

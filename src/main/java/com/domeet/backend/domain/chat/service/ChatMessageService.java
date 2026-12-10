@@ -2,12 +2,14 @@ package com.domeet.backend.domain.chat.service;
 
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.chat.entity.ChatMessage;
+import com.domeet.backend.domain.chat.entity.ChatMessageImage;
 import com.domeet.backend.domain.chat.entity.ChatLeaveReason;
 import com.domeet.backend.domain.chat.entity.ChatReadPosition;
 import com.domeet.backend.domain.chat.entity.GroupChatMember;
 import com.domeet.backend.domain.chat.entity.GroupChatRoom;
 import com.domeet.backend.domain.chat.entity.ChatRoomType;
 import com.domeet.backend.domain.chat.repository.ChatMessageRepository;
+import com.domeet.backend.domain.chat.repository.ChatMessageImageRepository;
 import com.domeet.backend.domain.chat.repository.ChatReadPositionRepository;
 import com.domeet.backend.domain.chat.repository.GroupChatMemberRepository;
 import com.domeet.backend.domain.chat.repository.GroupChatRoomRepository;
@@ -21,6 +23,10 @@ import com.domeet.backend.domain.notification.service.NotificationService;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
+import com.domeet.backend.global.image.JpegNormalizer;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -31,6 +37,7 @@ import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class ChatMessageService {
@@ -48,11 +55,12 @@ public class ChatMessageService {
 	private final MatchRequestRepository matchRequests;
 	private final NotificationService notifications;
 	private final OfficialChatClosureService closure;
+	private final ChatMessageImageRepository images;
 
 	public ChatMessageService(LoginSessionService sessions, GroupChatRoomRepository rooms, GroupRepository groups,
 			GroupMemberRepository groupMembers, GroupChatMemberRepository participants, ChatMessageRepository messages,
 			ChatReadPositionRepository readPositions, DatabaseClock clock, MatchRequestRepository matchRequests,
-			NotificationService notifications, OfficialChatClosureService closure) {
+			NotificationService notifications, OfficialChatClosureService closure, ChatMessageImageRepository images) {
 		this.sessions = sessions;
 		this.rooms = rooms;
 		this.groups = groups;
@@ -64,6 +72,7 @@ public class ChatMessageService {
 		this.matchRequests = matchRequests;
 		this.notifications = notifications;
 		this.closure = closure;
+		this.images = images;
 	}
 
 	@Transactional
@@ -75,10 +84,58 @@ public class ChatMessageService {
 		if (message.isDeleted()) {
 			throw new CustomException(ErrorCode.CHAT_MESSAGE_DELETED);
 		}
-		if (!message.getContent().equals(content)) {
+		if (message.getImageCount() != 0 || !message.getContent().equals(content)) {
 			throw new CustomException(ErrorCode.CHAT_MESSAGE_ID_CONFLICT);
 		}
 		return new SentMessage(message.getId(), roomId, clientMessageId, message.getContent(), message.getCreatedAt());
+	}
+
+	@Transactional
+	public SentPhoto sendPhotos(String authorization, long roomId, UUID clientMessageId, List<MultipartFile> photos) {
+		sessions.requireActiveMember(authorization);
+		if (photos.isEmpty() || photos.size() > 10 || photos.stream().anyMatch(
+				photo -> photo.isEmpty() || photo.getSize() > 10L * 1024 * 1024)) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		var normalized = photos.stream().map(photo -> JpegNormalizer.normalize(photo, true)).toList();
+		String digest = imageDigest(normalized);
+		var access = lockActiveParticipation(authorization, roomId);
+		long senderId = access.participant().getId();
+		var existing = messages.findByChatRoomIdAndSenderParticipantIdAndClientMessageId(roomId, senderId, clientMessageId);
+		ChatMessage message;
+		if (existing.isPresent()) {
+			message = existing.get();
+			if (message.isDeleted()) {
+				throw new CustomException(ErrorCode.CHAT_MESSAGE_DELETED);
+			}
+			if (!message.matchesImages(digest)) {
+				throw new CustomException(ErrorCode.CHAT_MESSAGE_ID_CONFLICT);
+			}
+		} else {
+			message = messages.save(ChatMessage.photo(roomId, senderId, clientMessageId, (short) normalized.size(), digest, access.now()));
+			for (short position = 1; position <= normalized.size(); position++) {
+				images.save(new ChatMessageImage(message.getId(), position, normalized.get(position - 1), access.now()));
+			}
+		}
+		return new SentPhoto(message.getId(), roomId, clientMessageId, message.getImageCount(), message.getCreatedAt());
+	}
+
+	@Transactional(readOnly = true)
+	public byte[] readPhoto(String authorization, long roomId, long messageId, short position) {
+		long userId = sessions.requireActiveMember(authorization);
+		return messages.findVisibleImage(roomId, userId, GroupStatus.ACTIVE, messageId, position)
+				.orElseThrow(() -> new CustomException(ErrorCode.CHAT_MESSAGE_NOT_FOUND));
+	}
+
+	private String imageDigest(List<JpegNormalizer.Image> normalized) {
+		try {
+			var combined = MessageDigest.getInstance("SHA-256");
+			var perImage = MessageDigest.getInstance("SHA-256");
+			normalized.forEach(image -> combined.update(perImage.digest(image.data())));
+			return HexFormat.of().formatHex(combined.digest());
+		} catch (NoSuchAlgorithmException exception) {
+			throw new IllegalStateException(exception);
+		}
 	}
 
 	@Transactional
@@ -95,6 +152,9 @@ public class ChatMessageService {
 		}
 		if (access.now().isAfter(message.getCreatedAt().plus(DELETION_WINDOW))) {
 			throw new CustomException(ErrorCode.CHAT_MESSAGE_DELETE_EXPIRED);
+		}
+		if (message.getImageCount() > 0) {
+			images.deleteForMessage(messageId);
 		}
 		message.deleteForEveryone(access.now());
 	}
@@ -205,6 +265,9 @@ public class ChatMessageService {
 	public record SentMessage(long id, long roomId, UUID clientMessageId, String content, Instant createdAt) {
 	}
 
+	public record SentPhoto(long id, long roomId, UUID clientMessageId, int imageCount, Instant createdAt) {
+	}
+
 	@Transactional(readOnly = true)
 	public History listHistory(String authorization, long roomId, String cursor) {
 		long userId = sessions.requireActiveMember(authorization);
@@ -278,7 +341,7 @@ public class ChatMessageService {
 	private HistoryMessage historyMessage(ChatMessageRepository.HistoryRow row) {
 		return new HistoryMessage(row.getId(), row.getSenderUserId(),
 				row.getContent() == null ? ChatMessage.DELETED_CONTENT : row.getContent(), row.getCreatedAt(),
-				row.getUnreadParticipantCount());
+				row.getUnreadParticipantCount(), row.getImageCount());
 	}
 
 	private HistoryCursor decodeCursor(long roomId, String cursor) {
@@ -317,6 +380,7 @@ public class ChatMessageService {
 	public record MessageSync(List<HistoryMessage> messages, Long nextAfterMessageId) {
 	}
 
-	public record HistoryMessage(long id, long senderUserId, String content, Instant createdAt, long unreadParticipantCount) {
+	public record HistoryMessage(long id, long senderUserId, String content, Instant createdAt, long unreadParticipantCount,
+			int imageCount) {
 	}
 }

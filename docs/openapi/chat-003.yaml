@@ -127,12 +127,13 @@ components:
         nextCursor: {type: string, nullable: true}
     ChatHistoryMessage:
       type: object
-      required: [id, senderUserId, content, createdAt, unreadParticipantCount]
+      required: [id, senderUserId, content, createdAt, unreadParticipantCount, imageCount]
       properties:
         id: {type: integer, format: int64}
         senderUserId: {type: integer, format: int64}
         content: {type: string, description: 삭제된 메시지는 삭제 안내 문구 반환.}
         createdAt: {type: string, format: date-time}
+        imageCount: {type: integer, minimum: 0, maximum: 10, description: 텍스트 및 삭제된 메시지는 0.}
         unreadParticipantCount:
           type: integer
           format: int64

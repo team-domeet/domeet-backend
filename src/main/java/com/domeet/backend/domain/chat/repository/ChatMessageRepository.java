@@ -20,6 +20,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 	// Keep the access check and message page in the same database snapshot; a null message ID means an authorized empty page.
 	String MESSAGE_FIELDS = """
 			select message.id as id, sender.userId as senderUserId, message.content as content, message.createdAt as createdAt,
+				message.imageCount as imageCount,
 				(select count(recipient.id) from GroupChatMember recipient
 				 left join ChatReadPosition position on position.participantId = recipient.id
 				 left join position.lastReadMessage lastRead
@@ -78,7 +79,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
 	@Query(MESSAGE_FIELDS + ACTIVE_ROOM + """
 			left join ChatMessage message on message.chatRoomId = room.id and message.createdAt >= viewer.joinedAt
-				and message.deleted = false and locate(lower(:keyword), lower(message.content)) > 0
+				and message.deleted = false and message.imageCount = 0 and locate(lower(:keyword), lower(message.content)) > 0
 				and (:firstPage = true or message.createdAt < :beforeTime
 					or (message.createdAt = :beforeTime and message.id < :beforeId))
 			""" + ACTIVE_VIEWER + """
@@ -89,14 +90,22 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
 	@Query(MESSAGE_FIELDS + ACTIVE_ROOM + """
 			left join ChatMessage message on message.id = :messageId and message.chatRoomId = room.id
-				and message.createdAt >= viewer.joinedAt and message.deleted = false and message.content is not null
+				and message.createdAt >= viewer.joinedAt and message.deleted = false and message.imageCount = 0 and message.content is not null
 			""" + ACTIVE_VIEWER)
 	Optional<HistoryRow> findSearchSource(long roomId, long userId, GroupStatus status, long messageId);
+
+	@Query("select image.data " + ACTIVE_ROOM + """
+			join ChatMessage message on message.id = :messageId and message.chatRoomId = room.id
+				and message.createdAt >= viewer.joinedAt and message.deleted = false
+			join ChatMessageImage image on image.messageId = message.id and image.displayOrder = :position
+			""" + ACTIVE_VIEWER)
+	Optional<byte[]> findVisibleImage(long roomId, long userId, GroupStatus status, long messageId, short position);
 
 	interface HistoryRow {
 		Long getId();
 		Long getSenderUserId();
 		String getContent();
+		int getImageCount();
 		Instant getCreatedAt();
 		long getUnreadParticipantCount();
 	}

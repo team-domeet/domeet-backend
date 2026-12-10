@@ -4,7 +4,7 @@ spring:
   servlet:
     multipart:
       max-file-size: 10MB
-      max-request-size: 11MB
+      max-request-size: 101MB
   datasource:
     url: jdbc:postgresql://127.0.0.1:5432/domeet
     username: domeet

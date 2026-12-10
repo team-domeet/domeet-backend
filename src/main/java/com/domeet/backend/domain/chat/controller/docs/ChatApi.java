@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import java.util.List;
+import java.util.UUID;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -25,9 +26,35 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
 
 @RequestMapping("/api/v1/chat-rooms")
 public interface ChatApi {
+
+	@Operation(operationId = "sendChatPhotos", summary = "채팅 사진 메시지 전송",
+			description = "사진은 한 메시지에 1~10장, 원본 장당 최대 10MB다. 같은 전송 키로 동일 사진을 재전송하면 기존 메시지를 반환한다.",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "201", description = "사진 메시지 저장")
+	@ApiResponse(responseCode = "400", description = "잘못된 사진 또는 요청")
+	@ApiResponse(responseCode = "404", description = "채팅방 접근 불가")
+	@ApiResponse(responseCode = "409", description = "전송 키 충돌 또는 삭제된 메시지")
+	@PostMapping(path = "/{roomId}/photo-messages", consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<ChatResponse.SentPhoto> sendPhotos(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("roomId") long roomId, @RequestParam("clientMessageId") UUID clientMessageId,
+			@RequestPart("photos") List<MultipartFile> photos);
+
+	@Operation(operationId = "readChatPhoto", summary = "채팅 사진 다운로드",
+			description = "현재 참여 구간에 속한 메시지의 1부터 시작하는 사진 순서를 지정한다.",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "200", description = "최적화 JPEG", content = @Content(mediaType = MediaType.IMAGE_JPEG_VALUE,
+			schema = @Schema(type = "string", format = "binary")))
+	@ApiResponse(responseCode = "404", description = "조회할 수 없는 사진")
+	@GetMapping(path = "/{roomId}/messages/{messageId}/photos/{position}", produces = MediaType.IMAGE_JPEG_VALUE)
+	ResponseEntity<byte[]> readPhoto(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("roomId") long roomId, @PathVariable("messageId") long messageId, @PathVariable("position") short position);
 	@Operation(operationId = "listOfficialChatReinviteCandidates", summary = "공식 매칭 채팅방 재초대 대상 조회",
 			description = "같은 그룹 소속을 유지한 활성 회원 중 현재 공식방에 재초대할 수 있는 대상만 반환한다.",
 			security = @SecurityRequirement(name = "accessBearer"))
