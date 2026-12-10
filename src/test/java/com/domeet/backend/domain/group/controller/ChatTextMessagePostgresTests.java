@@ -1,6 +1,9 @@
 package com.domeet.backend.domain.group.controller;
 
 import java.util.Map;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import javax.imageio.ImageIO;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -9,18 +12,67 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 class ChatTextMessagePostgresTests extends GroupTestSupport {
+	@Test
+	void sendsPhotosAtomicallyAndRevokesDownloadsAfterDeletion() throws Exception {
+		long roomId = roomId(seedGroupWithChat(900000001));
+		String auth = authorization(900000001);
+		String clientId = UUID.randomUUID().toString();
+		var png = new ByteArrayOutputStream();
+		ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "PNG", png);
+		var photo = new MockMultipartFile("photos", "fixture.png", "image/png", png.toByteArray());
+		var sendPath = "/api/v1/chat-rooms/{roomId}/photo-messages";
+		var badPhoto = new MockMultipartFile("photos", "bad.png", "image/png", new byte[] {1});
+		mvc.perform(multipart(sendPath, roomId).file(photo).file(badPhoto).param("clientMessageId", clientId)
+						.header("Authorization", auth)).andExpect(status().isBadRequest());
+
+		var sent = mvc.perform(multipart(sendPath, roomId).file(photo).file(photo).param("clientMessageId", clientId)
+						.header("Authorization", auth))
+				.andExpect(status().isCreated()).andExpect(jsonPath("$.imageCount").value(2))
+				.andReturn().getResponse();
+		long messageId = JsonMapper.shared().readTree(sent.getContentAsString()).path("id").asLong();
+		mvc.perform(multipart(sendPath, roomId).file(photo).file(photo).param("clientMessageId", clientId)
+						.header("Authorization", auth))
+				.andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(messageId));
+		mvc.perform(multipart(sendPath, roomId).file(photo).param("clientMessageId", clientId)
+						.header("Authorization", auth)).andExpect(status().isConflict());
+		var downloadPath = "/api/v1/chat-rooms/{roomId}/messages/{messageId}/photos/{position}";
+		mvc.perform(get(downloadPath, roomId, messageId, 2).header("Authorization", authorization(900000002)))
+				.andExpect(status().isNotFound());
+		mvc.perform(get(downloadPath, roomId, messageId, 2).header("Authorization", auth))
+				.andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_JPEG));
+		mvc.perform(get("/api/v1/chat-rooms/{roomId}/messages", roomId).header("Authorization", auth))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.messages[0].imageCount").value(2));
+		mvc.perform(delete("/api/v1/chat-rooms/{roomId}/messages/{messageId}", roomId, messageId)
+				.header("Authorization", auth)).andExpect(status().isNoContent());
+		mvc.perform(get(downloadPath, roomId, messageId, 2).header("Authorization", auth))
+				.andExpect(status().isNotFound());
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM chat_message_images WHERE message_id=:id")
+				.param("id", messageId).query(Integer.class).single());
+		var many = multipart(sendPath, roomId).param("clientMessageId", UUID.randomUUID().toString())
+				.header("Authorization", auth);
+		for (int i = 0; i < 10; i++) {
+			many.file(photo);
+		}
+		mvc.perform(many).andExpect(status().isCreated()).andExpect(jsonPath("$.imageCount").value(10));
+		mvc.perform(many.file(photo)).andExpect(status().isBadRequest());
+	}
 	@Test
 	void sendsTextAndReturnsTheOriginalResultOnRetry() throws Exception {
 		long roomId = roomId(seedGroupWithChat(900000001));

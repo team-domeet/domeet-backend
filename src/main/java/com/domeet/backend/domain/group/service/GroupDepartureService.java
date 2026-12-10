@@ -168,6 +168,7 @@ public class GroupDepartureService {
 	}
 
 	private void disband(Group group, Instant disbandedAt) {
+		chats.closeGroupRoom(group.getId(), disbandedAt);
 		long groupId = group.getId();
 		disbandments.endActiveVotes(groupId, disbandedAt);
 		disbandments.removeFromDiscovery(groupId);
