@@ -1,8 +1,10 @@
 package com.domeet.backend.domain.admin.controller;
 
-import com.domeet.backend.domain.admin.service.TemporaryRestrictionService;
+import com.domeet.backend.domain.admin.service.TemporaryRestrictionExpiration;
 import com.domeet.backend.domain.auth.service.LoginSessionService;
+import jakarta.persistence.EntityManager;
 import java.util.Base64;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -17,6 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -34,9 +37,11 @@ class TemporaryRestrictionPostgresTests {
 	@Autowired
 	private JdbcClient jdbc;
 	@Autowired
+	private EntityManager entityManager;
+	@Autowired
 	private LoginSessionService sessions;
 	@Autowired
-	private TemporaryRestrictionService restrictions;
+	private TemporaryRestrictionExpiration restrictions;
 
 	@DynamicPropertySource
 	static void signingKey(DynamicPropertyRegistry registry) {
@@ -98,6 +103,77 @@ class TemporaryRestrictionPostgresTests {
 						.contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isCreated()).andReturn().getResponse();
 		return JsonMapper.shared().readTree(response.getContentAsString()).path("id").asLong();
+	}
+
+	@Test
+	void succeedsByJoinOrderAndRestoresTheRegularLeaderAfterExpiry() throws Exception {
+		String admin = operatorAuthorization();
+		long leader = createUser();
+		long earlier = createUser();
+		long later = createUser();
+		long groupId = createGroup(leader);
+		addMember(groupId, leader, 4);
+		addMember(groupId, later, 1);
+		addMember(groupId, earlier, 3);
+		String earlierAuth = authorization(earlier);
+		String laterAuth = authorization(later);
+		String request = "{\"reason\":\"investigation\",\"days\":1}";
+		long leaderRestriction = start(admin, leader, request);
+		assertThat(actingLeader(groupId)).isEqualTo(earlier);
+		mvc.perform(post("/api/v1/groups/{groupId}/invitations", groupId).header("Authorization", earlierAuth))
+				.andExpect(status().isForbidden());
+		long earlierRestriction = start(admin, earlier, request);
+		assertThat(actingLeader(groupId)).isEqualTo(later);
+		mvc.perform(post(RELEASE, earlier, earlierRestriction).header("Authorization", admin)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"released\"}"))
+				.andExpect(status().isNoContent());
+		assertThat(actingLeader(groupId)).isEqualTo(later);
+		mvc.perform(delete("/api/v1/groups/{groupId}/members/me", groupId).header("Authorization", laterAuth))
+				.andExpect(status().isNoContent());
+		assertThat(actingLeader(groupId)).isEqualTo(earlier);
+		mvc.perform(delete("/api/v1/groups/{groupId}/members/me", groupId).header("Authorization", earlierAuth))
+				.andExpect(status().isNoContent());
+		assertThat(actingLeader(groupId)).isNull();
+		assertThat(jdbc.sql("SELECT status FROM groups WHERE id = :id").param("id", groupId)
+				.query(String.class).single()).isEqualTo("ACTIVE");
+		addMember(groupId, earlier, 0);
+		addMember(groupId, later, 0);
+		start(admin, earlier, request);
+		assertThat(actingLeader(groupId)).isEqualTo(later);
+		jdbc.sql("""
+				UPDATE user_sanctions SET starts_at = statement_timestamp() - INTERVAL '1 day',
+					ends_at = statement_timestamp() WHERE id = :id
+				""").param("id", leaderRestriction).update();
+		restrictions.expire();
+		assertThat(actingLeader(groupId)).isNull();
+		mvc.perform(post("/api/v1/groups/{groupId}/invitations", groupId)
+				.header("Authorization", authorization(leader))).andExpect(status().isCreated());
+	}
+
+	private Long actingLeader(long groupId) {
+		entityManager.flush();
+		return jdbc.sql("SELECT acting_leader_user_id FROM groups WHERE id = :id")
+				.param("id", groupId).query(Long.class).optional().orElse(null);
+	}
+
+	private long createGroup(long leader) {
+		jdbc.sql("""
+				INSERT INTO regions (code, name, level, is_active) VALUES ('test-acting-dong', '테스트동', 'EUPMYEONDONG', true)
+				ON CONFLICT (code) DO NOTHING
+				""").update();
+		return jdbc.sql("""
+				INSERT INTO groups (name, region_code, leader_user_id, status, creation_request_id, creation_request_hash)
+				VALUES ('테스트 그룹', 'test-acting-dong', :leader, 'ACTIVE', :requestId, :hash)
+				RETURNING id
+				""").param("leader", leader).param("requestId", UUID.randomUUID()).param("hash", "a".repeat(64))
+				.query(Long.class).single();
+	}
+
+	private void addMember(long groupId, long userId, int daysAgo) {
+		jdbc.sql("""
+				INSERT INTO group_members (group_id, user_id, joined_at)
+				VALUES (:groupId, :userId, statement_timestamp() - :days * INTERVAL '1 day')
+				""").param("groupId", groupId).param("userId", userId).param("days", daysAgo).update();
 	}
 
 	private String operatorAuthorization() {

@@ -72,6 +72,15 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 			""", nativeQuery = true)
 	List<VoteEligibilityCandidate> findVoteEligibilityCandidates(long groupId, Instant now);
 
+	@Query(value = """
+			SELECT m.user_id FROM group_members m JOIN users u ON u.id = m.user_id
+			WHERE m.group_id = :groupId AND m.left_at IS NULL AND u.status = 'ACTIVE'
+				AND NOT EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id = m.user_id
+					AND s.status = 'ACTIVE' AND s.starts_at <= :now AND s.ends_at > :now)
+			ORDER BY m.joined_at, m.id
+			""", nativeQuery = true)
+	List<Long> findActingLeadershipCandidates(long groupId, Instant now);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select m from GroupMember m where m.groupId = :groupId and m.userId = :userId and m.leftAt is null")
 	java.util.Optional<GroupMember> lockActiveMembership(long groupId, long userId);

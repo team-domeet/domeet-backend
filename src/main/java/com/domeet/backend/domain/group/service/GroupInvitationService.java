@@ -37,10 +37,12 @@ public class GroupInvitationService {
 	private final GroupMembershipEligibility eligibility;
 	private final GroupChatMemberAdder chats;
 	private final GroupMemberAddedEffects memberAddedEffects;
+	private final GroupActingLeadership leadership;
 
 	public GroupInvitationService(LoginSessionService sessions, GroupRepository groups,
 			GroupInvitationRepository invitations, DatabaseClock clock, UserRepository users, GroupMemberRepository members,
-			GroupMembershipEligibility eligibility, GroupChatMemberAdder chats, GroupMemberAddedEffects memberAddedEffects) {
+			GroupMembershipEligibility eligibility, GroupChatMemberAdder chats, GroupMemberAddedEffects memberAddedEffects,
+			GroupActingLeadership leadership) {
 		this.sessions = sessions;
 		this.groups = groups;
 		this.invitations = invitations;
@@ -50,17 +52,19 @@ public class GroupInvitationService {
 		this.eligibility = eligibility;
 		this.chats = chats;
 		this.memberAddedEffects = memberAddedEffects;
+		this.leadership = leadership;
 	}
 
 	@Transactional
 	public InviteCreated issue(String authorization, long groupId) {
 		long userId = sessions.requireActiveMember(authorization);
-		Long leaderId = groups.findLeaderIdByIdAndStatus(groupId, GroupStatus.ACTIVE)
+		var group = groups.lockByIdAndStatus(groupId, GroupStatus.ACTIVE)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
-		if (leaderId != userId) {
+		if (group.getLeaderUserId() != userId) {
 			throw new CustomException(ErrorCode.GROUP_INVITATION_ISSUE_FORBIDDEN);
 		}
 		Instant createdAt = clock.statementTime();
+		sessions.requireActiveMember(authorization, createdAt);
 		String token = newToken();
 		Instant expiresAt = createdAt.plus(INVITATION_LIFETIME);
 		invitations.saveAndFlush(new GroupInvitation(groupId, userId, hash(token), expiresAt, createdAt));
@@ -96,7 +100,7 @@ public class GroupInvitationService {
 		users.lockById(userId).filter(user -> user.getStatus() == UserStatus.ACTIVE)
 				.orElseThrow(() -> new CustomException(ErrorCode.INVALID_ACCESS_TOKEN));
 		sessions.requireActiveMember(authorization);
-		groups.lockByIdAndStatus(candidate.getGroupId(), GroupStatus.ACTIVE)
+		var group = groups.lockByIdAndStatus(candidate.getGroupId(), GroupStatus.ACTIVE)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
 		var invitation = invitations.lockByTokenHash(tokenHash)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_INVITATION_NOT_FOUND));
@@ -123,6 +127,7 @@ public class GroupInvitationService {
 			throw new CustomException(ErrorCode.GROUP_MEMBERSHIP_LIMIT_EXCEEDED);
 		}
 		members.saveAndFlush(new GroupMember(candidate.getGroupId(), userId, joinedAt));
+		leadership.reconcileLockedGroup(group, joinedAt);
 		invitation.consume(userId, joinedAt);
 		invitations.saveAndFlush(invitation);
 		chats.addMember(candidate.getGroupId(), userId, joinedAt);

@@ -2,9 +2,11 @@ package com.domeet.backend.domain.admin.service;
 
 import com.domeet.backend.domain.admin.repository.UserSanctionRepository;
 import com.domeet.backend.domain.auth.service.LoginSessionService;
+import com.domeet.backend.domain.group.entity.Group;
 import com.domeet.backend.domain.group.enums.GroupStatus;
 import com.domeet.backend.domain.group.repository.GroupMemberRepository;
 import com.domeet.backend.domain.group.repository.GroupRepository;
+import com.domeet.backend.domain.group.service.GroupActingLeadership;
 import com.domeet.backend.domain.matching.service.MatchRequestService;
 import com.domeet.backend.domain.report.repository.ReportRepository;
 import com.domeet.backend.domain.user.enums.UserStatus;
@@ -14,8 +16,8 @@ import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,18 +29,20 @@ public class TemporaryRestrictionService {
 	private final UserRepository users;
 	private final GroupMemberRepository members;
 	private final GroupRepository groups;
+	private final GroupActingLeadership leadership;
 	private final MatchRequestService matching;
 	private final DatabaseClock clock;
 
 	public TemporaryRestrictionService(UserSanctionRepository sanctions, LoginSessionService sessions,
 			ReportRepository reports, UserRepository users, GroupMemberRepository members, GroupRepository groups,
-			MatchRequestService matching, DatabaseClock clock) {
+			GroupActingLeadership leadership, MatchRequestService matching, DatabaseClock clock) {
 		this.sanctions = sanctions;
 		this.sessions = sessions;
 		this.reports = reports;
 		this.users = users;
 		this.members = members;
 		this.groups = groups;
+		this.leadership = leadership;
 		this.matching = matching;
 		this.clock = clock;
 	}
@@ -47,15 +51,14 @@ public class TemporaryRestrictionService {
 	public Restriction start(String authorization, long userId, int days, String reason) {
 		long adminId = requireAdmin(authorization);
 		lockActiveUser(userId);
-		// Match creation snapshots eligibility under the same group locks.
-		var groupIds = members.findActiveGroupIdsNewestFirst(userId).stream().sorted()
-				.filter(groupId -> groups.lockByIdAndStatus(groupId, GroupStatus.ACTIVE).isPresent()).toList();
+		var lockedGroups = lockMemberGroups(userId);
 		Instant now = clock.statementTime();
 		Instant endsAt = now.plus(days, ChronoUnit.DAYS);
 		sanctions.expireForUser(userId, now);
 		long id = sanctions.startRestriction(userId, adminId, reason, now, endsAt)
 				.orElseThrow(() -> new CustomException(ErrorCode.TEMP_RESTRICTION_ALREADY_ACTIVE));
-		matching.restrictVotingEligibility(groupIds, userId, now);
+		lockedGroups.forEach(group -> leadership.reconcileLockedGroup(group, now));
+		matching.restrictVotingEligibility(lockedGroups.stream().map(Group::getId).toList(), userId, now);
 		sanctions.audit(adminId, "START_TEMP_RESTRICTION", id, now);
 		return new Restriction(id, now, endsAt);
 	}
@@ -64,10 +67,12 @@ public class TemporaryRestrictionService {
 	public void release(String authorization, long userId, long id, String reason) {
 		long adminId = requireAdmin(authorization);
 		lockActiveUser(userId);
+		var lockedGroups = lockMemberGroups(userId);
 		Instant now = clock.statementTime();
 		if (sanctions.releaseRestriction(userId, id, adminId, reason, now) == 0) {
 			throw new CustomException(ErrorCode.TEMP_RESTRICTION_NOT_FOUND);
 		}
+		lockedGroups.forEach(group -> leadership.reconcileLockedGroup(group, now));
 		sanctions.audit(adminId, "RELEASE_TEMP_RESTRICTION", id, now);
 	}
 
@@ -79,10 +84,22 @@ public class TemporaryRestrictionService {
 				.map(row -> new Restriction(row.getId(), row.getStartsAt(), row.getEndsAt()));
 	}
 
-	@Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
 	@Transactional
-	public void expire() {
-		sanctions.expireBatch(clock.statementTime());
+	public void expireForUser(long userId) {
+		if (users.lockById(userId).isEmpty()) {
+			return;
+		}
+		var lockedGroups = lockMemberGroups(userId);
+		Instant now = clock.statementTime();
+		if (sanctions.expireForUser(userId, now) > 0) {
+			lockedGroups.forEach(group -> leadership.reconcileLockedGroup(group, now));
+		}
+	}
+
+	private List<Group> lockMemberGroups(long userId) {
+		// Restriction, membership changes and match snapshots share the group locks.
+		return members.findActiveGroupIdsNewestFirst(userId).stream().sorted()
+				.flatMap(groupId -> groups.lockByIdAndStatus(groupId, GroupStatus.ACTIVE).stream()).toList();
 	}
 
 	private long requireAdmin(String authorization) {

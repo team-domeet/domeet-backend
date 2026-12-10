@@ -2,6 +2,7 @@ package com.domeet.backend.domain.admin.repository;
 
 import com.domeet.backend.domain.admin.entity.UserSanction;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -25,15 +26,13 @@ public interface UserSanctionRepository extends JpaRepository<UserSanction, Long
 			UPDATE user_sanctions SET status = 'EXPIRED', released_at = ends_at
 			WHERE user_id = :userId AND status = 'ACTIVE' AND ends_at <= :now
 			""", nativeQuery = true)
-	void expireForUser(long userId, Instant now);
+	int expireForUser(long userId, Instant now);
 
-	@Modifying
 	@Query(value = """
-			UPDATE user_sanctions SET status = 'EXPIRED', released_at = ends_at
-			WHERE id IN (SELECT id FROM user_sanctions WHERE status = 'ACTIVE' AND ends_at <= :now
-				ORDER BY ends_at, id LIMIT 500 FOR UPDATE SKIP LOCKED)
+			SELECT user_id FROM user_sanctions WHERE status = 'ACTIVE' AND ends_at <= statement_timestamp()
+			ORDER BY ends_at, id LIMIT 500
 			""", nativeQuery = true)
-	void expireBatch(Instant now);
+	List<Long> findDueUserIds();
 
 	@Query(value = """
 			INSERT INTO user_sanctions (user_id, admin_id, type, status, reason, starts_at, ends_at, created_at)
