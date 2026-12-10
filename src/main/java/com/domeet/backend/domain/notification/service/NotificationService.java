@@ -2,7 +2,7 @@ package com.domeet.backend.domain.notification.service;
 
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.notification.entity.InboxNotification;
-import com.domeet.backend.domain.notification.entity.MatchNotificationType;
+import com.domeet.backend.domain.notification.entity.NotificationType;
 import com.domeet.backend.domain.notification.entity.NotificationEvent;
 import com.domeet.backend.domain.notification.repository.InboxNotificationRepository;
 import com.domeet.backend.domain.notification.repository.NotificationEventRepository;
@@ -33,8 +33,15 @@ public class NotificationService {
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
+	public void recordChatReinvite(long participationId, long roomId, long userId, Instant at) {
+		var type = NotificationType.CHAT_REINVITED;
+		var event = events.save(NotificationEvent.create(type, "CHAT_PARTICIPATION", participationId, at));
+		inbox.save(InboxNotification.create(userId, event.getId(), type, "CHAT_ROOM", roomId, at));
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean recordVoteReminder(long matchId, List<Long> recipients, Instant now) {
-		var type = MatchNotificationType.MATCH_VOTING_REMINDER;
+		var type = NotificationType.MATCH_VOTING_REMINDER;
 		// The caller holds the match lock. Recheck after acquiring it in a fresh statement.
 		if (events.existsByEventKey(type.name() + ":" + matchId)) {
 			return false;
@@ -45,30 +52,30 @@ public class NotificationService {
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void recordMatchVotingStarted(long matchId, List<Long> recipients, Instant startedAt) {
-		recordMatchNotification(matchId, MatchNotificationType.MATCH_VOTING_STARTED, "MATCH_REQUEST", matchId,
+		recordMatchNotification(matchId, NotificationType.MATCH_VOTING_STARTED, "MATCH_REQUEST", matchId,
 				recipients, startedAt);
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void recordMatchSuccess(long matchId, long roomId, List<Long> recipients, Instant matchedAt) {
-		recordMatchNotification(matchId, MatchNotificationType.MATCH_SUCCEEDED, "CHAT_ROOM", roomId, recipients, matchedAt);
+		recordMatchNotification(matchId, NotificationType.MATCH_SUCCEEDED, "CHAT_ROOM", roomId, recipients, matchedAt);
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void recordMatchFailure(long matchId, List<Long> recipients, Instant endedAt) {
-		recordMatchNotification(matchId, MatchNotificationType.MATCH_FAILED, null, null, recipients, endedAt);
+		recordMatchNotification(matchId, NotificationType.MATCH_FAILED, null, null, recipients, endedAt);
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void recordMatchExpiration(long matchId, List<Long> recipients, Instant endedAt) {
-		recordMatchNotification(matchId, MatchNotificationType.MATCH_EXPIRED, null, null, recipients, endedAt);
+		recordMatchNotification(matchId, NotificationType.MATCH_EXPIRED, null, null, recipients, endedAt);
 	}
 
-	private void recordMatchNotification(long matchId, MatchNotificationType type, String targetType,
+	private void recordMatchNotification(long matchId, NotificationType type, String targetType,
 			Long targetId, List<Long> recipients, Instant occurredAt) {
 		var event = events.save(NotificationEvent.forMatch(matchId, type, occurredAt));
 		inbox.saveAll(recipients.stream()
-				.map(userId -> InboxNotification.forMatch(userId, event.getId(), type, targetType, targetId, occurredAt)).toList());
+				.map(userId -> InboxNotification.create(userId, event.getId(), type, targetType, targetId, occurredAt)).toList());
 	}
 
 	@Transactional(readOnly = true)

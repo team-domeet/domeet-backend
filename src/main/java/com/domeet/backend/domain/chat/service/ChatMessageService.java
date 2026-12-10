@@ -17,6 +17,7 @@ import com.domeet.backend.domain.group.repository.GroupRepository;
 import com.domeet.backend.domain.matching.enums.MatchRequestStatus;
 import com.domeet.backend.domain.matching.entity.MatchRequest;
 import com.domeet.backend.domain.matching.repository.MatchRequestRepository;
+import com.domeet.backend.domain.notification.service.NotificationService;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
@@ -45,10 +46,12 @@ public class ChatMessageService {
 	private final ChatReadPositionRepository readPositions;
 	private final DatabaseClock clock;
 	private final MatchRequestRepository matchRequests;
+	private final NotificationService notifications;
 
 	public ChatMessageService(LoginSessionService sessions, GroupChatRoomRepository rooms, GroupRepository groups,
 			GroupMemberRepository groupMembers, GroupChatMemberRepository participants, ChatMessageRepository messages,
-			ChatReadPositionRepository readPositions, DatabaseClock clock, MatchRequestRepository matchRequests) {
+			ChatReadPositionRepository readPositions, DatabaseClock clock, MatchRequestRepository matchRequests,
+			NotificationService notifications) {
 		this.sessions = sessions;
 		this.rooms = rooms;
 		this.groups = groups;
@@ -58,6 +61,7 @@ public class ChatMessageService {
 		this.readPositions = readPositions;
 		this.clock = clock;
 		this.matchRequests = matchRequests;
+		this.notifications = notifications;
 	}
 
 	@Transactional
@@ -141,7 +145,8 @@ public class ChatMessageService {
 		if (reinviteCandidates(access).stream().noneMatch(candidate -> candidate.getUserId() == targetUserId)) {
 			throw new CustomException(ErrorCode.CHAT_REINVITE_FORBIDDEN);
 		}
-		participants.save(new GroupChatMember(roomId, targetUserId, access.now()));
+		var participation = participants.save(new GroupChatMember(roomId, targetUserId, access.now()));
+		notifications.recordChatReinvite(participation.getId(), roomId, targetUserId, access.now());
 	}
 
 	@Transactional

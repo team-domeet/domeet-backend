@@ -23,12 +23,16 @@ public class NotificationEvent {
 	protected NotificationEvent() {
 	}
 
-	public static NotificationEvent forMatch(long matchId, MatchNotificationType type, Instant at) {
+	public static NotificationEvent forMatch(long matchId, NotificationType type, Instant at) {
+		return create(type, "MATCH_REQUEST", matchId, at);
+	}
+
+	public static NotificationEvent create(NotificationType type, String referenceType, long referenceId, Instant at) {
 		var event = new NotificationEvent();
-		event.eventKey = type.name() + ":" + matchId;
+		event.eventKey = type.name() + ":" + referenceId;
 		event.type = type.name();
-		event.referenceType = "MATCH_REQUEST";
-		event.referenceId = matchId;
+		event.referenceType = referenceType;
+		event.referenceId = referenceId;
 		event.createdAt = at;
 		event.processedAt = at;
 		return event;

@@ -28,7 +28,7 @@ public class InboxNotification {
 	protected InboxNotification() {
 	}
 
-	public static InboxNotification forMatch(long userId, long eventId, MatchNotificationType type,
+	public static InboxNotification create(long userId, long eventId, NotificationType type,
 			String targetType, Long targetId, Instant at) {
 		var notification = new InboxNotification();
 		notification.userId = userId;
