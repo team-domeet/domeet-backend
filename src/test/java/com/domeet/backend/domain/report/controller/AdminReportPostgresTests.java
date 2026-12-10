@@ -1,12 +1,19 @@
 package com.domeet.backend.domain.report.controller;
 
 import com.domeet.backend.domain.auth.service.LoginSessionService;
+import java.awt.image.BufferedImage;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import javax.imageio.ImageIO;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -29,6 +36,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Transactional
 class AdminReportPostgresTests {
+	@TempDir
+	static Path photoDirectory;
 	private static final String REPORTS = "/api/v1/admin/reports";
 	private static final String DETAIL = REPORTS + "/{reportId}";
 	private static final String IMAGE = DETAIL + "/evidence/{evidenceId}/images/{position}";
@@ -47,6 +56,100 @@ class AdminReportPostgresTests {
 	@DynamicPropertySource
 	static void signingKey(DynamicPropertyRegistry registry) {
 		registry.add("DOMEET_ACCESS_TOKEN_SECRET", () -> Base64.getEncoder().encodeToString(new byte[32]));
+		registry.add("domeet.signup.photo-directory", () -> photoDirectory.toString());
+	}
+
+	@Test
+	void capturesUserAndGroupProfilesAndRetainsPhotoAfterOriginalIsRemoved() throws Exception {
+		long reporter = createUser();
+		long target = createUser();
+		long moderator = createUser();
+		createAdmin(moderator, true);
+		createRegion();
+		String auth = authorization(reporter);
+		String operator = authorization(moderator);
+		Path photo = photoDirectory.resolve(target + "/" + UUID.randomUUID() + ".jpg");
+		Files.createDirectories(photo.getParent());
+		ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "jpg", photo.toFile());
+		byte[] originalPhoto = Files.readAllBytes(photo);
+		jdbc.sql("""
+				INSERT INTO user_profiles (user_id, nickname, profile_image_key, gender, region_code, bio, updated_at)
+				VALUES (:user, 'original', :key, 'MALE', 'report-test-dong', 'original bio', statement_timestamp())
+				""").param("user", target).param("key", target + "/" + photo.getFileName()).update();
+		long group = jdbc.sql("""
+				INSERT INTO groups (name, description, region_code, leader_user_id, status,
+					creation_request_id, creation_request_hash)
+				VALUES ('old group', 'old description', 'report-test-dong', :leader, 'ACTIVE', :requestId, :hash)
+				RETURNING id
+				""").param("leader", target).param("requestId", UUID.randomUUID())
+				.param("hash", "a".repeat(64)).query(Long.class).single();
+		String request = "{\"reason\":\"SPAM\"}";
+		String userPath = "/api/v1/users/{targetId}/reports";
+		String groupPath = "/api/v1/groups/{targetId}/reports";
+		long userReport = submitProfile(auth, userPath, target, request);
+		long groupReport = submitProfile(auth, groupPath, group, request);
+		mvc.perform(post(userPath, target).header("Authorization", auth)
+				.contentType("application/json").content(request)).andExpect(status().isConflict());
+		mvc.perform(post(groupPath, Long.MAX_VALUE).header("Authorization", auth)
+				.contentType("application/json").content(request)).andExpect(status().isNotFound());
+		jdbc.sql("UPDATE user_profiles SET nickname = 'changed' WHERE user_id = :id").param("id", target).update();
+		jdbc.sql("UPDATE groups SET name = 'changed' WHERE id = :id").param("id", group).update();
+		Files.delete(photo);
+
+		mvc.perform(get(DETAIL, userReport).header("Authorization", auth)).andExpect(status().isForbidden());
+		var detail = mvc.perform(get(DETAIL, userReport).header("Authorization", operator))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.profileEvidence[0].type").value("USER_PROFILE"))
+				.andExpect(jsonPath("$.profileEvidence[0].snapshot.nickname").value("original"))
+				.andExpect(jsonPath("$.profileEvidence[0].snapshot.gender").doesNotHaveJsonPath())
+				.andExpect(jsonPath("$.profileEvidence[0].snapshot.regionCode").doesNotHaveJsonPath())
+				.andExpect(jsonPath("$.profileEvidence[0].hasPhoto").value(true)).andReturn();
+		long evidenceId = JsonMapper.shared().readTree(detail.getResponse().getContentAsString())
+				.at("/profileEvidence/0/id").asLong();
+		mvc.perform(get(IMAGE, userReport, evidenceId, 1).header("Authorization", operator))
+				.andExpect(status().isOk()).andExpect(content().bytes(originalPhoto));
+		mvc.perform(get(DETAIL, groupReport).header("Authorization", operator))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.profileEvidence[0].type").value("GROUP_PROFILE"))
+				.andExpect(jsonPath("$.profileEvidence[0].snapshot.name").value("old group"))
+				.andExpect(jsonPath("$.profileEvidence[0].hasPhoto").value(false));
+	}
+
+	private void createRegion() {
+		jdbc.sql("""
+				INSERT INTO regions (code, name, level, is_active)
+				VALUES ('report-test-dong', '테스트동', 'EUPMYEONDONG', true) ON CONFLICT (code) DO NOTHING
+				""").update();
+	}
+
+	private long submitProfile(String authorization, String path, long target, String body) throws Exception {
+		var response = mvc.perform(post(path, target).header("Authorization", authorization)
+				.contentType("application/json").content(body)).andExpect(status().isCreated()).andReturn();
+		return JsonMapper.shared().readTree(response.getResponse().getContentAsString()).path("reportId").asLong();
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	void missingPhotoRollsBackBothReportAndEvidence() throws Exception {
+		long user = createUser();
+		try {
+			createRegion();
+			jdbc.sql("""
+					INSERT INTO user_profiles (user_id, nickname, profile_image_key, gender, region_code, updated_at)
+					VALUES (:user, 'profile', :key, 'MALE', 'report-test-dong', statement_timestamp())
+					""").param("user", user).param("key", user + "/" + UUID.randomUUID() + ".jpg").update();
+			mvc.perform(post("/api/v1/users/{targetId}/reports", user).header("Authorization", authorization(user))
+						.contentType("application/json").content("{\"reason\":\"SPAM\"}"))
+					.andExpect(status().isServiceUnavailable())
+					.andExpect(jsonPath("$.code").value("REPORT_PHOTO_UNAVAILABLE"));
+			assertThat(jdbc.sql("SELECT id FROM reports WHERE reporter_user_id = :user")
+					.param("user", user).query(Long.class).list()).isEmpty();
+		} finally {
+			jdbc.sql("DELETE FROM reports WHERE reporter_user_id = :user").param("user", user).update();
+			jdbc.sql("DELETE FROM user_profiles WHERE user_id = :user").param("user", user).update();
+			jdbc.sql("DELETE FROM user_sessions WHERE user_id = :user").param("user", user).update();
+			jdbc.sql("DELETE FROM users WHERE id = :user").param("user", user).update();
+		}
 	}
 
 	@Test

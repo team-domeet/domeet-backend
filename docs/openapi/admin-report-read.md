@@ -26,3 +26,10 @@ Flyway V30은 `admin_accounts`와 `admin_audit_logs`를 추가한다. 일반 회
 잘못된 상태 전이는 409를 반환한다. 증거 보존 연장은 DB 시각에서 유효하고 요청 시각보다 먼저 만료될 증거에 적용한다. 연장 가능한 증거가 없으면 409를 반환한다. 보존 근거와 새 만료 시각, 연장된 증거 수는 감사 이력에 기록한다.
 
 Flyway V31은 검토를 시작한 운영자와 처리 결과·시각을 `reports`에 추가한다. 운영자 상세 응답의 `assignedAdminId`, `resolution`, `resolvedAt`에서 확인할 수 있다.
+
+## 사용자·그룹 신고 접수
+
+- `POST /api/v1/users/{targetId}/reports`는 활성 사용자 프로필, `POST /api/v1/groups/{targetId}/reports`는 활성 그룹을 신고한다.
+- 로그인 액세스 토큰과 `reason`이 필요하다. `description`은 선택이다. 성공하면 201과 `reportId`, `RECEIVED` 상태를 반환한다. 미처리 중복은 409다.
+- 공개 프로필 필드를 접수 시점에 저장한다. 원본에 사진이 있으면 증거에 사본을 저장한다. 사진을 읽을 수 없으면 503을 반환하고 접수를 롤백한다.
+- 운영자 상세의 `profileEvidence`에서 스냅샷을 확인한다. `hasPhoto`가 참이면 기존 증거 사진 경로에 위치 1을 전달한다. 기존 감사·만료·연장 규칙을 적용한다.

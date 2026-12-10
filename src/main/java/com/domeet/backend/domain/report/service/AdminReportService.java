@@ -36,7 +36,7 @@ public class AdminReportService {
 		var report = reports.findAdminReport(reportId).orElseThrow(() -> new CustomException(ErrorCode.REPORT_NOT_FOUND));
 		var evidence = reports.findMessageEvidence(reportId);
 		reports.auditReportRead(adminId, "VIEW_REPORT", reportId, null, null);
-		return new ReportDetail(report, evidence);
+		return new ReportDetail(report, evidence, reports.findProfileEvidence(reportId));
 	}
 
 	@Transactional
@@ -94,6 +94,7 @@ public class AdminReportService {
 	public record ReportPage(List<ReportRepository.ReportSummary> items, Long nextBeforeId) {
 	}
 
-	public record ReportDetail(ReportRepository.ReportDetail report, List<ReportRepository.MessageEvidence> evidence) {
+	public record ReportDetail(ReportRepository.ReportDetail report, List<ReportRepository.MessageEvidence> evidence,
+			List<ReportRepository.ProfileEvidence> profiles) {
 	}
 }

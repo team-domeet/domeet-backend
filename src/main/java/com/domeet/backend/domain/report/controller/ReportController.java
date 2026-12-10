@@ -6,10 +6,13 @@ import com.domeet.backend.domain.report.dto.ReportResponse;
 import com.domeet.backend.domain.report.repository.ReportRepository;
 import com.domeet.backend.domain.report.service.AdminReportService;
 import com.domeet.backend.domain.report.service.ReportService;
+import com.domeet.backend.domain.report.service.ReportService.ProfileTarget;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.json.JsonMapper;
 
 @RestController
 public class ReportController implements ReportApi {
@@ -19,6 +22,26 @@ public class ReportController implements ReportApi {
 	public ReportController(AdminReportService reports, ReportService memberReports) {
 		this.reports = reports;
 		this.memberReports = memberReports;
+	}
+
+	@Override
+	public ResponseEntity<ReportResponse.Receipt> reportUser(String authorization, long targetId,
+			ReportRequest.ProfileReport request) {
+		return submitProfileReport(authorization, ProfileTarget.USER, targetId, request);
+	}
+
+	@Override
+	public ResponseEntity<ReportResponse.Receipt> reportGroup(String authorization, long targetId,
+			ReportRequest.ProfileReport request) {
+		return submitProfileReport(authorization, ProfileTarget.GROUP, targetId, request);
+	}
+
+	private ResponseEntity<ReportResponse.Receipt> submitProfileReport(String authorization, ProfileTarget target,
+			long targetId, ReportRequest.ProfileReport request) {
+		long id = memberReports.submitProfileReport(authorization, target, targetId,
+				request.reason().name(), request.description());
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+				.body(new ReportResponse.Receipt(id, "RECEIVED"));
 	}
 
 	@Override
@@ -62,9 +85,12 @@ public class ReportController implements ReportApi {
 				item.getId(), item.getSequence(), item.getMessageId(), item.getSenderUserId(), item.getContent(),
 				item.getSentAt(), item.getDeleted(), item.getReportedMessage(), item.getImageCount(), item.getExpiresAt())).toList();
 		var report = detail.report();
+		var profiles = detail.profiles().stream().map(item -> new ReportResponse.ProfileEvidence(item.getId(),
+				item.getType(), JsonMapper.shared().readTree(item.getSnapshot()), item.getHasPhoto(), item.getExpiresAt()))
+				.toList();
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
 				.body(new ReportResponse.Detail(summary(report), report.getDescription(), evidence,
-						report.getAssignedAdminId(), report.getResolution(), report.getResolvedAt()));
+						report.getAssignedAdminId(), report.getResolution(), report.getResolvedAt(), profiles));
 	}
 
 	@Override

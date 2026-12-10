@@ -6,6 +6,8 @@ public enum ErrorCode {
 	ADMIN_ACCESS_FORBIDDEN(HttpStatus.FORBIDDEN, "운영자 권한이 필요합니다."),
 	REPORT_NOT_FOUND(HttpStatus.NOT_FOUND, "신고를 찾을 수 없습니다."),
 	REPORT_EVIDENCE_NOT_FOUND(HttpStatus.NOT_FOUND, "신고 증거를 찾을 수 없습니다."),
+	REPORT_TARGET_NOT_FOUND(HttpStatus.NOT_FOUND, "신고 대상을 찾을 수 없습니다."),
+	REPORT_PHOTO_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "신고 대상 사진을 보존할 수 없습니다."),
 	REPORT_REVIEW_STATE_CONFLICT(HttpStatus.CONFLICT, "현재 신고 상태에서 처리할 수 없습니다."),
 	REPORT_RETENTION_NOT_EXTENDED(HttpStatus.CONFLICT, "새 만료 시각까지 연장할 수 있는 증거가 없습니다."),
 

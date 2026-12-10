@@ -3,6 +3,7 @@ package com.domeet.backend.domain.report.dto;
 import java.time.Instant;
 import java.util.List;
 import io.swagger.v3.oas.annotations.media.Schema;
+import tools.jackson.databind.JsonNode;
 
 public final class ReportResponse {
 	private ReportResponse() {
@@ -19,7 +20,15 @@ public final class ReportResponse {
 
 	@Schema(name = "AdminReportDetail")
 	public record Detail(Summary report, String description, List<Evidence> evidence, Long assignedAdminId,
-			String resolution, Instant resolvedAt) {
+			String resolution, Instant resolvedAt, List<ProfileEvidence> profileEvidence) {
+	}
+
+	@Schema(name = "ProfileReportReceipt")
+	public record Receipt(long reportId, String status) {
+	}
+
+	@Schema(name = "AdminProfileEvidence")
+	public record ProfileEvidence(long id, String type, JsonNode snapshot, boolean hasPhoto, Instant expiresAt) {
 	}
 
 	@Schema(name = "MyReportStatus")

@@ -101,7 +101,7 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 			SELECT i.data FROM report_evidence_images i JOIN report_evidence e ON e.id = i.evidence_id
 			JOIN reports r ON r.id = e.report_id
 			WHERE r.id = :reportId AND e.id = :evidenceId AND i.display_order = :position
-				AND e.evidence_type = 'CHAT_MESSAGE' AND e.expires_at > statement_timestamp()
+				AND e.expires_at > statement_timestamp()
 			""", nativeQuery = true)
 	Optional<byte[]> findEvidenceImage(long reportId, long evidenceId, short position);
 
@@ -143,6 +143,61 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 		int getImageCount();
 		Instant getExpiresAt();
 	}
+
+	@Query(value = """
+			SELECT CAST(jsonb_build_object('nickname', p.nickname, 'bio', p.bio, 'interests', COALESCE((
+				SELECT jsonb_agg(jsonb_build_object('id', i.id, 'name', i.name) ORDER BY i.display_order, i.id)
+				FROM user_interests ui JOIN interests i ON i.id = ui.interest_id WHERE ui.user_id = u.id
+			), '[]'::jsonb)) AS text) AS snapshot, p.profile_image_key AS "imageKey"
+			FROM users u JOIN user_profiles p ON p.user_id = u.id
+			WHERE u.id = :id AND u.status = 'ACTIVE'
+			""", nativeQuery = true)
+	Optional<ProfileSnapshot> findUserSnapshot(long id);
+
+	@Query(value = """
+			SELECT CAST(jsonb_build_object('name', g.name, 'description', g.description, 'interests', COALESCE((
+				SELECT jsonb_agg(jsonb_build_object('id', i.id, 'name', i.name) ORDER BY i.display_order, i.id)
+				FROM group_interests gi JOIN interests i ON i.id = gi.interest_id WHERE gi.group_id = g.id
+			), '[]'::jsonb)) AS text) AS snapshot, g.profile_image_key AS "imageKey"
+			FROM groups g WHERE g.id = :id AND g.status = 'ACTIVE'
+			""", nativeQuery = true)
+	Optional<ProfileSnapshot> findGroupSnapshot(long id);
+
+	@Query(value = """
+			INSERT INTO report_evidence (report_id,evidence_type,snapshot_data,sequence_no,created_at,expires_at)
+			VALUES (:reportId,:type,CAST(:snapshot AS jsonb),1,:at,CAST(:at AS timestamptz) + interval '90 days')
+			RETURNING id
+			""", nativeQuery = true)
+	long insertProfileEvidence(long reportId, String type, String snapshot, Instant at);
+
+	@Modifying
+	@Query(value = """
+			INSERT INTO report_evidence_images (evidence_id,display_order,data) VALUES (:id,1,:data)
+			""", nativeQuery = true)
+	void insertProfileEvidencePhoto(long id, byte[] data);
+
+	@Query(value = """
+			SELECT e.id, e.evidence_type AS type, CAST(e.snapshot_data AS text) AS snapshot,
+				e.expires_at AS "expiresAt",
+				EXISTS (SELECT 1 FROM report_evidence_images i WHERE i.evidence_id = e.id) AS "hasPhoto"
+			FROM report_evidence e WHERE e.report_id = :reportId AND e.expires_at > statement_timestamp()
+				AND e.evidence_type IN ('USER_PROFILE', 'GROUP_PROFILE')
+			ORDER BY e.sequence_no
+			""", nativeQuery = true)
+	List<ProfileEvidence> findProfileEvidence(long reportId);
+
+	interface ProfileSnapshot {
+		String getSnapshot();
+		String getImageKey();
+	}
+
+	interface ProfileEvidence {
+		long getId();
+		String getType();
+		String getSnapshot();
+		Instant getExpiresAt();
+		boolean getHasPhoto();
+	}
 	@Modifying
 	@Query(value = """
 			DELETE FROM report_evidence WHERE id IN (
@@ -165,12 +220,12 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 
 	@Query(value = """
 			INSERT INTO reports (reporter_user_id,target_type,target_id,reason,description,status,created_at,expires_at)
-			VALUES (:userId,'MESSAGE',:messageId,:reason,:description,'RECEIVED',:at,CAST(:at AS timestamptz) + interval '365 days')
+			VALUES (:userId,:targetType,:targetId,:reason,:description,'RECEIVED',:at,CAST(:at AS timestamptz) + interval '365 days')
 			ON CONFLICT (reporter_user_id,target_type,target_id,reason)
 				WHERE status IN ('RECEIVED','REVIEWING') DO NOTHING
 			RETURNING id
 			""", nativeQuery = true)
-	Optional<Long> insertMessageReport(long userId, long messageId, String reason, String description, Instant at);
+	Optional<Long> insertReport(long userId, String targetType, long targetId, String reason, String description, Instant at);
 
 	@Modifying
 	@Query(value = """
