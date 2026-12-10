@@ -685,8 +685,12 @@ class MatchRequestPostgresTests {
 				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications[0].type").value("CHAT_REINVITED"))
 				.andExpect(jsonPath("$.notifications[0].chatRoomId").doesNotExist());
 		mvc.perform(get("/api/v1/notifications").header("Authorization", sender))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications[0].type").value("MATCH_SUCCEEDED"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications[0].type").value("CHAT_ROOM_CLOSED"))
 				.andExpect(jsonPath("$.notifications[0].chatRoomId").doesNotExist());
+		assertEquals(List.of(FIRST_USER_ID, FIRST_USER_ID + 1, FIRST_USER_ID + 3), jdbc.sql("""
+				SELECT n.user_id FROM notifications n JOIN notification_events e ON e.id=n.event_id
+				WHERE e.event_key='CHAT_ROOM_CLOSED:' || :id ORDER BY n.user_id
+				""").param("id", requestId).query(Long.class).list());
 	}
 
 	@Test

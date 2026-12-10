@@ -33,6 +33,11 @@ public class NotificationService {
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
+	public void recordChatClosure(long matchId, List<Long> recipients, Instant at) {
+		recordMatchNotification(matchId, NotificationType.CHAT_ROOM_CLOSED, null, null, recipients, at);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
 	public void recordChatReinvite(long participationId, long roomId, long userId, Instant at) {
 		var type = NotificationType.CHAT_REINVITED;
 		var event = events.save(NotificationEvent.create(type, "CHAT_PARTICIPATION", participationId, at));
