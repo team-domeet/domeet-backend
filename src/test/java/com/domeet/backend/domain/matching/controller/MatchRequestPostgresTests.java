@@ -5,6 +5,7 @@ import java.time.Instant;
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.group.service.GroupChatCreator;
 import com.domeet.backend.domain.matching.service.MatchExpirationService;
+import com.domeet.backend.domain.matching.service.MatchVoteReminderService;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
@@ -61,6 +62,34 @@ class MatchRequestPostgresTests {
 	GroupChatCreator chats;
 	@Autowired
 	MatchExpirationService expirations;
+	@Autowired
+	MatchVoteReminderService reminders;
+
+	@Test
+	void remindsOnlyPendingVotersInTheFinalThreeHoursOnce() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		long id = createMatchRequest(targetGroup, FIRST_USER_ID);
+		castVote(id, FIRST_USER_ID + 1, "APPROVE").andExpect(status().isCreated());
+		assertEquals(0, reminders.remindDueVotes());
+		jdbc.sql("UPDATE match_requests SET expires_at=statement_timestamp()+interval '3 hours' WHERE id=:id")
+				.param("id", id).update();
+
+		assertEquals(1, reminders.remindDueVotes());
+		assertEquals(0, reminders.remindDueVotes());
+		assertEquals(List.of(FIRST_USER_ID, FIRST_USER_ID + 2, FIRST_USER_ID + 3), jdbc.sql("""
+				SELECT n.user_id FROM notifications n JOIN notification_events e ON e.id=n.event_id
+				WHERE e.event_key='MATCH_VOTING_REMINDER:' || :id ORDER BY n.user_id
+				""").param("id", id).query(Long.class).list());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.notifications[0].type").value("MATCH_VOTING_REMINDER"))
+				.andExpect(jsonPath("$.notifications[0].matchRequestId").value(id));
+	}
 
 	@DynamicPropertySource
 	static void signingKey(DynamicPropertyRegistry registry) {
