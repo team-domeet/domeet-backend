@@ -661,6 +661,12 @@ class MatchRequestPostgresTests {
 		}
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM group_chat_members WHERE chat_room_id=:room AND user_id=:user AND left_at IS NULL")
 				.param("room", roomId).param("user", targetUserId).query(Integer.class).single());
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM notifications WHERE type='CHAT_REINVITED' AND target_id=:room AND user_id=:user")
+				.param("room", roomId).param("user", targetUserId).query(Integer.class).single());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", departing))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.notifications[0].type").value("CHAT_REINVITED"))
+				.andExpect(jsonPath("$.notifications[0].chatRoomId").value(roomId));
 		mvc.perform(get(candidatesPath, roomId).header("Authorization", sameGroupParticipant))
 				.andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
 		mvc.perform(get(searchPath, roomId).header("Authorization", departing).param("keyword", "fixture"))
@@ -675,6 +681,9 @@ class MatchRequestPostgresTests {
 		mvc.perform(get(sourcePath, roomId, messageId).header("Authorization", sender)).andExpect(status().isNotFound());
 		mvc.perform(put(invitePath, roomId, targetUserId).header("Authorization", sender)).andExpect(status().isNotFound());
 		mvc.perform(get(candidatesPath, roomId).header("Authorization", sender)).andExpect(status().isNotFound());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", departing))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications[0].type").value("CHAT_REINVITED"))
+				.andExpect(jsonPath("$.notifications[0].chatRoomId").doesNotExist());
 		mvc.perform(get("/api/v1/notifications").header("Authorization", sender))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications[0].type").value("MATCH_SUCCEEDED"))
 				.andExpect(jsonPath("$.notifications[0].chatRoomId").doesNotExist());
@@ -1660,6 +1669,15 @@ class MatchRequestPostgresTests {
 	}
 
 	private void clearFixtures() {
+		jdbc.sql("DELETE FROM notifications WHERE user_id BETWEEN :first AND :last")
+				.param("first", FIRST_USER_ID).param("last", FIRST_USER_ID + 19).update();
+		jdbc.sql("""
+				DELETE FROM notification_events WHERE reference_type='CHAT_PARTICIPATION' AND reference_id IN (
+					SELECT p.id FROM group_chat_members p JOIN group_chat_rooms room ON room.id=p.chat_room_id
+					JOIN match_requests r ON r.id=room.match_request_id
+					JOIN groups g ON g.id IN (r.requester_group_id, r.target_group_id)
+					WHERE g.region_code=:region)
+				""").param("region", REGION_CODE).update();
 		jdbc.sql("""
 				DELETE FROM notifications WHERE event_id IN (
 					SELECT e.id FROM notification_events e JOIN match_requests r ON r.id=e.reference_id

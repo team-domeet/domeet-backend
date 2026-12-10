@@ -1,6 +1,7 @@
 package com.domeet.backend.domain.notification.entity;
 
-public enum MatchNotificationType {
+public enum NotificationType {
+	CHAT_REINVITED("채팅방에 다시 초대됐어요", "공식 매칭 채팅방에서 대화를 이어가 보세요."),
 	MATCH_VOTING_STARTED("매칭 투표가 시작됐어요", "참여 신청이 접수됐어요. 투표 내용을 확인해 보세요."),
 	MATCH_VOTING_REMINDER("매칭 투표 마감이 다가와요", "아직 투표하지 않았다면 마감 전에 참여해 보세요."),
 	MATCH_SUCCEEDED("매칭이 성사됐어요", "공식 매칭 채팅방에서 대화를 시작해 보세요."),
@@ -10,7 +11,7 @@ public enum MatchNotificationType {
 	private final String title;
 	private final String body;
 
-	MatchNotificationType(String title, String body) {
+	NotificationType(String title, String body) {
 		this.title = title;
 		this.body = body;
 	}
