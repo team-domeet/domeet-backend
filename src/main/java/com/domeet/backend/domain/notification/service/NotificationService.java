@@ -33,6 +33,13 @@ public class NotificationService {
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
+	public void recordSanctionNotice(long sanctionId, long userId, boolean ended, String body, Instant at) {
+		var type = ended ? NotificationType.SANCTION_ENDED : NotificationType.SANCTION_ISSUED;
+		var event = events.save(NotificationEvent.create(type, "USER_SANCTION", sanctionId, at));
+		inbox.save(InboxNotification.create(userId, event.getId(), type, "USER_SANCTION", sanctionId, at, body));
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
 	public void recordChatClosure(long matchId, List<Long> recipients, Instant at) {
 		recordMatchNotification(matchId, NotificationType.CHAT_ROOM_CLOSED, null, null, recipients, at);
 	}

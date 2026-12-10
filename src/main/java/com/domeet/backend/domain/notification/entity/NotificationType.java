@@ -1,6 +1,8 @@
 package com.domeet.backend.domain.notification.entity;
 
 public enum NotificationType {
+	SANCTION_ISSUED("계정 조치 안내", "계정 조치가 적용됐어요."),
+	SANCTION_ENDED("계정 이용 정지 해제", "계정 이용 정지가 해제됐어요."),
 	CHAT_ROOM_CLOSED("매칭 채팅방이 종료됐어요", "공식 매칭 채팅방이 종료됐어요."),
 	CHAT_REINVITED("채팅방에 다시 초대됐어요", "공식 매칭 채팅방에서 대화를 이어가 보세요."),
 	MATCH_VOTING_STARTED("매칭 투표가 시작됐어요", "참여 신청이 접수됐어요. 투표 내용을 확인해 보세요."),

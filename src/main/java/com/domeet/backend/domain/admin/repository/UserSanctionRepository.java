@@ -10,16 +10,19 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface UserSanctionRepository extends JpaRepository<UserSanction, Long> {
 	@Query(value = """
-			SELECT EXISTS (SELECT 1 FROM user_sanctions WHERE user_id = :userId
-				AND status = 'ACTIVE' AND starts_at <= :now AND ends_at > :now)
+			SELECT type FROM user_sanctions WHERE user_id = :userId
+				AND status = 'ACTIVE' AND starts_at <= :now AND ends_at > :now
 			""", nativeQuery = true)
-	boolean hasActiveRestriction(long userId, Instant now);
+	Optional<String> findActiveRestrictionType(long userId, Instant now);
 
 	@Query(value = """
 			SELECT * FROM user_sanctions WHERE user_id = :userId
 				AND status = 'ACTIVE' AND starts_at <= :now AND ends_at > :now
 			""", nativeQuery = true)
 	Optional<UserSanction> findActiveRestriction(long userId, Instant now);
+
+	@Query(value = "SELECT * FROM user_sanctions WHERE user_id = :userId AND status = 'ACTIVE'", nativeQuery = true)
+	Optional<UserSanction> findUnreleasedRestriction(long userId);
 
 	@Modifying
 	@Query(value = """
@@ -42,13 +45,24 @@ public interface UserSanctionRepository extends JpaRepository<UserSanction, Long
 			""", nativeQuery = true)
 	Optional<Long> startRestriction(long userId, long adminId, String reason, Instant startsAt, Instant endsAt);
 
+	@Query(value = """
+			INSERT INTO user_sanctions (user_id, admin_id, type, status, reason,
+				starts_at, ends_at, created_at, notified_at)
+			VALUES (:userId, :adminId, :type, CASE WHEN :type = 'WARNING' THEN 'ISSUED' ELSE 'ACTIVE' END,
+				:reason, :startsAt, :endsAt, :now, :now)
+			RETURNING id
+			""", nativeQuery = true)
+	long issueFormalSanction(long userId, long adminId, String type, String reason, Instant startsAt,
+			Instant endsAt, Instant now);
+
 	@Modifying
 	@Query(value = """
 			UPDATE user_sanctions SET status = 'RELEASED', released_at = :now, released_by = :adminId,
 				release_reason = :reason
 			WHERE id = :id AND user_id = :userId AND status = 'ACTIVE' AND ends_at > :now
+				AND (type = 'TEMP_RESTRICTION') = :temporary
 			""", nativeQuery = true)
-	int releaseRestriction(long userId, long id, long adminId, String reason, Instant now);
+	int releaseRestriction(long userId, long id, long adminId, String reason, Instant now, boolean temporary);
 
 	@Modifying
 	@Query(value = """

@@ -4,6 +4,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public final class AdminRequest {
@@ -16,5 +18,19 @@ public final class AdminRequest {
 
 	@Schema(name = "ReleaseTemporaryRestriction")
 	public record ReleaseRestriction(@NotBlank @Size(max = 1000) String reason) {
+	}
+
+	public enum SanctionType { WARNING, SUSPEND_7D, SUSPEND_30D }
+
+	@Schema(name = "IssueFormalSanction")
+	public record IssueSanction(@NotNull SanctionType type,
+			@NotBlank @Size(max = 300) @Pattern(regexp = "[^\\x00]*")
+			@Schema(description = "대상자에게 공개할 사유. 신고자 신원과 증거 내용 제외") String reason) {
+	}
+
+	@Schema(name = "ReleaseFormalSuspension")
+	public record ReleaseSuspension(
+			@NotBlank @Size(max = 300) @Pattern(regexp = "[^\\x00]*")
+			@Schema(description = "대상자에게 공개할 해제 사유") String reason) {
 	}
 }

@@ -8,6 +8,7 @@ import com.domeet.backend.domain.group.repository.GroupMemberRepository;
 import com.domeet.backend.domain.group.repository.GroupRepository;
 import com.domeet.backend.domain.group.service.GroupActingLeadership;
 import com.domeet.backend.domain.matching.service.MatchRequestService;
+import com.domeet.backend.domain.notification.service.NotificationService;
 import com.domeet.backend.domain.report.repository.ReportRepository;
 import com.domeet.backend.domain.user.enums.UserStatus;
 import com.domeet.backend.domain.user.repository.UserRepository;
@@ -32,10 +33,12 @@ public class TemporaryRestrictionService {
 	private final GroupActingLeadership leadership;
 	private final MatchRequestService matching;
 	private final DatabaseClock clock;
+	private final NotificationService notifications;
 
 	public TemporaryRestrictionService(UserSanctionRepository sanctions, LoginSessionService sessions,
 			ReportRepository reports, UserRepository users, GroupMemberRepository members, GroupRepository groups,
-			GroupActingLeadership leadership, MatchRequestService matching, DatabaseClock clock) {
+			GroupActingLeadership leadership, MatchRequestService matching, DatabaseClock clock,
+			NotificationService notifications) {
 		this.sanctions = sanctions;
 		this.sessions = sessions;
 		this.reports = reports;
@@ -45,6 +48,7 @@ public class TemporaryRestrictionService {
 		this.leadership = leadership;
 		this.matching = matching;
 		this.clock = clock;
+		this.notifications = notifications;
 	}
 
 	@Transactional
@@ -54,7 +58,7 @@ public class TemporaryRestrictionService {
 		var lockedGroups = lockMemberGroups(userId);
 		Instant now = clock.statementTime();
 		Instant endsAt = now.plus(days, ChronoUnit.DAYS);
-		sanctions.expireForUser(userId, now);
+		recordExpiry(userId, now);
 		long id = sanctions.startRestriction(userId, adminId, reason, now, endsAt)
 				.orElseThrow(() -> new CustomException(ErrorCode.TEMP_RESTRICTION_ALREADY_ACTIVE));
 		lockedGroups.forEach(group -> leadership.reconcileLockedGroup(group, now));
@@ -69,7 +73,7 @@ public class TemporaryRestrictionService {
 		lockActiveUser(userId);
 		var lockedGroups = lockMemberGroups(userId);
 		Instant now = clock.statementTime();
-		if (sanctions.releaseRestriction(userId, id, adminId, reason, now) == 0) {
+		if (sanctions.releaseRestriction(userId, id, adminId, reason, now, true) == 0) {
 			throw new CustomException(ErrorCode.TEMP_RESTRICTION_NOT_FOUND);
 		}
 		lockedGroups.forEach(group -> leadership.reconcileLockedGroup(group, now));
@@ -81,7 +85,65 @@ public class TemporaryRestrictionService {
 		Instant now = clock.statementTime();
 		long userId = sessions.requireMemberSession(authorization, now);
 		return sanctions.findActiveRestriction(userId, now)
+				.filter(row -> "TEMP_RESTRICTION".equals(row.getType()))
 				.map(row -> new Restriction(row.getId(), row.getStartsAt(), row.getEndsAt()));
+	}
+
+	@Transactional
+	public FormalSanction issueFormal(String authorization, long userId, FormalType type, String reason) {
+		long adminId = requireAdmin(authorization);
+		lockActiveUser(userId);
+		var lockedGroups = lockMemberGroups(userId);
+		Instant now = clock.statementTime();
+		recordExpiry(userId, now);
+		var active = sanctions.findActiveRestriction(userId, now);
+		Instant startsAt = now;
+		Instant endsAt = null;
+		if (type != FormalType.WARNING) {
+			if (active.isPresent()) {
+				var previous = active.get();
+				if (!"TEMP_RESTRICTION".equals(previous.getType())) {
+					throw new CustomException(ErrorCode.SUSPENSION_ALREADY_ACTIVE);
+				}
+				startsAt = previous.getStartsAt();
+				sanctions.releaseRestriction(userId, previous.getId(), adminId, "기간제 정지로 전환", now, true);
+				sanctions.audit(adminId, "CONVERT_TEMP_RESTRICTION", previous.getId(), now);
+			}
+			endsAt = startsAt.plus(type.days, ChronoUnit.DAYS);
+		}
+		long id = sanctions.issueFormalSanction(userId, adminId, type.name(), reason, startsAt, endsAt, now);
+		lockedGroups.forEach(group -> leadership.reconcileLockedGroup(group, now));
+		if (type != FormalType.WARNING) {
+			matching.restrictVotingEligibility(lockedGroups.stream().map(Group::getId).toList(), userId, now);
+		}
+		String notice = type.label + " 사유: " + reason + (endsAt == null ? "" : "\n종료 예정: " + endsAt)
+				+ "\n이의제기: 조치 안내 화면에서 대상과 기한을 확인할 수 있어요.";
+		notifications.recordSanctionNotice(id, userId, false, notice, now);
+		sanctions.audit(adminId, "ISSUE_FORMAL_SANCTION", id, now);
+		return new FormalSanction(id, type, reason, startsAt, endsAt);
+	}
+
+	@Transactional
+	public void releaseFormal(String authorization, long userId, long id, String reason) {
+		long adminId = requireAdmin(authorization);
+		lockActiveUser(userId);
+		var lockedGroups = lockMemberGroups(userId);
+		Instant now = clock.statementTime();
+		if (sanctions.releaseRestriction(userId, id, adminId, reason, now, false) == 0) {
+			throw new CustomException(ErrorCode.SUSPENSION_NOT_FOUND);
+		}
+		lockedGroups.forEach(group -> leadership.reconcileLockedGroup(group, now));
+		notifications.recordSanctionNotice(id, userId, true, "해제 사유: " + reason, now);
+		sanctions.audit(adminId, "RELEASE_FORMAL_SANCTION", id, now);
+	}
+
+	@Transactional(readOnly = true)
+	public Optional<FormalSanction> readOwnSuspension(String authorization) {
+		Instant now = clock.statementTime();
+		long userId = sessions.requireMemberSession(authorization, now);
+		return sanctions.findActiveRestriction(userId, now).filter(row -> !"TEMP_RESTRICTION".equals(row.getType()))
+				.map(row -> new FormalSanction(row.getId(), FormalType.valueOf(row.getType()), row.getReason(),
+						row.getStartsAt(), row.getEndsAt()));
 	}
 
 	@Transactional
@@ -91,9 +153,21 @@ public class TemporaryRestrictionService {
 		}
 		var lockedGroups = lockMemberGroups(userId);
 		Instant now = clock.statementTime();
-		if (sanctions.expireForUser(userId, now) > 0) {
+		if (recordExpiry(userId, now)) {
 			lockedGroups.forEach(group -> leadership.reconcileLockedGroup(group, now));
 		}
+	}
+
+	private boolean recordExpiry(long userId, Instant now) {
+		var record = sanctions.findUnreleasedRestriction(userId);
+		if (record.isEmpty() || record.get().getEndsAt().isAfter(now) || sanctions.expireForUser(userId, now) == 0) {
+			return false;
+		}
+		var expired = record.get();
+		if (!"TEMP_RESTRICTION".equals(expired.getType())) {
+			notifications.recordSanctionNotice(expired.getId(), userId, true, "정지 기간이 종료됐어요.", now);
+		}
+		return true;
 	}
 
 	private List<Group> lockMemberGroups(long userId) {
@@ -113,5 +187,20 @@ public class TemporaryRestrictionService {
 	}
 
 	public record Restriction(long id, Instant startsAt, Instant endsAt) {
+	}
+
+	public enum FormalType {
+		WARNING(0, "경고"), SUSPEND_7D(7, "7일 정지"), SUSPEND_30D(30, "30일 정지");
+
+		private final int days;
+		private final String label;
+
+		FormalType(int days, String label) {
+			this.days = days;
+			this.label = label;
+		}
+	}
+
+	public record FormalSanction(long id, FormalType type, String reason, Instant startsAt, Instant endsAt) {
 	}
 }

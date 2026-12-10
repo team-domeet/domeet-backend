@@ -34,6 +34,8 @@ class TemporaryRestrictionPostgresTests {
 	private static final String START = "/api/v1/admin/users/{userId}/temporary-restrictions";
 	private static final String RELEASE = START + "/{restrictionId}/releases";
 	private static final String OWN_STATUS = "/api/v1/users/me/temporary-restriction";
+	private static final String FORMAL = "/api/v1/admin/users/{userId}/sanctions";
+	private static final String OWN_SUSPENSION = "/api/v1/users/me/suspension";
 
 	@Autowired
 	private MockMvc mvc;
@@ -106,6 +108,73 @@ class TemporaryRestrictionPostgresTests {
 						.contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isCreated()).andReturn().getResponse();
 		return JsonMapper.shared().readTree(response.getContentAsString()).path("id").asLong();
+	}
+
+	@Test
+	void issuesWarningAndConvertsTemporaryRestrictionToSuspensionWithElapsedTimeCredited() throws Exception {
+		String operator = operatorAuthorization();
+		long member = createUser();
+		String memberAuth = authorization(member);
+		String warning = "{\"type\":\"WARNING\",\"reason\":\"커뮤니티 규칙 위반\"}";
+		mvc.perform(post(FORMAL, member).header("Authorization", memberAuth)
+				.contentType(MediaType.APPLICATION_JSON).content(warning)).andExpect(status().isForbidden());
+		mvc.perform(post(FORMAL, member).header("Authorization", operator)
+				.contentType(MediaType.APPLICATION_JSON).content(warning)).andExpect(status().isCreated());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", memberAuth))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications[0].type").value("SANCTION_ISSUED"));
+		long temporary = start(operator, member, "{\"days\":3,\"reason\":\"investigation\"}");
+		jdbc.sql("""
+				UPDATE user_sanctions SET starts_at = starts_at - INTERVAL '1 day',
+					ends_at = ends_at - INTERVAL '1 day' WHERE id = :id
+				""").param("id", temporary).update();
+		String suspension = "{\"type\":\"SUSPEND_7D\",\"reason\":\"커뮤니티 규칙 반복 위반\"}";
+		var result = mvc.perform(post(FORMAL, member).header("Authorization", operator)
+				.contentType(MediaType.APPLICATION_JSON).content(suspension))
+				.andExpect(status().isCreated()).andReturn();
+		long id = JsonMapper.shared().readTree(result.getResponse().getContentAsString()).path("id").asLong();
+		assertThat(jdbc.sql("""
+				SELECT a.starts_at = b.starts_at AND a.status = 'RELEASED'
+					AND b.ends_at = a.starts_at + INTERVAL '7 days'
+				FROM user_sanctions a CROSS JOIN user_sanctions b WHERE a.id = :temporary AND b.id = :formal
+				""").param("temporary", temporary).param("formal", id).query(Boolean.class).single()).isTrue();
+		mvc.perform(post(FORMAL, member).header("Authorization", operator)
+				.contentType(MediaType.APPLICATION_JSON).content(suspension)).andExpect(status().isConflict());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", memberAuth))
+				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCOUNT_SUSPENDED"));
+		mvc.perform(get(OWN_STATUS).header("Authorization", memberAuth))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.restricted").value(false));
+		mvc.perform(get(OWN_SUSPENSION).header("Authorization", memberAuth))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.type").value("SUSPEND_7D"))
+				.andExpect(jsonPath("$.reason").value("커뮤니티 규칙 반복 위반"));
+		mvc.perform(post(FORMAL + "/{sanctionId}/releases", member, id).header("Authorization", operator)
+						.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"해제\"}"))
+				.andExpect(status().isNoContent());
+		mvc.perform(get(OWN_SUSPENSION).header("Authorization", memberAuth)).andExpect(status().isNoContent());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", memberAuth))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications[0].type").value("SANCTION_ENDED"));
+		assertThat(jdbc.sql("""
+				SELECT count(*) FROM notifications WHERE user_id = :id
+					AND expires_at - created_at = INTERVAL '30 days'
+				""").param("id", member).query(Integer.class).single()).isEqualTo(3);
+	}
+
+	@Test
+	void createsOneNoticeWhenFormalSuspensionExpires() throws Exception {
+		String operator = operatorAuthorization();
+		long member = createUser();
+		var response = mvc.perform(post(FORMAL, member).header("Authorization", operator)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"SUSPEND_30D\",\"reason\":\"규칙 위반\"}"))
+				.andExpect(status().isCreated()).andReturn();
+		long id = JsonMapper.shared().readTree(response.getResponse().getContentAsString()).path("id").asLong();
+		jdbc.sql("""
+				UPDATE user_sanctions SET starts_at = statement_timestamp() - INTERVAL '720 hours',
+					ends_at = statement_timestamp() WHERE id = :id
+				""").param("id", id).update();
+		restrictions.expire();
+		restrictions.expire();
+		assertThat(jdbc.sql("""
+				SELECT count(*) FROM notifications WHERE user_id = :id AND type = 'SANCTION_ENDED'
+				""").param("id", member).query(Integer.class).single()).isEqualTo(1);
 	}
 
 	@Test

@@ -18,6 +18,32 @@ public class AdminController implements AdminApi {
 	}
 
 	@Override
+	public ResponseEntity<AdminResponse.Sanction> issueFormal(String authorization, long userId,
+			AdminRequest.IssueSanction request) {
+		var type = TemporaryRestrictionService.FormalType.valueOf(request.type().name());
+		var row = restrictions.issueFormal(authorization, userId, type, request.reason().strip());
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(sanction(row));
+	}
+
+	@Override
+	public ResponseEntity<Void> releaseFormal(String authorization, long userId, long sanctionId,
+			AdminRequest.ReleaseSuspension request) {
+		restrictions.releaseFormal(authorization, userId, sanctionId, request.reason().strip());
+		return ResponseEntity.noContent().build();
+	}
+
+	@Override
+	public ResponseEntity<AdminResponse.Sanction> readOwnSuspension(String authorization) {
+		return restrictions.readOwnSuspension(authorization)
+				.map(row -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(sanction(row)))
+				.orElseGet(() -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build());
+	}
+
+	private AdminResponse.Sanction sanction(TemporaryRestrictionService.FormalSanction row) {
+		return new AdminResponse.Sanction(row.id(), row.type().name(), row.reason(), row.startsAt(), row.endsAt());
+	}
+
+	@Override
 	public ResponseEntity<AdminResponse.Restriction> start(String authorization, long userId,
 			AdminRequest.StartRestriction request) {
 		var row = restrictions.start(authorization, userId, request.days(), request.reason().strip());

@@ -14,6 +14,8 @@ public class UserSanction {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 	private long userId;
+	private String type;
+	private String reason;
 	private Instant startsAt;
 	private Instant endsAt;
 
@@ -26,6 +28,14 @@ public class UserSanction {
 
 	public Instant getStartsAt() {
 		return startsAt;
+	}
+
+	public String getType() {
+		return type;
+	}
+
+	public String getReason() {
+		return reason;
 	}
 
 	public Instant getEndsAt() {

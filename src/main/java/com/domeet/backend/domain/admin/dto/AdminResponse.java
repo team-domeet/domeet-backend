@@ -14,4 +14,8 @@ public final class AdminResponse {
 	@Schema(name = "MyTemporaryRestrictionStatus")
 	public record RestrictionStatus(boolean restricted, Instant startsAt, Instant endsAt) {
 	}
+
+	@Schema(name = "FormalSanction")
+	public record Sanction(long id, String type, String reason, Instant startsAt, Instant endsAt) {
+	}
 }
