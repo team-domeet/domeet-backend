@@ -1,30 +1,46 @@
 package com.domeet.backend.domain.admin.controller;
 
 import com.domeet.backend.domain.admin.service.TemporaryRestrictionExpiration;
+import com.domeet.backend.domain.admin.service.SanctionAppealService;
+import com.domeet.backend.domain.auth.client.portone.PortOneClient;
+import com.domeet.backend.domain.auth.client.portone.PortOneResponse.TestChannel;
+import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerifiedFields;
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import jakarta.persistence.EntityManager;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.Optional;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -36,6 +52,8 @@ class TemporaryRestrictionPostgresTests {
 	private static final String OWN_STATUS = "/api/v1/users/me/temporary-restriction";
 	private static final String FORMAL = "/api/v1/admin/users/{userId}/sanctions";
 	private static final String OWN_SUSPENSION = "/api/v1/users/me/suspension";
+	private static final String APPEALS = "/api/v1/users/me/sanctions/{id}/appeals";
+	private static final String IDENTITY = "/api/v1/users/me/sanctions/{id}/appeal-identity-verifications";
 
 	@Autowired
 	private MockMvc mvc;
@@ -47,10 +65,116 @@ class TemporaryRestrictionPostgresTests {
 	private LoginSessionService sessions;
 	@Autowired
 	private TemporaryRestrictionExpiration restrictions;
+	@Autowired
+	private SanctionAppealService appeals;
+	@MockitoBean
+	private PortOneClient portOne;
 
 	@DynamicPropertySource
 	static void signingKey(DynamicPropertyRegistry registry) {
 		registry.add("DOMEET_ACCESS_TOKEN_SECRET", () -> Base64.getEncoder().encodeToString(new byte[32]));
+		registry.add("DOMEET_IDENTITY_HMAC_SECRET", () -> Base64.getEncoder().encodeToString(new byte[32]));
+	}
+
+	@Test
+	void verifiesAppealIdentityAndSeparatesReviewersBeforeReducingAnActiveSuspension() throws Exception {
+		String issuer = operatorAuthorization();
+		String reviewer = operatorAuthorization();
+		long user = createUser();
+		String userAuth = authorization(user);
+		String otherAuth = authorization(createUser());
+		String ci = "appeal-member-ci";
+		var mac = Mac.getInstance("HmacSHA256");
+		mac.init(new SecretKeySpec(new byte[32], "HmacSHA256"));
+		jdbc.sql("UPDATE users SET verified_identity_key = :key WHERE id = :id")
+				.param("key", Base64.getEncoder().encodeToString(mac.doFinal(ci.getBytes(StandardCharsets.UTF_8))))
+				.param("id", user).update();
+		entityManager.flush();
+		entityManager.clear();
+		long sanction = issueFormal(issuer, user, "SUSPEND_30D");
+		when(portOne.testChannel()).thenReturn(Optional.of(new TestChannel("test-store", "test-channel")));
+		mvc.perform(post(IDENTITY, sanction).header("Authorization", otherAuth)).andExpect(status().isConflict());
+		var started = mvc.perform(post(IDENTITY, sanction).header("Authorization", userAuth))
+				.andExpect(status().isCreated()).andReturn();
+		UUID attempt = UUID.fromString(JsonMapper.shared().readTree(started.getResponse().getContentAsString())
+				.path("verificationId").asString());
+		String body = "{\"verificationId\":\"" + attempt + "\",\"reason\":\"상황 재확인 요청\"}";
+		when(portOne.findVerifiedFields(attempt)).thenReturn(Optional.of(new VerifiedFields(null, "someone-else")));
+		mvc.perform(post(APPEALS, sanction).header("Authorization", userAuth).contentType(MediaType.APPLICATION_JSON)
+				.content(body)).andExpect(status().isForbidden());
+		when(portOne.findVerifiedFields(attempt)).thenReturn(Optional.of(new VerifiedFields(null, ci)));
+		var png = new ByteArrayOutputStream();
+		ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", png);
+		var submitted = mvc.perform(multipart(APPEALS, sanction)
+						.file(new MockMultipartFile("request", "request.json", "application/json", body.getBytes(StandardCharsets.UTF_8)))
+						.file(new MockMultipartFile("photo", "evidence.png", "image/png", png.toByteArray()))
+						.header("Authorization", userAuth)).andExpect(status().isCreated()).andReturn();
+		long appeal = JsonMapper.shared().readTree(submitted.getResponse().getContentAsString()).path("appealId").asLong();
+		mvc.perform(post(APPEALS, sanction).header("Authorization", userAuth).contentType(MediaType.APPLICATION_JSON)
+				.content(body)).andExpect(status().isConflict());
+		mvc.perform(get(APPEALS, sanction).header("Authorization", otherAuth)).andExpect(status().isNotFound());
+
+		String root = "/api/v1/admin/sanction-appeals/{id}";
+		mvc.perform(get(root + "/attachment", appeal).header("Authorization", userAuth)).andExpect(status().isForbidden());
+		mvc.perform(get(root + "/attachment", appeal).header("Authorization", reviewer))
+				.andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_JPEG));
+		var future = jdbc.sql("SELECT statement_timestamp() + INTERVAL '100 days'")
+				.query(java.time.OffsetDateTime.class).single().toInstant();
+		mvc.perform(post(root + "/attachment-retention-extensions", appeal).header("Authorization", reviewer)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"basis\":\"LEGAL_OBLIGATION\",\"reason\":\"보존 근거\",\"expiresAt\":\"" + future + "\"}"))
+				.andExpect(status().isNoContent());
+		assertThat(jdbc.sql("SELECT retention_reason FROM appeal_attachments WHERE appeal_id = :id")
+				.param("id", appeal).query(String.class).single()).startsWith("LEGAL_OBLIGATION");
+		String decision = "{\"outcome\":\"REDUCED\",\"reason\":\"감경 근거 확인\"}";
+		mvc.perform(post(root + "/decisions", appeal).header("Authorization", issuer)
+				.contentType(MediaType.APPLICATION_JSON).content(decision)).andExpect(status().isForbidden());
+		jdbc.sql("UPDATE sanction_appeals SET due_at = statement_timestamp() WHERE id = :id")
+				.param("id", appeal).update();
+		mvc.perform(get(APPEALS, sanction).header("Authorization", userAuth))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DELAYED"));
+		String extension = "{\"days\":7,\"reason\":\"추가 검토\"}";
+		mvc.perform(post(root + "/extensions", appeal).header("Authorization", reviewer)
+				.contentType(MediaType.APPLICATION_JSON).content(extension)).andExpect(status().isNoContent());
+		mvc.perform(post(root + "/extensions", appeal).header("Authorization", reviewer)
+				.contentType(MediaType.APPLICATION_JSON).content(extension)).andExpect(status().isConflict());
+		jdbc.sql("""
+				UPDATE user_sanctions SET starts_at = starts_at - INTERVAL '8 days',
+					ends_at = ends_at - INTERVAL '8 days' WHERE id = :id
+				""").param("id", sanction).update();
+		entityManager.clear();
+		mvc.perform(post(root + "/decisions", appeal).header("Authorization", reviewer)
+				.contentType(MediaType.APPLICATION_JSON).content(decision)).andExpect(status().isNoContent());
+		mvc.perform(get(APPEALS, sanction).header("Authorization", userAuth))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.result").value("REDUCED"))
+				.andExpect(jsonPath("$.reviewerAdminId").doesNotHaveJsonPath());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", userAuth))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications[0].type").value("SANCTION_APPEAL_RESOLVED"));
+		jdbc.sql("UPDATE appeal_attachments SET expires_at = statement_timestamp() WHERE appeal_id = :id")
+				.param("id", appeal).update();
+		mvc.perform(get(root + "/attachment", appeal).header("Authorization", reviewer)).andExpect(status().isNotFound());
+		appeals.deleteExpiredAppealData();
+		assertThat(jdbc.sql("SELECT id FROM appeal_attachments WHERE appeal_id = :id")
+				.param("id", appeal).query(Long.class).optional()).isEmpty();
+	}
+
+	@Test
+	void rejectsAppealIdentityOnceWarningNotificationWindowCloses() throws Exception {
+		long member = createUser();
+		String auth = authorization(member);
+		long warning = issueFormal(operatorAuthorization(), member, "WARNING");
+		jdbc.sql("UPDATE user_sanctions SET notified_at = statement_timestamp() - INTERVAL '14 days' WHERE id = :id")
+				.param("id", warning).update();
+		mvc.perform(post(IDENTITY, warning).header("Authorization", auth)).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("SANCTION_APPEAL_NOT_ELIGIBLE"));
+	}
+
+	private long issueFormal(String operator, long userId, String type) throws Exception {
+		var response = mvc.perform(post(FORMAL, userId).header("Authorization", operator)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"type\":\"" + type + "\",\"reason\":\"규칙 위반\"}"))
+				.andExpect(status().isCreated()).andReturn();
+		return JsonMapper.shared().readTree(response.getResponse().getContentAsString()).path("id").asLong();
 	}
 
 	@Test

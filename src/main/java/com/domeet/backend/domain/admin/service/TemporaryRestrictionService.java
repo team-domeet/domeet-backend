@@ -191,6 +191,25 @@ public class TemporaryRestrictionService {
 		return true;
 	}
 
+	@Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+	public void applyAppealOutcome(long userId, long sanctionId, long adminId, boolean reduced, String reason) {
+		users.lockById(userId).orElseThrow(() -> new CustomException(ErrorCode.SUSPENSION_NOT_FOUND));
+		var lockedGroups = lockMemberGroups(userId);
+		Instant now = clock.statementTime();
+		if (reduced) {
+			var sanction = sanctions.findById(sanctionId)
+					.orElseThrow(() -> new CustomException(ErrorCode.SUSPENSION_NOT_FOUND));
+			if (!"SUSPEND_30D".equals(sanction.getType())) {
+				throw new CustomException(ErrorCode.SANCTION_APPEAL_REVIEW_CONFLICT);
+			}
+			sanctions.reduceOnAppeal(userId, sanctionId, adminId, reason, now);
+		} else {
+			sanctions.releaseOnAppeal(userId, sanctionId, adminId, reason, now);
+		}
+		lockedGroups.forEach(group -> leadership.reconcileLockedGroup(group, now));
+		sanctions.audit(adminId, reduced ? "REDUCE_SANCTION_ON_APPEAL" : "RELEASE_SANCTION_ON_APPEAL", sanctionId, now);
+	}
+
 	private List<Group> lockMemberGroups(long userId) {
 		// Restriction, membership changes and match snapshots share the group locks.
 		return members.findActiveGroupIdsNewestFirst(userId).stream().sorted()

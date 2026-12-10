@@ -2,6 +2,7 @@ package com.domeet.backend.domain.admin.controller.docs;
 
 import com.domeet.backend.domain.admin.dto.AdminRequest;
 import com.domeet.backend.domain.admin.dto.AdminResponse;
+import com.domeet.backend.domain.report.dto.ReportRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -9,14 +10,74 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
 
 public interface AdminApi {
+	@PostMapping("/api/v1/users/me/sanctions/{sanctionId}/appeal-identity-verifications")
+	@Operation(summary = "이의제기 본인확인 시작", security = @SecurityRequirement(name = "accessBearer"))
+	ResponseEntity<AdminResponse.IdentityAttempt> startAppealIdentity(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable @Positive long sanctionId);
+
+	@PostMapping(value = "/api/v1/users/me/sanctions/{sanctionId}/appeals", consumes = MediaType.APPLICATION_JSON_VALUE)
+	@Operation(summary = "본인확인을 거쳐 제재 이의제기 접수", security = @SecurityRequirement(name = "accessBearer"))
+	ResponseEntity<AdminResponse.AppealReceipt> submitAppeal(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable @Positive long sanctionId, @Valid @RequestBody AdminRequest.SubmitAppeal request);
+
+	@PostMapping(value = "/api/v1/users/me/sanctions/{sanctionId}/appeals",
+			consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	@Operation(summary = "사진 증빙과 함께 이의제기 접수", security = @SecurityRequirement(name = "accessBearer"))
+	ResponseEntity<AdminResponse.AppealReceipt> submitAppealWithPhoto(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable @Positive long sanctionId, @Valid @RequestPart("request") AdminRequest.SubmitAppeal request,
+			@RequestPart("photo") MultipartFile photo);
+
+	@GetMapping(value = "/api/v1/admin/sanction-appeals/{appealId}/attachment", produces = MediaType.IMAGE_JPEG_VALUE)
+	@Operation(summary = "운영자 이의제기 증빙 사진 조회", security = @SecurityRequirement(name = "accessBearer"))
+	ResponseEntity<byte[]> readAppealPhoto(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable @Positive long appealId);
+
+	@PostMapping("/api/v1/admin/sanction-appeals/{appealId}/attachment-retention-extensions")
+	@Operation(summary = "이의제기 증빙 보존 연장", security = @SecurityRequirement(name = "accessBearer"))
+	ResponseEntity<Void> extendAppealPhoto(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable @Positive long appealId, @Valid @RequestBody ReportRequest.RetentionExtension request);
+
+	@GetMapping("/api/v1/users/me/sanctions/{sanctionId}/appeals")
+	@Operation(summary = "내 이의제기 상태·결과 조회", security = @SecurityRequirement(name = "accessBearer"))
+	ResponseEntity<AdminResponse.OwnAppeal> readOwnAppeal(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable @Positive long sanctionId);
+
+	@GetMapping("/api/v1/admin/sanction-appeals")
+	@Operation(summary = "운영자 이의제기 목록 조회", security = @SecurityRequirement(name = "accessBearer"))
+	ResponseEntity<AdminResponse.AppealPage> listAppeals(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@RequestParam(required = false) @Positive Long beforeId);
+
+	@PostMapping("/api/v1/admin/sanction-appeals/{appealId}/extensions")
+	@Operation(summary = "재심사 처리 기한 연장", security = @SecurityRequirement(name = "accessBearer"))
+	ResponseEntity<Void> extendAppeal(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable @Positive long appealId, @Valid @RequestBody AdminRequest.ExtendAppeal request);
+
+	@PostMapping("/api/v1/admin/sanction-appeals/{appealId}/decisions")
+	@Operation(summary = "재심사 결과 확정", security = @SecurityRequirement(name = "accessBearer"))
+	ResponseEntity<Void> resolveAppeal(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable @Positive long appealId, @Valid @RequestBody AdminRequest.ResolveAppeal request);
+
 	@PostMapping("/api/v1/admin/reports/{reportId}/sanctions")
 	@Operation(summary = "신고 검토를 완료하고 제재 적용", security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "201", description = "제재 생성과 신고 처리 완료")

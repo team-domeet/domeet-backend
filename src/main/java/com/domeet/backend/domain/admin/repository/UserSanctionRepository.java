@@ -66,6 +66,27 @@ public interface UserSanctionRepository extends JpaRepository<UserSanction, Long
 
 	@Modifying
 	@Query(value = """
+			UPDATE user_sanctions SET status = 'RELEASED', released_at = :now, released_by = :adminId,
+				release_reason = :reason
+			WHERE id = :id AND user_id = :userId AND
+				((type = 'WARNING' AND status = 'ISSUED') OR
+				 (type IN ('SUSPEND_7D','SUSPEND_30D') AND status = 'ACTIVE' AND ends_at > :now))
+			""", nativeQuery = true)
+	void releaseOnAppeal(long userId, long id, long adminId, String reason, Instant now);
+
+	@Modifying
+	@Query(value = """
+			UPDATE user_sanctions SET type = 'SUSPEND_7D', ends_at = starts_at + INTERVAL '168 hours',
+				status = CASE WHEN starts_at + INTERVAL '168 hours' <= :now THEN 'RELEASED' ELSE status END,
+				released_at = CASE WHEN starts_at + INTERVAL '168 hours' <= :now THEN CAST(:now AS timestamptz) END,
+				released_by = CASE WHEN starts_at + INTERVAL '168 hours' <= :now THEN CAST(:adminId AS bigint) END,
+				release_reason = CASE WHEN starts_at + INTERVAL '168 hours' <= :now THEN :reason END
+			WHERE id = :id AND user_id = :userId AND type = 'SUSPEND_30D' AND status = 'ACTIVE' AND ends_at > :now
+			""", nativeQuery = true)
+	void reduceOnAppeal(long userId, long id, long adminId, String reason, Instant now);
+
+	@Modifying
+	@Query(value = """
 			INSERT INTO admin_audit_logs (admin_id, action, target_type, target_id, created_at)
 			VALUES (:adminId, :action, 'USER_SANCTION', :id, :now)
 			""", nativeQuery = true)

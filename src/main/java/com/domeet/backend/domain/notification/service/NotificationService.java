@@ -40,6 +40,13 @@ public class NotificationService {
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
+	public void recordAppealNotice(long appealId, long sanctionId, long userId, String body, Instant at) {
+		var type = NotificationType.SANCTION_APPEAL_RESOLVED;
+		var event = events.save(NotificationEvent.create(type, "SANCTION_APPEAL", appealId, at));
+		inbox.save(InboxNotification.create(userId, event.getId(), type, "USER_SANCTION", sanctionId, at, body));
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
 	public void recordChatClosure(long matchId, List<Long> recipients, Instant at) {
 		recordMatchNotification(matchId, NotificationType.CHAT_ROOM_CLOSED, null, null, recipients, at);
 	}
