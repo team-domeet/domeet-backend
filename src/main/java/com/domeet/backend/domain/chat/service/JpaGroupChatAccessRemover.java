@@ -2,7 +2,6 @@ package com.domeet.backend.domain.chat.service;
 
 import com.domeet.backend.domain.chat.entity.ChatLeaveReason;
 import com.domeet.backend.domain.chat.repository.GroupChatMemberRepository;
-import com.domeet.backend.domain.chat.repository.ChatMessageImageRepository;
 import com.domeet.backend.domain.chat.repository.GroupChatRoomRepository;
 import com.domeet.backend.domain.group.service.GroupChatAccessRemover;
 import com.domeet.backend.domain.matching.repository.MatchRequestRepository;
@@ -19,17 +18,17 @@ public class JpaGroupChatAccessRemover implements GroupChatAccessRemover {
 	private final MatchRequestRepository matches;
 	private final GroupMemberRepository groupMembers;
 	private final OfficialChatClosureService closure;
-	private final ChatMessageImageRepository images;
+	private final ClosedChatContentCleanup cleanup;
 
 	public JpaGroupChatAccessRemover(GroupChatRoomRepository rooms, GroupChatMemberRepository members,
 			MatchRequestRepository matches, GroupMemberRepository groupMembers, OfficialChatClosureService closure,
-			ChatMessageImageRepository images) {
+			ClosedChatContentCleanup cleanup) {
 		this.rooms = rooms;
 		this.members = members;
 		this.matches = matches;
 		this.groupMembers = groupMembers;
 		this.closure = closure;
-		this.images = images;
+		this.cleanup = cleanup;
 	}
 
 	@Override
@@ -37,7 +36,7 @@ public class JpaGroupChatAccessRemover implements GroupChatAccessRemover {
 	public void closeGroupRoom(long groupId, Instant closedAt) {
 		rooms.findByGroupId(groupId).ifPresent(room -> {
 			room.close(closedAt);
-			images.deleteForRoom(room.getId());
+			cleanup.removeContent(room.getId(), closedAt);
 		});
 	}
 

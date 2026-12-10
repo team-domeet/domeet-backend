@@ -2,7 +2,6 @@ package com.domeet.backend.domain.chat.service;
 
 import com.domeet.backend.domain.chat.entity.GroupChatRoom;
 import com.domeet.backend.domain.chat.repository.GroupChatMemberRepository;
-import com.domeet.backend.domain.chat.repository.ChatMessageImageRepository;
 import com.domeet.backend.domain.matching.entity.MatchRequest;
 import com.domeet.backend.domain.notification.service.NotificationService;
 import java.time.Instant;
@@ -14,13 +13,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class OfficialChatClosureService {
 	private final GroupChatMemberRepository participants;
 	private final NotificationService notifications;
-	private final ChatMessageImageRepository images;
+	private final ClosedChatContentCleanup cleanup;
 
 	public OfficialChatClosureService(GroupChatMemberRepository participants, NotificationService notifications,
-			ChatMessageImageRepository images) {
+			ClosedChatContentCleanup cleanup) {
 		this.participants = participants;
 		this.notifications = notifications;
-		this.images = images;
+		this.cleanup = cleanup;
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
@@ -29,7 +28,7 @@ public class OfficialChatClosureService {
 		var recipients = participants.findCurrentParticipantIds(room.getId());
 		room.close(closedAt);
 		match.end(closedAt);
-		images.deleteForRoom(room.getId());
+		cleanup.removeContent(room.getId(), closedAt);
 		notifications.recordChatClosure(match.getId(), recipients, closedAt);
 	}
 }

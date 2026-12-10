@@ -692,6 +692,10 @@ class MatchRequestPostgresTests {
 		mvc.perform(get(photoPath, roomId, photoMessageId, 1).header("Authorization", sender)).andExpect(status().isNotFound());
 		assertEquals(0, jdbc.sql("SELECT count(*) FROM chat_message_images WHERE message_id=:id")
 				.param("id", photoMessageId).query(Integer.class).single());
+		assertEquals(2, jdbc.sql("""
+				SELECT count(*) FROM chat_messages WHERE chat_room_id=:room AND is_deleted
+					AND content IS NULL AND image_count=0 AND image_digest IS NULL
+				""").param("room", roomId).query(Integer.class).single());
 		mvc.perform(put(invitePath, roomId, targetUserId).header("Authorization", sender)).andExpect(status().isNotFound());
 		mvc.perform(get(candidatesPath, roomId).header("Authorization", sender)).andExpect(status().isNotFound());
 		mvc.perform(get("/api/v1/notifications").header("Authorization", departing))

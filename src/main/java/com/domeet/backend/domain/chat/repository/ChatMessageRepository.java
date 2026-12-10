@@ -8,10 +8,19 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
+	@Modifying(flushAutomatically = true)
+	@Query("""
+			update ChatMessage m set m.content = null, m.imageCount = 0, m.imageDigest = null, m.deleted = true,
+				m.deletedAt = case when m.createdAt > :closedAt then m.createdAt else :closedAt end
+			where m.chatRoomId = :roomId and m.deleted = false
+			""")
+	void redactClosedRoom(long roomId, Instant closedAt);
+
 	Optional<ChatMessage> findByChatRoomIdAndSenderParticipantIdAndClientMessageId(
 			long chatRoomId, long senderParticipantId, UUID clientMessageId);
 
