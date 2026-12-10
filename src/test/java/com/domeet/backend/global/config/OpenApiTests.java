@@ -43,6 +43,7 @@ class OpenApiTests {
 				"/api/v1/users/me/reports/{reportId}", "/api/v1/admin/reports/{reportId}/reviews",
 				"/api/v1/admin/reports/{reportId}/no-action-resolutions",
 				"/api/v1/admin/reports/{reportId}/evidence-retention-extensions",
+				"/api/v1/users/{targetId}/reports", "/api/v1/groups/{targetId}/reports",
 				"/api/v1/users/me/profile",
 				"/api/v1/users/me/profile/edit-details",
 				"/api/v1/users/me/profile/photos",

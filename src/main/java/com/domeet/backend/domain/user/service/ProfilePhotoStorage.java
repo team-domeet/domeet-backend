@@ -55,6 +55,24 @@ public class ProfilePhotoStorage {
 		return userId + "/" + id + ".jpg";
 	}
 
+	public byte[] copyForReport(String key) {
+		if (directory.isBlank() || !key.matches("[1-9][0-9]{0,18}/[0-9a-fA-F-]{36}\\.jpg")) {
+			throw new CustomException(ErrorCode.REPORT_PHOTO_UNAVAILABLE);
+		}
+		String[] parts = key.split("/");
+		try (var input = Files.newInputStream(path(Long.parseLong(parts[0]),
+				UUID.fromString(parts[1].substring(0, 36))))) {
+			int limit = 10 * 1024 * 1024;
+			byte[] data = input.readNBytes(limit + 1);
+			if (data.length == 0 || data.length > limit) {
+				throw new CustomException(ErrorCode.REPORT_PHOTO_UNAVAILABLE);
+			}
+			return data;
+		} catch (IOException | IllegalArgumentException exception) {
+			throw new CustomException(ErrorCode.REPORT_PHOTO_UNAVAILABLE, exception);
+		}
+	}
+
 	public void removeExpiredSignupPhotos(long userId) {
 		if (directory.isBlank()) {
 			return;

@@ -1,5 +1,7 @@
 package com.domeet.backend.domain.chat.dto;
 
+import com.domeet.backend.domain.report.dto.ReportRequest.ReportReason;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -14,9 +16,6 @@ public final class ChatRequest {
 			@Size(max = 1000) @Pattern(regexp = "[^\\x00]*") String description) {
 	}
 
-	public enum ReportReason {
-		ABUSE, SEXUAL_CONTENT, SPAM, IMPERSONATION, OTHER
-	}
 	@Schema(name = "ChatReadPositionRequest")
 	public record ReadPosition(
 			@Schema(description = "현재 참여 구간에서 마지막으로 읽은 메시지 ID") @NotNull @Positive Long messageId) {

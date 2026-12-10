@@ -21,6 +21,30 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 
 public interface ReportApi {
+	@PostMapping("/api/v1/users/{targetId}/reports")
+	@Operation(summary = "사용자 프로필 신고", security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "201", description = "신고 접수")
+	@ApiResponse(responseCode = "400", description = "잘못된 요청")
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰")
+	@ApiResponse(responseCode = "404", description = "신고 대상을 찾을 수 없음")
+	@ApiResponse(responseCode = "409", description = "중복 미처리 신고")
+	@ApiResponse(responseCode = "503", description = "사진 증거 보존 불가")
+	ResponseEntity<ReportResponse.Receipt> reportUser(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable @Positive long targetId, @Valid @RequestBody ReportRequest.ProfileReport request);
+
+	@PostMapping("/api/v1/groups/{targetId}/reports")
+	@Operation(summary = "그룹 프로필 신고", security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "201", description = "신고 접수")
+	@ApiResponse(responseCode = "400", description = "잘못된 요청")
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰")
+	@ApiResponse(responseCode = "404", description = "신고 대상을 찾을 수 없음")
+	@ApiResponse(responseCode = "409", description = "중복 미처리 신고")
+	@ApiResponse(responseCode = "503", description = "사진 증거 보존 불가")
+	ResponseEntity<ReportResponse.Receipt> reportGroup(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable @Positive long targetId, @Valid @RequestBody ReportRequest.ProfileReport request);
+
 	@GetMapping("/api/v1/users/me/reports/{reportId}")
 	@Operation(summary = "내 신고 처리 상태", security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "200", description = "신고 처리 상태")
