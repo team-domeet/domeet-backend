@@ -1,6 +1,12 @@
 package com.domeet.backend.domain.group.controller;
 
+import com.domeet.backend.domain.group.service.GroupDisbandmentEffects;
+import com.domeet.backend.global.exception.CustomException;
+import com.domeet.backend.global.exception.ErrorCode;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import static org.mockito.Mockito.doThrow;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 
@@ -12,10 +18,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 class GroupDisbandUnavailablePostgresTests extends GroupTestSupport {
+	@MockitoBean
+	private GroupDisbandmentEffects disbandments;
+
 
 	@Test
 	void rollsBackLastMembershipAndGroupStatusWhenDisbandmentEffectsAreUnavailable() throws Exception {
 		long groupId = seedGroup(900000001);
+		doThrow(new CustomException(ErrorCode.GROUP_INTEGRATION_UNAVAILABLE))
+				.when(disbandments).removeFromDiscovery(groupId);
 
 		mvc.perform(delete("/api/v1/groups/{groupId}/members/me", groupId)
 				.header("Authorization", "Bearer " + sessions.issue(900000001).accessToken()))

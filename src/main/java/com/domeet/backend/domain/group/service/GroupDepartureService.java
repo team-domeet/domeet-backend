@@ -64,10 +64,10 @@ public class GroupDepartureService {
 			throw new CustomException(ErrorCode.GROUP_LEADER_DELEGATION_REQUIRED);
 		}
 		Instant leftAt = clock.statementTime();
-		chats.removeChatAccess(groupId, userId, leftAt);
 		if (activeMemberCount == 1) {
-			disband(group, leftAt);
+			disband(group, userId, leftAt);
 		} else {
+			chats.removeChatAccess(groupId, userId, leftAt);
 			effects.removeVotingEligibility(groupId, userId, leftAt);
 		}
 		membership.leave(leftAt, VOLUNTARY);
@@ -83,8 +83,7 @@ public class GroupDepartureService {
 		var membership = members.lockActiveMembership(groupId, userId)
 				.orElseThrow(() -> new CustomException(ErrorCode.PERMANENT_SANCTION_GROUP_CONFLICT));
 		if (members.countActiveMembers(groupId, UserStatus.ACTIVE) == 1) {
-			chats.removeChatAccess(groupId, userId, now);
-			disband(group, now);
+			disband(group, userId, now);
 			membership.leave(now, "PERMANENT_SANCTION");
 			return;
 		}
@@ -198,13 +197,12 @@ public class GroupDepartureService {
 				.toList();
 	}
 
-	private void disband(Group group, Instant disbandedAt) {
-		chats.closeGroupRoom(group.getId(), disbandedAt);
+	private void disband(Group group, long lastMemberId, Instant disbandedAt) {
 		long groupId = group.getId();
 		disbandments.endActiveVotes(groupId, disbandedAt);
+		chats.removeChatAccess(groupId, lastMemberId, disbandedAt);
+		chats.closeGroupRoom(groupId, disbandedAt);
 		disbandments.removeFromDiscovery(groupId);
-		disbandments.deleteGroupChatContentPreservingEvidence(groupId, disbandedAt);
-		disbandments.closeOfficialChatsIfGroupHasNoParticipants(groupId, disbandedAt);
 		group.disband(disbandedAt);
 	}
 

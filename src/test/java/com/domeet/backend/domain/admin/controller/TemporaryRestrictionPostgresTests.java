@@ -203,6 +203,22 @@ class TemporaryRestrictionPostgresTests {
 	}
 
 	@Test
+	void issuingPermanentSanctionToLastMemberDisbandsGroup() throws Exception {
+		String operator = operatorAuthorization();
+		long leader = createUser();
+		long groupId = createGroup(leader);
+		addMember(groupId, leader, 1);
+
+		issueFormal(operator, leader, "PERMANENT");
+
+		assertThat(jdbc.sql("SELECT status FROM groups WHERE id = :id")
+				.param("id", groupId).query(String.class).single()).isEqualTo("DISBANDED");
+		assertThat(jdbc.sql("""
+				SELECT leave_reason FROM group_members WHERE group_id = :id AND left_at IS NOT NULL
+				""").param("id", groupId).query(String.class).single()).isEqualTo("PERMANENT_SANCTION");
+	}
+
+	@Test
 	void keepsGroupWithoutLeaderUntilARestrictedMemberCanTakeOver() throws Exception {
 		String operator = operatorAuthorization();
 		long leader = createUser();
