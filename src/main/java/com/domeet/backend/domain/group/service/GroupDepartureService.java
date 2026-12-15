@@ -60,14 +60,14 @@ public class GroupDepartureService {
 		var membership = members.lockActiveMembership(groupId, userId)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
 		long activeMemberCount = members.countActiveMembers(groupId, UserStatus.ACTIVE);
-		if (group.getLeaderUserId() == userId && activeMemberCount > 1) {
+		if (group.isRegularLeader(userId) && activeMemberCount > 1) {
 			throw new CustomException(ErrorCode.GROUP_LEADER_DELEGATION_REQUIRED);
 		}
 		Instant leftAt = clock.statementTime();
-		chats.removeChatAccess(groupId, userId, leftAt);
 		if (activeMemberCount == 1) {
-			disband(group, leftAt);
+			disband(group, userId, leftAt);
 		} else {
+			chats.removeChatAccess(groupId, userId, leftAt);
 			effects.removeVotingEligibility(groupId, userId, leftAt);
 		}
 		membership.leave(leftAt, VOLUNTARY);
@@ -77,6 +77,28 @@ public class GroupDepartureService {
 		}
 	}
 
+	// The sanction transaction holds the user and group locks before removing memberships.
+	public void removePermanentlySuspendedMember(Group group, long userId, Instant now) {
+		long groupId = group.getId();
+		var membership = members.lockActiveMembership(groupId, userId)
+				.orElseThrow(() -> new CustomException(ErrorCode.PERMANENT_SANCTION_GROUP_CONFLICT));
+		if (members.countActiveMembers(groupId, UserStatus.ACTIVE) == 1) {
+			disband(group, userId, now);
+			membership.leave(now, "PERMANENT_SANCTION");
+			return;
+		}
+		if (group.isRegularLeader(userId)) {
+			group.vacateLeadership();
+		}
+		delegations.findPendingByGroupId(groupId)
+				.filter(row -> row.getRequesterUserId() == userId || row.getTargetUserId() == userId)
+				.ifPresent(row -> row.resolve(GroupLeadershipDelegationStatus.CANCELLED, now));
+		chats.removeChatAccess(groupId, userId, now);
+		membership.leave(now, "PERMANENT_SANCTION");
+		members.flush();
+		leadership.reconcileLockedGroup(group, now);
+	}
+
 	@Transactional
 	public DelegationCreated delegate(String authorization, long groupId, long targetUserId) {
 		long requesterId = sessions.requireActiveMember(authorization);
@@ -84,7 +106,7 @@ public class GroupDepartureService {
 		var group = groups.lockByIdAndStatus(groupId, GroupStatus.ACTIVE)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
 		sessions.requireActiveMember(authorization);
-		if (group.getLeaderUserId() != requesterId) throw new CustomException(ErrorCode.GROUP_INVITATION_ISSUE_FORBIDDEN);
+		if (!group.isRegularLeader(requesterId)) throw new CustomException(ErrorCode.GROUP_INVITATION_ISSUE_FORBIDDEN);
 		members.lockActiveMembership(groupId, requesterId)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_DELEGATION_CONFLICT));
 		if (targetUserId == requesterId || !members.existsByGroupIdAndUserIdAndLeftAtIsNull(groupId, targetUserId)) {
@@ -115,7 +137,7 @@ public class GroupDepartureService {
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_DELEGATION_NOT_FOUND));
 		requireTarget(delegation, userId);
 		Instant now = clock.statementTime();
-		if (delegation.getStatus() != GroupLeadershipDelegationStatus.PENDING || group.getLeaderUserId() != requesterId
+		if (delegation.getStatus() != GroupLeadershipDelegationStatus.PENDING || !group.isRegularLeader(requesterId)
 				|| !leadership.canActAsRegularLeader(group, now)) {
 			throw new CustomException(ErrorCode.GROUP_DELEGATION_CONFLICT);
 		}
@@ -175,13 +197,12 @@ public class GroupDepartureService {
 				.toList();
 	}
 
-	private void disband(Group group, Instant disbandedAt) {
-		chats.closeGroupRoom(group.getId(), disbandedAt);
+	private void disband(Group group, long lastMemberId, Instant disbandedAt) {
 		long groupId = group.getId();
 		disbandments.endActiveVotes(groupId, disbandedAt);
+		chats.removeChatAccess(groupId, lastMemberId, disbandedAt);
+		chats.closeGroupRoom(groupId, disbandedAt);
 		disbandments.removeFromDiscovery(groupId);
-		disbandments.deleteGroupChatContentPreservingEvidence(groupId, disbandedAt);
-		disbandments.closeOfficialChatsIfGroupHasNoParticipants(groupId, disbandedAt);
 		group.disband(disbandedAt);
 	}
 

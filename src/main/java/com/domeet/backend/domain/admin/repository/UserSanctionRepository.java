@@ -11,13 +11,13 @@ import org.springframework.data.jpa.repository.Query;
 public interface UserSanctionRepository extends JpaRepository<UserSanction, Long> {
 	@Query(value = """
 			SELECT type FROM user_sanctions WHERE user_id = :userId
-				AND status = 'ACTIVE' AND starts_at <= :now AND ends_at > :now
+				AND status = 'ACTIVE' AND starts_at <= :now AND (type = 'PERMANENT' OR ends_at > :now)
 			""", nativeQuery = true)
 	Optional<String> findActiveRestrictionType(long userId, Instant now);
 
 	@Query(value = """
 			SELECT * FROM user_sanctions WHERE user_id = :userId
-				AND status = 'ACTIVE' AND starts_at <= :now AND ends_at > :now
+				AND status = 'ACTIVE' AND starts_at <= :now AND (type = 'PERMANENT' OR ends_at > :now)
 			""", nativeQuery = true)
 	Optional<UserSanction> findActiveRestriction(long userId, Instant now);
 
@@ -70,6 +70,7 @@ public interface UserSanctionRepository extends JpaRepository<UserSanction, Long
 				release_reason = :reason
 			WHERE id = :id AND user_id = :userId AND
 				((type = 'WARNING' AND status = 'ISSUED') OR
+				 (type = 'PERMANENT' AND status = 'ACTIVE') OR
 				 (type IN ('SUSPEND_7D','SUSPEND_30D') AND status = 'ACTIVE' AND ends_at > :now))
 			""", nativeQuery = true)
 	void releaseOnAppeal(long userId, long id, long adminId, String reason, Instant now);

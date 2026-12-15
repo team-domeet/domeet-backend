@@ -178,6 +178,113 @@ class TemporaryRestrictionPostgresTests {
 	}
 
 	@Test
+	void issuingPermanentSanctionRemovesMembershipAndTransfersRegularLeadership() throws Exception {
+		String operator = operatorAuthorization();
+		long leader = createUser();
+		long first = createUser();
+		long later = createUser();
+		long groupId = createGroup(leader);
+		addMember(groupId, leader, 4);
+		addMember(groupId, later, 1);
+		addMember(groupId, first, 3);
+		createGroup(first);
+		createGroup(first);
+		createGroup(first);
+		long id = issueFormal(operator, leader, "PERMANENT");
+		assertThat(jdbc.sql("SELECT type FROM user_sanctions WHERE id = :id AND ends_at IS NULL")
+				.param("id", id).query(String.class).single()).isEqualTo("PERMANENT");
+		assertThat(jdbc.sql("SELECT leader_user_id FROM groups WHERE id = :id")
+				.param("id", groupId).query(Long.class).single()).isEqualTo(later);
+		assertThat(jdbc.sql("""
+				SELECT leave_reason FROM group_members WHERE group_id = :group AND user_id = :leader AND left_at IS NOT NULL
+				""").param("group", groupId).param("leader", leader).query(String.class).single())
+				.isEqualTo("PERMANENT_SANCTION");
+		assertThat(actingLeader(groupId)).isNull();
+	}
+
+	@Test
+	void issuingPermanentSanctionToLastMemberDisbandsGroup() throws Exception {
+		String operator = operatorAuthorization();
+		long leader = createUser();
+		long groupId = createGroup(leader);
+		addMember(groupId, leader, 1);
+
+		issueFormal(operator, leader, "PERMANENT");
+
+		assertThat(jdbc.sql("SELECT status FROM groups WHERE id = :id")
+				.param("id", groupId).query(String.class).single()).isEqualTo("DISBANDED");
+		assertThat(jdbc.sql("""
+				SELECT leave_reason FROM group_members WHERE group_id = :id AND left_at IS NOT NULL
+				""").param("id", groupId).query(String.class).single()).isEqualTo("PERMANENT_SANCTION");
+	}
+
+	@Test
+	void keepsGroupWithoutLeaderUntilARestrictedMemberCanTakeOver() throws Exception {
+		String operator = operatorAuthorization();
+		long leader = createUser();
+		long remaining = createUser();
+		long outsider = createUser();
+		long groupId = createGroup(leader);
+		addMember(groupId, leader, 4);
+		addMember(groupId, remaining, 2);
+		String memberAuth = authorization(remaining);
+		long temporary = start(operator, remaining, "{\"days\":1,\"reason\":\"조사\"}");
+		issueFormal(operator, leader, "PERMANENT");
+
+		assertThat(jdbc.sql("""
+				SELECT status FROM groups WHERE id = :id AND leader_user_id IS NULL AND acting_leader_user_id IS NULL
+				""").param("id", groupId).query(String.class).single()).isEqualTo("ACTIVE");
+		mvc.perform(post("/api/v1/groups/{id}/invitations", groupId)
+				.header("Authorization", authorization(outsider))).andExpect(status().isForbidden());
+		mvc.perform(post("/api/v1/groups/{id}/invitations", groupId)
+				.header("Authorization", memberAuth)).andExpect(status().isForbidden());
+
+		mvc.perform(post(RELEASE, remaining, temporary).header("Authorization", operator)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"조사 종료\"}"))
+				.andExpect(status().isNoContent());
+		assertThat(jdbc.sql("SELECT leader_user_id FROM groups WHERE id = :id")
+				.param("id", groupId).query(Long.class).single()).isEqualTo(remaining);
+		mvc.perform(post("/api/v1/groups/{id}/invitations", groupId)
+				.header("Authorization", memberAuth)).andExpect(status().isCreated());
+	}
+
+	@Test
+	void permanentRestrictionDoesNotExpireAndCanBeReleasedThroughAppeal() throws Exception {
+		long member = createUser();
+		long originalOperator = createUser();
+		long adminId = jdbc.sql("""
+				INSERT INTO admin_accounts (user_id, role, is_active) VALUES (:user, 'ADMIN', true) RETURNING id
+				""").param("user", originalOperator).query(Long.class).single();
+		long sanctionId = jdbc.sql("""
+				INSERT INTO user_sanctions (user_id, admin_id, type, status, reason, starts_at, created_at, notified_at)
+				VALUES (:user, :admin, 'PERMANENT', 'ACTIVE', '규칙 위반',
+					statement_timestamp() - INTERVAL '1 day', statement_timestamp(), statement_timestamp())
+				RETURNING id
+				""").param("user", member).param("admin", adminId).query(Long.class).single();
+		String auth = authorization(member);
+		restrictions.expire();
+		mvc.perform(get("/api/v1/notifications").header("Authorization", auth)).andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("ACCOUNT_SUSPENDED"));
+		mvc.perform(get(OWN_SUSPENSION).header("Authorization", auth)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.type").value("PERMANENT"))
+				.andExpect(jsonPath("$.endsAt").doesNotExist());
+		when(portOne.testChannel()).thenReturn(Optional.of(new TestChannel("test-store", "test-channel")));
+		mvc.perform(post(IDENTITY, sanctionId).header("Authorization", auth)).andExpect(status().isCreated());
+		long appeal = jdbc.sql("""
+				INSERT INTO sanction_appeals (sanction_id, user_id, reason, status, due_at, created_at)
+				VALUES (:sanction, :user, '검토 요청', 'RECEIVED',
+					statement_timestamp() + INTERVAL '7 days', statement_timestamp()) RETURNING id
+				""").param("sanction", sanctionId).param("user", member).query(Long.class).single();
+		mvc.perform(post("/api/v1/admin/sanction-appeals/{id}/decisions", appeal)
+				.header("Authorization", operatorAuthorization()).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"outcome\":\"RELEASED\",\"reason\":\"검토 후 해제\"}")).andExpect(status().isNoContent());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", auth)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.notifications[0].type").value("SANCTION_APPEAL_RESOLVED"));
+		assertThat(jdbc.sql("SELECT status FROM user_sanctions WHERE id = :id").param("id", sanctionId)
+				.query(String.class).single()).isEqualTo("RELEASED");
+	}
+
+	@Test
 	void restrictsAnExistingSessionAndRestoresItAfterManualRelease() throws Exception {
 		String admin = operatorAuthorization();
 		long member = createUser();

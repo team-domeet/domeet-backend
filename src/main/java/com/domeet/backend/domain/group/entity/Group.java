@@ -36,7 +36,7 @@ public class Group extends BaseTimeEntity {
 	private String profileImageKey;
 	@Column(name = "region_code", nullable = false, length = 20)
 	private String regionCode;
-	@Column(name = "leader_user_id", nullable = false)
+	@Column(name = "leader_user_id")
 	private Long leaderUserId;
 	@Column(name = "acting_leader_user_id")
 	private Long actingLeaderUserId;
@@ -75,7 +75,20 @@ public class Group extends BaseTimeEntity {
 		return id;
 	}
 
-	public long getLeaderUserId() { return leaderUserId; }
+	public Long getLeaderUserId() { return leaderUserId; }
+
+	public boolean isRegularLeader(long userId) {
+		return java.util.Objects.equals(leaderUserId, userId);
+	}
+
+	public void vacateLeadership() {
+		leaderUserId = null;
+		actingLeaderUserId = null;
+	}
+
+	public boolean isActive() {
+		return status == GroupStatus.ACTIVE;
+	}
 
 	public Long getActingLeaderUserId() {
 		return actingLeaderUserId;

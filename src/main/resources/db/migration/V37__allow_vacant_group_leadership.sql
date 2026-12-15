@@ -1,0 +1,1 @@
+ALTER TABLE groups ALTER COLUMN leader_user_id DROP NOT NULL;

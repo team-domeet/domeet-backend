@@ -7,6 +7,7 @@ public enum ErrorCode {
 	ACCOUNT_TEMPORARILY_RESTRICTED(HttpStatus.FORBIDDEN, "안전 관련 사항을 확인하고 있어요."),
 	ACCOUNT_SUSPENDED(HttpStatus.FORBIDDEN, "계정 이용이 정지되었습니다."),
 	SUSPENSION_ALREADY_ACTIVE(HttpStatus.CONFLICT, "이미 정지 중인 계정입니다."),
+	PERMANENT_SANCTION_GROUP_CONFLICT(HttpStatus.CONFLICT, "그룹장 승계 상태를 확인한 뒤 다시 시도해 주세요."),
 	SUSPENSION_NOT_FOUND(HttpStatus.NOT_FOUND, "해제할 수 있는 정지를 찾을 수 없습니다."),
 	SANCTION_APPEAL_NOT_ELIGIBLE(HttpStatus.CONFLICT, "현재 이 제재에 이의제기할 수 없습니다."),
 	SANCTION_APPEAL_ALREADY_SUBMITTED(HttpStatus.CONFLICT, "이미 이의제기를 접수했습니다."),

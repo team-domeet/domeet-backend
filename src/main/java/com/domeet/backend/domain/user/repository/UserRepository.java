@@ -14,6 +14,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 	@Query("select u from User u where u.id = :id")
 	Optional<User> lockById(long id);
 
+	@Query(value = "SELECT id FROM users WHERE id = :id AND status = 'ACTIVE' FOR UPDATE NOWAIT", nativeQuery = true)
+	Optional<Long> lockActiveSuccessionCandidate(long id);
+
 	boolean existsByIdAndVerifiedAt(long id, Instant verifiedAt);
 	boolean existsByVerifiedIdentityKeyAndIdNot(String key, long id);
 

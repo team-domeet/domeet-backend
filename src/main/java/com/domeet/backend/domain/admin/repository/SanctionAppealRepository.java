@@ -25,7 +25,7 @@ public interface SanctionAppealRepository extends JpaRepository<SanctionAppeal, 
 			SELECT EXISTS (SELECT 1 FROM user_sanctions
 				WHERE id = :sanctionId AND user_id = :userId AND notified_at <= statement_timestamp()
 					AND notified_at + INTERVAL '336 hours' > statement_timestamp()
-					AND (type = 'WARNING' OR (type IN ('SUSPEND_7D','SUSPEND_30D')
+					AND (type IN ('WARNING','PERMANENT') OR (type IN ('SUSPEND_7D','SUSPEND_30D')
 						AND status = 'ACTIVE' AND ends_at > statement_timestamp())))
 			""", nativeQuery = true)
 	boolean canAppeal(long sanctionId, long userId);

@@ -13,8 +13,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,12 +29,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "domeet.group.mock.allowed-user-ids=900000001")
+@SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("group-mock")
 class GroupDisbandPostgresTests extends GroupTestSupport {
 
-	@MockitoBean
+	@MockitoSpyBean
 	private GroupDisbandmentEffects disbandments;
 
 	@MockitoBean
@@ -42,7 +41,9 @@ class GroupDisbandPostgresTests extends GroupTestSupport {
 
 	@Test
 	void lastMemberLeavesAndGroupIsDisbandedOnce() throws Exception {
-		long groupId = seedGroup(900000001);
+		long groupId = seedGroupWithChat(900000001);
+		jdbc.sql("INSERT INTO favorite_groups (user_id, group_id) VALUES (900000002, :groupId)")
+				.param("groupId", groupId).update();
 
 		mvc.perform(delete("/api/v1/groups/{groupId}/members/me", groupId)
 				.header("Authorization", "Bearer " + sessions.issue(900000001).accessToken()))
@@ -54,9 +55,11 @@ class GroupDisbandPostgresTests extends GroupTestSupport {
 				.param("groupId", groupId).query(Integer.class).single());
 		verify(disbandments).endActiveVotes(eq(groupId), any(Instant.class));
 		verify(disbandments).removeFromDiscovery(groupId);
-		verify(disbandments).deleteGroupChatContentPreservingEvidence(eq(groupId), any(Instant.class));
-		verify(disbandments).closeOfficialChatsIfGroupHasNoParticipants(eq(groupId), any(Instant.class));
 		verifyNoInteractions(departures);
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM favorite_groups WHERE group_id=:groupId")
+				.param("groupId", groupId).query(Integer.class).single());
+		assertTrue(jdbc.sql("SELECT closed_at IS NOT NULL FROM group_chat_rooms WHERE group_id=:groupId")
+				.param("groupId", groupId).query(Boolean.class).single());
 
 		mvc.perform(get("/api/v1/groups/{groupId}", groupId)
 				.header("Authorization", "Bearer " + sessions.issue(900000001).accessToken()))
@@ -84,8 +87,6 @@ class GroupDisbandPostgresTests extends GroupTestSupport {
 					.param("groupId", groupId).query(Integer.class).single());
 			verify(disbandments, times(1)).endActiveVotes(eq(groupId), any(Instant.class));
 			verify(disbandments, times(1)).removeFromDiscovery(groupId);
-			verify(disbandments, times(1)).deleteGroupChatContentPreservingEvidence(eq(groupId), any(Instant.class));
-			verify(disbandments, times(1)).closeOfficialChatsIfGroupHasNoParticipants(eq(groupId), any(Instant.class));
 		} finally {
 			start.countDown();
 			executor.shutdownNow();

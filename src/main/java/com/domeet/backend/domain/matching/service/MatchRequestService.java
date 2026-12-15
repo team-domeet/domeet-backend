@@ -253,6 +253,16 @@ public class MatchRequestService {
 	}
 
 	@Transactional
+	public void endVotesForDisbandedGroup(long groupId, Instant disbandedAt) {
+		for (var request : requests.lockVotingByGroupId(groupId, disbandedAt)) {
+			Instant now = clock.statementTime();
+			if (request.getStatus() == MatchRequestStatus.VOTING && request.getExpiresAt().isAfter(now)) {
+				failForInsufficientVoters(request, now);
+			}
+		}
+	}
+
+	@Transactional
 	public void removeVotingEligibility(long groupId, long userId, java.time.Instant leftAt) {
 		for (var request : requests.lockVotingByGroupId(groupId, leftAt)) {
 			var stateAt = clock.statementTime();
@@ -306,11 +316,15 @@ public class MatchRequestService {
 		if (eligibilities.countEligibleByVoteGroupId(voteGroup.getId()) < MIN_ELIGIBLE_VOTERS) {
 			var failedAt = clock.statementTime();
 			if (request.getExpiresAt().isAfter(failedAt)) {
-				request.failInsufficientVoters(failedAt);
-				voteGroups.findAllByMatchRequestId(request.getId()).forEach(MatchVoteGroup::fail);
-				notifications.recordMatchFailure(request.getId(), eligibilities.findActiveResultRecipients(request.getId()), failedAt);
+				failForInsufficientVoters(request, failedAt);
 			}
 		}
+	}
+
+	private void failForInsufficientVoters(MatchRequest request, Instant failedAt) {
+		request.failInsufficientVoters(failedAt);
+		voteGroups.findAllByMatchRequestId(request.getId()).forEach(MatchVoteGroup::fail);
+		notifications.recordMatchFailure(request.getId(), eligibilities.findActiveResultRecipients(request.getId()), failedAt);
 	}
 
 	private long resolveRequesterGroupId(long userId, List<Long> availableGroupIds) {
