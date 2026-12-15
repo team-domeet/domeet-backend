@@ -88,7 +88,7 @@ public interface GroupApi {
 
 	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "updateGroup", summary = "그룹 정보 수정",
-			description = "정식 그룹장만 활성 그룹의 이름·사진·소개·지역·관심사를 전체 교체합니다. 진행 중 투표의 대상·표·마감은 유지하고 변경 안내를 요청합니다. Notion API 명세에 없는 제안 계약입니다.")
+			description = "정식 또는 임시 그룹장이 활성 그룹의 이름·사진·소개·지역·관심사를 전체 교체합니다. 진행 중 투표의 대상·표·마감은 유지하고 변경 안내를 요청합니다.")
 	@ApiResponse(responseCode = "200", description = "수정한 그룹 상세", content = @Content(schema = @Schema(implementation = GroupResponse.Detail.class)))
 	@ApiResponse(responseCode = "400", description = "요청·지역·관심사·사진 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))

@@ -3,6 +3,26 @@ package com.domeet.backend.global.exception;
 import org.springframework.http.HttpStatus;
 
 public enum ErrorCode {
+	ADMIN_ACCESS_FORBIDDEN(HttpStatus.FORBIDDEN, "운영자 권한이 필요합니다."),
+	ACCOUNT_TEMPORARILY_RESTRICTED(HttpStatus.FORBIDDEN, "안전 관련 사항을 확인하고 있어요."),
+	ACCOUNT_SUSPENDED(HttpStatus.FORBIDDEN, "계정 이용이 정지되었습니다."),
+	SUSPENSION_ALREADY_ACTIVE(HttpStatus.CONFLICT, "이미 정지 중인 계정입니다."),
+	SUSPENSION_NOT_FOUND(HttpStatus.NOT_FOUND, "해제할 수 있는 정지를 찾을 수 없습니다."),
+	SANCTION_APPEAL_NOT_ELIGIBLE(HttpStatus.CONFLICT, "현재 이 제재에 이의제기할 수 없습니다."),
+	SANCTION_APPEAL_ALREADY_SUBMITTED(HttpStatus.CONFLICT, "이미 이의제기를 접수했습니다."),
+	SANCTION_APPEAL_NOT_FOUND(HttpStatus.NOT_FOUND, "이의제기를 찾을 수 없습니다."),
+	SANCTION_APPEAL_IDENTITY_MISMATCH(HttpStatus.FORBIDDEN, "이의제기 제출자의 본인확인이 일치하지 않습니다."),
+	SANCTION_APPEAL_REVIEW_FORBIDDEN(HttpStatus.FORBIDDEN, "이 이의제기를 심사할 권한이 없습니다."),
+	SANCTION_APPEAL_REVIEW_CONFLICT(HttpStatus.CONFLICT, "현재 재심사 상태에서 처리할 수 없습니다."),
+	REPORT_SANCTION_TARGET_UNAVAILABLE(HttpStatus.CONFLICT, "신고에서 제재할 활성 사용자를 확인할 수 없습니다."),
+	TEMP_RESTRICTION_ALREADY_ACTIVE(HttpStatus.CONFLICT, "이미 임시 이용 제한 중입니다."),
+	TEMP_RESTRICTION_NOT_FOUND(HttpStatus.NOT_FOUND, "해제할 수 있는 임시 이용 제한을 찾을 수 없습니다."),
+	REPORT_NOT_FOUND(HttpStatus.NOT_FOUND, "신고를 찾을 수 없습니다."),
+	REPORT_EVIDENCE_NOT_FOUND(HttpStatus.NOT_FOUND, "신고 증거를 찾을 수 없습니다."),
+	REPORT_TARGET_NOT_FOUND(HttpStatus.NOT_FOUND, "신고 대상을 찾을 수 없습니다."),
+	REPORT_PHOTO_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "신고 대상 사진을 보존할 수 없습니다."),
+	REPORT_REVIEW_STATE_CONFLICT(HttpStatus.CONFLICT, "현재 신고 상태에서 처리할 수 없습니다."),
+	REPORT_RETENTION_NOT_EXTENDED(HttpStatus.CONFLICT, "새 만료 시각까지 연장할 수 있는 증거가 없습니다."),
 
 	// Common
 	SIGNUP_PHOTO_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "가입 사진 저장소를 사용할 수 없습니다."),
@@ -10,6 +30,10 @@ public enum ErrorCode {
 	PROFILE_SIGNUP_REQUIRED(HttpStatus.FORBIDDEN, "회원가입을 완료해 주세요."),
 	USER_PROFILE_NOT_FOUND(HttpStatus.NOT_FOUND, "프로필을 찾을 수 없습니다."),
 	CHAT_ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "채팅방을 찾을 수 없습니다."),
+	REPORT_ALREADY_RECEIVED(HttpStatus.CONFLICT, "이미 접수된 신고입니다."),
+	NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다."),
+	CHAT_ROOM_LEAVE_UNSUPPORTED(HttpStatus.CONFLICT, "우리 그룹 채팅방에서는 별도로 나갈 수 없습니다."),
+	CHAT_REINVITE_FORBIDDEN(HttpStatus.FORBIDDEN, "이 채팅방에 다시 초대할 수 없습니다."),
 	CHAT_MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "메시지를 찾을 수 없습니다."),
 	CHAT_MESSAGE_DELETE_FORBIDDEN(HttpStatus.FORBIDDEN, "자신이 보낸 메시지만 삭제할 수 있습니다."),
 	CHAT_MESSAGE_DELETE_EXPIRED(HttpStatus.CONFLICT, "메시지를 삭제할 수 있는 시간이 지났습니다."),
@@ -42,7 +66,7 @@ public enum ErrorCode {
 
 	// Group
 	GROUP_NOT_FOUND(HttpStatus.NOT_FOUND, "그룹을 찾을 수 없습니다."),
-	GROUP_UPDATE_FORBIDDEN(HttpStatus.FORBIDDEN, "정식 그룹장만 그룹 정보를 수정할 수 있습니다."),
+	GROUP_UPDATE_FORBIDDEN(HttpStatus.FORBIDDEN, "그룹 정보를 수정할 그룹장 권한이 필요합니다."),
 	GROUP_CREATION_REQUEST_CONFLICT(HttpStatus.CONFLICT, "이미 다른 그룹 생성 요청에 사용된 키입니다."),
 	GROUP_MEMBERSHIP_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "소속 그룹은 최대 5개입니다."),
 	GROUP_LEADERSHIP_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "그룹장은 최대 3개 그룹에서 맡을 수 있습니다."),
@@ -55,7 +79,7 @@ public enum ErrorCode {
 	GROUP_ALREADY_MEMBER(HttpStatus.CONFLICT, "이미 그룹에 가입되어 있습니다."),
 	GROUP_FULL(HttpStatus.CONFLICT, "그룹 정원이 가득 찼습니다."),
 	GROUP_JOIN_FORBIDDEN(HttpStatus.FORBIDDEN, "그룹에 가입할 수 없는 회원입니다."),
-	GROUP_INVITATION_ISSUE_FORBIDDEN(HttpStatus.FORBIDDEN, "정식 그룹장만 초대 링크를 발급할 수 있습니다."),
+	GROUP_INVITATION_ISSUE_FORBIDDEN(HttpStatus.FORBIDDEN, "그룹장 권한이 필요합니다."),
 	GROUP_LEADER_DELEGATION_REQUIRED(HttpStatus.CONFLICT, "그룹장은 그룹장 권한을 위임한 뒤 탈퇴할 수 있습니다."),
 	GROUP_DELEGATION_TARGET_ONLY(HttpStatus.FORBIDDEN, "지정된 그룹원만 그룹장 위임 요청을 처리할 수 있습니다."),
 	GROUP_DELEGATION_NOT_FOUND(HttpStatus.NOT_FOUND, "그룹장 위임 요청을 찾을 수 없습니다."),
@@ -76,7 +100,6 @@ public enum ErrorCode {
 	MATCH_GROUP_ACTIVE_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "그룹당 진행 중인 매칭은 최대 5건까지 가능합니다."),
 	MATCH_PAIR_ALREADY_IN_PROGRESS(HttpStatus.CONFLICT, "두 그룹 간 진행 중인 매칭 신청이 있습니다."),
 	MATCH_REAPPLICATION_COOLDOWN(HttpStatus.CONFLICT, "이전 투표 종료 후 7일이 지나야 다시 신청할 수 있습니다."),
-	MATCH_INTEGRATION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "현재 선택 그룹 정보를 사용할 수 없습니다."),
 	MATCH_REQUEST_NOT_FOUND(HttpStatus.NOT_FOUND, "매칭 요청을 찾을 수 없습니다."),
 	MATCH_VOTE_FORBIDDEN(HttpStatus.FORBIDDEN, "현재 이 투표에 참여할 수 없습니다."),
 	MATCH_VOTE_CLOSED(HttpStatus.CONFLICT, "투표가 종료되었거나 마감되었습니다."),

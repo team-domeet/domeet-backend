@@ -23,4 +23,30 @@ public interface MatchVoteEligibilityRepository extends JpaRepository<MatchVoteE
 
 	@Query("select count(e) from MatchVoteEligibility e where e.matchVoteGroupId=:voteGroupId and e.eligible=true")
 	long countEligibleByVoteGroupId(long voteGroupId);
+
+	String ACTIVE_RESULT_RECIPIENTS = """
+			select distinct e.userId from MatchVoteEligibility e
+			join MatchVoteGroup voteGroup on voteGroup.id = e.matchVoteGroupId
+			join MatchRequest request on request.id = voteGroup.matchRequestId
+			join GroupMember membership on membership.id = e.groupMemberId
+			join Group g on g.id = membership.groupId
+			join User account on account.id = e.userId
+			where request.id = :matchId and e.eligible = true and membership.leftAt is null
+				and g.status = com.domeet.backend.domain.group.enums.GroupStatus.ACTIVE
+				and account.status = com.domeet.backend.domain.user.enums.UserStatus.ACTIVE
+				and not exists (
+					select other.id from GroupMember other where other.userId = e.userId and other.leftAt is null
+						and other.groupId <> membership.groupId
+						and other.groupId in (request.requesterGroupId, request.targetGroupId))
+			""";
+
+	@Query(ACTIVE_RESULT_RECIPIENTS + " order by e.userId")
+	List<Long> findActiveResultRecipients(long matchId);
+
+	@Query(ACTIVE_RESULT_RECIPIENTS + """
+			and not exists (select v.id from MatchVote v
+				where v.matchVoteGroupId = e.matchVoteGroupId and v.userId = e.userId)
+			order by e.userId
+			""")
+	List<Long> findPendingReminderRecipients(long matchId);
 }

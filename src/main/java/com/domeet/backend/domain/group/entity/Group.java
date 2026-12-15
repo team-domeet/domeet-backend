@@ -77,6 +77,14 @@ public class Group extends BaseTimeEntity {
 
 	public long getLeaderUserId() { return leaderUserId; }
 
+	public Long getActingLeaderUserId() {
+		return actingLeaderUserId;
+	}
+
+	public void assignActingLeader(Long userId) {
+		this.actingLeaderUserId = userId;
+	}
+
 	public void transferLeadership(long targetUserId) {
 		this.leaderUserId = targetUserId;
 		this.actingLeaderUserId = null;
@@ -88,6 +96,7 @@ public class Group extends BaseTimeEntity {
 		}
 		this.status = GroupStatus.DISBANDED;
 		this.disbandedAt = disbandedAt;
+		this.actingLeaderUserId = null;
 	}
 
 	public boolean replaceInformation(String name, String description, String profileImageKey, String regionCode, Set<Short> interestIds) {

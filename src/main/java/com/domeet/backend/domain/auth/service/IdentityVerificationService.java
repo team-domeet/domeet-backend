@@ -147,6 +147,14 @@ public class IdentityVerificationService {
 		}
 	}
 
+	// Called outside a transaction after an appeal-specific attempt has been checked.
+	public String verifiedIdentityKey(UUID attemptId) {
+		portOne.testChannel().orElseThrow(() -> new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE));
+		var fields = portOne.findVerifiedFields(attemptId)
+				.orElseThrow(() -> new CustomException(ErrorCode.IDENTITY_VERIFICATION_NOT_COMPLETED));
+		return identityKey(fields.ci());
+	}
+
 	private IdentityVerification getActiveAttempt(VerifiedSignupToken token, UUID id) {
 		Instant now = clock.statementTime();
 		IdentityVerification attempt = verifications.findOwnedAttempt(id, token.provider(), token.subject(), now)

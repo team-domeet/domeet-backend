@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.matching.repository;
 
+import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
@@ -16,6 +17,87 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MatchVoteMigrationPostgresTests {
 	@Autowired
 	DataSource dataSource;
+
+	@Test
+	void redactsOnlyPreviouslyClosedRoomsWhenUpgradingFromV26() throws Exception {
+		String schema = "closed_chat_" + UUID.randomUUID().toString().replace("-", "");
+		try (var connection = dataSource.getConnection()) {
+			var jdbc = JdbcClient.create(new SingleConnectionDataSource(connection, true));
+			String previousSchema = connection.getSchema();
+			try {
+				migrate(schema, "26");
+				connection.setSchema(schema);
+				jdbc.sql("INSERT INTO users (id,status) VALUES (1,'ACTIVE')").update();
+				jdbc.sql("INSERT INTO regions (code,name,level,is_active) VALUES ('closed-test-dong','Test','EUPMYEONDONG',true)").update();
+				jdbc.sql("""
+						INSERT INTO groups (id,name,region_code,leader_user_id,status,disbanded_at,creation_request_id,creation_request_hash)
+						VALUES (1,'Closed','closed-test-dong',1,'DISBANDED',now(),gen_random_uuid(),repeat('a',64)),
+						       (2,'Open','closed-test-dong',1,'ACTIVE',NULL,gen_random_uuid(),repeat('b',64))
+						""").update();
+				jdbc.sql("INSERT INTO group_chat_rooms (id,group_id,created_at) VALUES (1,1,now()),(2,2,now())").update();
+				jdbc.sql("""
+						INSERT INTO group_chat_members (id,chat_room_id,user_id,joined_at,created_at)
+						VALUES (1,1,1,now(),now()),(2,2,1,now(),now())
+						""").update();
+				jdbc.sql("""
+						INSERT INTO chat_messages (id,chat_room_id,sender_participant_id,client_message_id,content,created_at,image_count,image_digest)
+						VALUES (1,1,1,gen_random_uuid(),'photo',now(),1,repeat('a',64)),
+						       (2,2,2,gen_random_uuid(),'keep',now(),0,NULL)
+						""").update();
+				jdbc.sql("""
+						INSERT INTO chat_message_images (message_id,display_order,width,height,data,created_at)
+						VALUES (1,1,1,1,decode('ff','hex'),now())
+						""").update();
+
+				migrate(schema, "27");
+
+				assertEquals(1, jdbc.sql("SELECT count(*) FROM chat_messages WHERE id=1 AND is_deleted AND content IS NULL AND image_count=0")
+						.query(Integer.class).single());
+				assertEquals("keep", jdbc.sql("SELECT content FROM chat_messages WHERE id=2").query(String.class).single());
+				assertEquals(0, jdbc.sql("SELECT count(*) FROM chat_message_images").query(Integer.class).single());
+			} finally {
+				connection.setSchema(previousSchema);
+				jdbc.sql("DROP SCHEMA IF EXISTS " + schema + " CASCADE").update();
+			}
+		}
+	}
+
+	@Test
+	void upgradesDatabasesThatPreviouslyAppliedTheVoteIndexAsV22() throws Exception {
+		String schema = "match_vote_index_" + UUID.randomUUID().toString().replace("-", "");
+		try (var connection = dataSource.getConnection()) {
+			var jdbc = JdbcClient.create(new SingleConnectionDataSource(connection, true));
+			var previousSchema = connection.getSchema();
+			try {
+				var flyway = Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).target("21").load();
+				flyway.migrate();
+				connection.setSchema(schema);
+				jdbc.sql("CREATE INDEX idx_match_votes_user_id_vote_group_id ON match_votes (user_id, match_vote_group_id)").update();
+				jdbc.sql("""
+						INSERT INTO flyway_schema_history
+						(installed_rank, version, description, type, script, checksum, installed_by, execution_time, success)
+						VALUES (22, '22', 'index match votes by user', 'SQL',
+						'V22__index_match_votes_by_user.sql', 721442363, current_user, 1, true)
+						""").update();
+
+				flyway.repair();
+				Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load().migrate();
+				connection.setSchema(schema);
+
+				assertEquals("add chat participant leave reason", jdbc.sql("SELECT description FROM flyway_schema_history WHERE version='22'")
+						.query(String.class).single());
+				assertEquals(1, jdbc.sql("SELECT count(*) FROM information_schema.columns WHERE table_schema=:schema AND table_name='group_chat_members' AND column_name='leave_reason'")
+						.param("schema", schema).query(Integer.class).single());
+				assertEquals(1, jdbc.sql("SELECT count(*) FROM pg_constraint WHERE conname='ck_group_chat_member_leave_reason' AND conrelid=:tableName::regclass")
+						.param("tableName", schema + ".group_chat_members").query(Integer.class).single());
+				assertTrue(jdbc.sql("SELECT to_regclass(:indexName) IS NOT NULL")
+						.param("indexName", schema + ".idx_match_votes_user_id_vote_group_id").query(Boolean.class).single());
+			} finally {
+				connection.setSchema(previousSchema);
+				jdbc.sql("DROP SCHEMA IF EXISTS " + schema + " CASCADE").update();
+			}
+		}
+	}
 
 	@Test
 	void createsOfficialRoomsForExistingMatchedRequestsAndDeduplicatesSharedMembers() throws Exception {

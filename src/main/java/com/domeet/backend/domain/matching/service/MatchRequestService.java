@@ -1,5 +1,7 @@
 package com.domeet.backend.domain.matching.service;
 
+import com.domeet.backend.domain.notification.service.NotificationService;
+
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.group.entity.Group;
 import com.domeet.backend.domain.group.enums.GroupStatus;
@@ -13,12 +15,16 @@ import com.domeet.backend.domain.matching.enums.MatchVoteChoice;
 import com.domeet.backend.domain.matching.repository.MatchRequestRepository;
 import com.domeet.backend.domain.matching.repository.MatchVoteEligibilityRepository;
 import com.domeet.backend.domain.matching.repository.MatchVoteGroupRepository;
+import com.domeet.backend.domain.matching.repository.MatchVoteHistoryQueryRepository;
 import com.domeet.backend.domain.matching.repository.MatchVoteRepository;
 import com.domeet.backend.domain.matching.entity.MatchVote;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
 import java.time.Duration;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -46,12 +52,15 @@ public class MatchRequestService {
 	private final MatchVoteRepository votes;
 	private final DatabaseClock clock;
 	private final MatchOfficialChatCreator officialChats;
+	private final MatchVoteHistoryQueryRepository voteHistory;
+	private final NotificationService notifications;
 
 	public MatchRequestService(LoginSessionService sessions, CurrentGroupSelection currentGroupSelection,
 			GroupRepository groups, GroupMemberRepository members,
 			MatchRequestRepository requests, MatchVoteGroupRepository voteGroups,
 			MatchVoteEligibilityRepository eligibilities, MatchVoteRepository votes, DatabaseClock clock,
-			MatchOfficialChatCreator officialChats) {
+			MatchOfficialChatCreator officialChats, MatchVoteHistoryQueryRepository voteHistory,
+			NotificationService notifications) {
 		this.sessions = sessions;
 		this.currentGroupSelection = currentGroupSelection;
 		this.groups = groups;
@@ -62,6 +71,8 @@ public class MatchRequestService {
 		this.votes = votes;
 		this.clock = clock;
 		this.officialChats = officialChats;
+		this.voteHistory = voteHistory;
+		this.notifications = notifications;
 	}
 
 	@Transactional
@@ -123,6 +134,48 @@ public class MatchRequestService {
 		return new VoteStatus(matchRequestId, request.getStatus(), myChoice, remainingSeconds, groups);
 	}
 
+	@Transactional(readOnly = true)
+	public VoteHistoryPage findMyVoteHistory(String authorization, String cursorValue) {
+		long userId = sessions.requireActiveMember(authorization);
+		var cursor = decodeHistoryCursor(cursorValue);
+		var rows = voteHistory.findCompletedVotes(userId, cursor, 21);
+		boolean hasNext = rows.size() > 20;
+		var visible = rows.stream().limit(20).toList();
+		String nextCursor = hasNext ? encodeHistoryCursor(visible.getLast().voteEndedAt(), visible.getLast().matchRequestId()) : null;
+		var votes = visible.stream().map(row -> new VoteHistoryItem(row.matchRequestId(), row.myGroupId(), row.myGroupName(),
+				row.targetGroupId(), row.targetGroupName(), row.myChoice(), row.status(), row.failureReason(), row.voteEndedAt())).toList();
+		return new VoteHistoryPage(votes, nextCursor);
+	}
+
+	private MatchVoteHistoryQueryRepository.Cursor decodeHistoryCursor(String value) {
+		if (value == null) {
+			return null;
+		}
+		try {
+			if (value.isEmpty() || value.length() > 256) {
+				throw new IllegalArgumentException();
+			}
+			String decoded = new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8);
+			String[] fields = decoded.split("\\|", -1);
+			if (fields.length != 2) {
+				throw new IllegalArgumentException();
+			}
+			var cursor = new MatchVoteHistoryQueryRepository.Cursor(Instant.parse(fields[0]), Long.parseLong(fields[1]));
+			if (cursor.matchRequestId() <= 0
+					|| !encodeHistoryCursor(cursor.voteEndedAt(), cursor.matchRequestId()).equals(value)) {
+				throw new IllegalArgumentException();
+			}
+			return cursor;
+		} catch (RuntimeException exception) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+	}
+
+	private String encodeHistoryCursor(Instant voteEndedAt, long matchRequestId) {
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(
+				(voteEndedAt + "|" + matchRequestId).getBytes(StandardCharsets.UTF_8));
+	}
+
 	@Transactional
 	public MatchCreated create(String authorization, long targetGroupId) {
 		if (targetGroupId <= 0) {
@@ -149,15 +202,16 @@ public class MatchRequestService {
 			throw new CustomException(ErrorCode.MATCH_REQUEST_FORBIDDEN);
 		}
 
-		var requesterVoters = members.findVoteEligibilityCandidates(requesterGroupId);
-		var targetVoters = members.findVoteEligibilityCandidates(targetGroupId);
+		var snapshotAt = clock.statementTime();
+		var requesterVoters = members.findVoteEligibilityCandidates(requesterGroupId, snapshotAt);
+		var targetVoters = members.findVoteEligibilityCandidates(targetGroupId, snapshotAt);
 		var sharedUserIds = members.findSharedActiveUserIds(requesterGroupId, targetGroupId);
 		List<Long> eligibleUserIds = new ArrayList<>();
-		requesterVoters.stream().filter(candidate -> Boolean.TRUE.equals(candidate.getEligible()))
+		requesterVoters.stream().filter(candidate -> candidate.getInvalidReason() == null)
 				.filter(candidate -> !sharedUserIds.contains(candidate.getUserId()))
 				.forEach(candidate -> eligibleUserIds.add(candidate.getUserId()));
 		if (eligibleUserIds.size() < MIN_ELIGIBLE_VOTERS
-				|| targetVoters.stream().filter(candidate -> Boolean.TRUE.equals(candidate.getEligible()))
+				|| targetVoters.stream().filter(candidate -> candidate.getInvalidReason() == null)
 						.filter(candidate -> !sharedUserIds.contains(candidate.getUserId())).count() < MIN_ELIGIBLE_VOTERS) {
 			throw new CustomException(ErrorCode.MATCH_VOTERS_TOO_FEW);
 		}
@@ -181,16 +235,20 @@ public class MatchRequestService {
 		var targetVoteGroup = voteGroups.saveAndFlush(new MatchVoteGroup(request.getId(), targetGroupId));
 		var eligibilityRows = new ArrayList<MatchVoteEligibility>();
 		requesterVoters.forEach(candidate -> {
-			boolean eligible = Boolean.TRUE.equals(candidate.getEligible()) && !sharedUserIds.contains(candidate.getUserId());
+			String reason = sharedUserIds.contains(candidate.getUserId()) ? "COMMON_MEMBER" : candidate.getInvalidReason();
 			eligibilityRows.add(new MatchVoteEligibility(requesterVoteGroup.getId(), candidate.getGroupMemberId(),
-					candidate.getUserId(), eligible, now, eligible ? null : sharedUserIds.contains(candidate.getUserId()) ? "COMMON_MEMBER" : "USER_INACTIVE"));
+					candidate.getUserId(), reason == null, now, reason));
 		});
 		targetVoters.forEach(candidate -> {
-			boolean eligible = Boolean.TRUE.equals(candidate.getEligible()) && !sharedUserIds.contains(candidate.getUserId());
+			String reason = sharedUserIds.contains(candidate.getUserId()) ? "COMMON_MEMBER" : candidate.getInvalidReason();
 			eligibilityRows.add(new MatchVoteEligibility(targetVoteGroup.getId(), candidate.getGroupMemberId(),
-					candidate.getUserId(), eligible, now, eligible ? null : sharedUserIds.contains(candidate.getUserId()) ? "COMMON_MEMBER" : "USER_INACTIVE"));
+					candidate.getUserId(), reason == null, now, reason));
 		});
 		eligibilities.saveAllAndFlush(eligibilityRows);
+		var notificationRecipients = java.util.stream.Stream.concat(requesterVoters.stream(), targetVoters.stream())
+				.filter(candidate -> candidate.getInvalidReason() == null)
+				.map(GroupMemberRepository.VoteEligibilityCandidate::getUserId).distinct().toList();
+		notifications.recordMatchVotingStarted(request.getId(), notificationRecipients, now);
 		return new MatchCreated(request.getId(), request.getStatus(), request.getStartedAt(), request.getExpiresAt());
 	}
 
@@ -218,6 +276,25 @@ public class MatchRequestService {
 		}
 	}
 
+	@Transactional
+	public void restrictVotingEligibility(List<Long> groupIds, long userId, Instant restrictedAt) {
+		if (groupIds.isEmpty()) {
+			return;
+		}
+		for (var request : requests.lockVotingByGroupIds(groupIds, restrictedAt)) {
+			if (request.getStatus() != MatchRequestStatus.VOTING || !request.getExpiresAt().isAfter(clock.statementTime())) {
+				continue;
+			}
+			if (groupIds.contains(request.getRequesterGroupId())) {
+				invalidateForGroup(request, request.getRequesterGroupId(), userId, restrictedAt, "USER_RESTRICTED");
+			}
+			if (groupIds.contains(request.getTargetGroupId())) {
+				invalidateForGroup(request, request.getTargetGroupId(), userId, restrictedAt, "USER_RESTRICTED");
+			}
+			completeMatchIfApproved(request, clock.statementTime());
+		}
+	}
+
 	private void invalidateForGroup(MatchRequest request, long groupId, long userId, java.time.Instant at, String reason) {
 		var voteGroup = voteGroups.findAllByMatchRequestId(request.getId()).stream()
 				.filter(candidate -> candidate.getGroupId() == groupId).findFirst().orElse(null);
@@ -231,6 +308,7 @@ public class MatchRequestService {
 			if (request.getExpiresAt().isAfter(failedAt)) {
 				request.failInsufficientVoters(failedAt);
 				voteGroups.findAllByMatchRequestId(request.getId()).forEach(MatchVoteGroup::fail);
+				notifications.recordMatchFailure(request.getId(), eligibilities.findActiveResultRecipients(request.getId()), failedAt);
 			}
 		}
 	}
@@ -283,5 +361,13 @@ public class MatchRequestService {
 
 	public record VoteGroupStatus(long groupId, long eligibleVoterCount, long approveCount, long rejectCount,
 			long pendingCount) {
+	}
+
+	public record VoteHistoryPage(List<VoteHistoryItem> votes, String nextCursor) {
+	}
+
+	public record VoteHistoryItem(long matchRequestId, long myGroupId, String myGroupName, long targetGroupId,
+			String targetGroupName, MatchVoteChoice myChoice, MatchRequestStatus status, String failureReason,
+			Instant voteEndedAt) {
 	}
 }

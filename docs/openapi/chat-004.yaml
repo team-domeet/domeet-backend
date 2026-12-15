@@ -6,7 +6,7 @@ paths:
   /api/v1/chat-rooms/{roomId}/messages/search:
     get:
       operationId: searchChatMessages
-      description: 현재 구현된 우리 그룹 채팅방의 접근 가능한 텍스트를 검색한다. 삭제된 메시지와 현재 참여 이전 메시지는 제외한다. 최대 30건을 전송 시각과 메시지 ID 내림차순으로 반환한다.
+      description: 우리 그룹 및 공식 매칭 채팅방에서 현재 접근 가능한 텍스트를 검색한다. 삭제된 메시지와 현재 참여 이전 메시지는 제외한다. 최대 30건을 전송 시각과 메시지 ID 내림차순으로 반환한다.
       security:
         - accessBearer: []
       parameters:

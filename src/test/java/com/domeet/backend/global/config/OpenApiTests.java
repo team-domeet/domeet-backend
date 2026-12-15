@@ -38,9 +38,31 @@ class OpenApiTests {
 		JsonNode document = document();
 		assertEquals(Set.of(LOGIN, "/api/v1/auth/social-login-attempts", "/api/v1/auth/token-refreshes", "/api/v1/auth/logouts", TERMS, IDENTITY, IDENTITY + "/{id}/confirm", "/api/v1/terms",
 				"/api/v1/auth/all-device-logouts",
+				"/api/v1/admin/reports", "/api/v1/admin/reports/{reportId}",
+				"/api/v1/admin/reports/{reportId}/evidence/{evidenceId}/images/{position}",
+				"/api/v1/users/me/reports/{reportId}", "/api/v1/admin/reports/{reportId}/reviews",
+				"/api/v1/admin/reports/{reportId}/no-action-resolutions",
+				"/api/v1/admin/reports/{reportId}/evidence-retention-extensions",
+				"/api/v1/users/{targetId}/reports", "/api/v1/groups/{targetId}/reports",
+				"/api/v1/admin/users/{userId}/temporary-restrictions",
+				"/api/v1/admin/users/{userId}/temporary-restrictions/{restrictionId}/releases",
+				"/api/v1/users/me/temporary-restriction",
+				"/api/v1/admin/users/{userId}/sanctions",
+				"/api/v1/admin/reports/{reportId}/sanctions",
+				"/api/v1/admin/users/{userId}/sanctions/{sanctionId}/releases",
+				"/api/v1/users/me/suspension",
+				"/api/v1/users/me/sanctions/{sanctionId}/appeal-identity-verifications",
+				"/api/v1/users/me/sanctions/{sanctionId}/appeals",
+				"/api/v1/admin/sanction-appeals",
+				"/api/v1/admin/sanction-appeals/{appealId}/extensions",
+				"/api/v1/admin/sanction-appeals/{appealId}/decisions",
+				"/api/v1/admin/sanction-appeals/{appealId}/attachment",
+				"/api/v1/admin/sanction-appeals/{appealId}/attachment-retention-extensions",
 				"/api/v1/users/me/profile",
 				"/api/v1/users/me/profile/edit-details",
 				"/api/v1/users/me/profile/photos",
+				"/api/v1/notifications",
+				"/api/v1/notifications/{notificationId}/read",
 				"/api/v1/auth/signup/profile-photos", "/api/v1/auth/signup/profile", "/api/v1/auth/signup/completions", "/api/v1/groups",
 				"/api/v1/groups/{groupId}", "/api/v1/groups/{groupId}/invitations", "/api/v1/group-invitations/{token}",
 				"/api/v1/groups/{groupId}/member-profiles",
@@ -48,13 +70,19 @@ class OpenApiTests {
 				"/api/v1/groups/{groupId}/leadership-delegations", "/api/v1/groups/{groupId}/leadership-delegations/pending",
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/accept",
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/reject", "/api/v1/chat-rooms",
-				"/api/v1/users/me/favorite-groups/{groupId}", "/api/v1/groups/{targetGroupId}/match-requests",
+				"/api/v1/users/me/favorite-groups", "/api/v1/users/me/favorite-groups/{groupId}", "/api/v1/users/me/groups",
+				"/api/v1/users/me/groups/selected", "/api/v1/groups/{targetGroupId}/match-requests",
 				"/api/v1/chat-rooms/{roomId}/messages", "/api/v1/chat-rooms/{roomId}/read-position",
+				"/api/v1/chat-rooms/{roomId}/photo-messages", "/api/v1/chat-rooms/{roomId}/messages/{messageId}/photos/{position}",
+				"/api/v1/chat-rooms/{roomId}/messages/{messageId}/reports",
 				"/api/v1/chat-rooms/{roomId}/messages/{messageId}",
 				"/api/v1/chat-rooms/{roomId}/messages/sync",
 				"/api/v1/chat-rooms/{roomId}/messages/search",
+				"/api/v1/chat-rooms/{roomId}/participants/me",
+				"/api/v1/chat-rooms/{roomId}/participants/{userId}",
+				"/api/v1/chat-rooms/{roomId}/reinvite-candidates",
 				"/api/v1/match-requests/{matchRequestId}/votes",
-				"/api/v1/match-requests/{matchRequestId}/vote-status"),
+				"/api/v1/match-requests/{matchRequestId}/vote-status", "/api/v1/users/me/match-votes"),
 				document.path("paths").propertyNames());
 		assertEquals(Set.of("nickname", "profileImageKey", "bio", "region", "interests"),
 				document.at("/components/schemas/MyProfileResponse/properties").propertyNames());
@@ -68,9 +96,23 @@ class OpenApiTests {
 		assertEquals(Set.of("put", "delete"), favoriteGroup.propertyNames());
 		assertEquals(Set.of("204", "400", "401", "404", "409", "500"), favoriteGroup.path("put").path("responses").propertyNames());
 		assertEquals(Set.of("204", "400", "401", "500"), favoriteGroup.path("delete").path("responses").propertyNames());
+		JsonNode favoriteGroups = document.at("/paths/" + pointer("/api/v1/users/me/favorite-groups") + "/get");
+		assertTrue(favoriteGroups.at("/security/0").has("accessBearer"));
+		assertEquals(Set.of("200", "400", "401", "500"), favoriteGroups.path("responses").propertyNames());
+		assertEquals("#/components/schemas/FavoriteGroupsResponse",
+				favoriteGroups.at("/responses/200/content/*~1*/schema/$ref").asString());
+		assertEquals("no-store", favoriteGroups.at("/responses/200/headers/Cache-Control/schema/example").asString());
+		JsonNode myGroups = document.at("/paths/" + pointer("/api/v1/users/me/groups") + "/get");
+		assertTrue(myGroups.at("/security/0").has("accessBearer"));
+		assertEquals(Set.of("200", "401", "500"), myGroups.path("responses").propertyNames());
+		JsonNode selectMyGroup = document.at("/paths/" + pointer("/api/v1/users/me/groups/selected") + "/put");
+		assertTrue(selectMyGroup.at("/security/0").has("accessBearer"));
+		assertEquals(Set.of("200", "400", "401", "404", "500"), selectMyGroup.path("responses").propertyNames());
+		assertEquals("#/components/schemas/SelectedGroupRequest",
+				selectMyGroup.at("/requestBody/content/application~1json/schema/$ref").asString());
 		JsonNode matchRequest = document.at("/paths/" + pointer("/api/v1/groups/{targetGroupId}/match-requests") + "/post");
 		assertTrue(matchRequest.at("/security/0").has("accessBearer"));
-		assertEquals(Set.of("201", "400", "401", "403", "404", "409", "500", "503"),
+		assertEquals(Set.of("201", "400", "401", "403", "404", "409", "500"),
 				matchRequest.path("responses").propertyNames());
 		assertEquals("#/components/schemas/MatchRequestCreatedResponse",
 				matchRequest.at("/responses/201/content/application~1json/schema/$ref").asString());
@@ -112,6 +154,12 @@ class OpenApiTests {
 		}
 		assertEquals(Set.of("groupId", "eligibleVoterCount", "approveCount", "rejectCount", "pendingCount"),
 				document.at("/components/schemas/MatchVoteGroupStatus/properties").propertyNames());
+		JsonNode myMatchVotes = document.at("/paths/" + pointer("/api/v1/users/me/match-votes") + "/get");
+		assertTrue(myMatchVotes.at("/security/0").has("accessBearer"));
+		assertEquals(Set.of("200", "400", "401", "500"), myMatchVotes.path("responses").propertyNames());
+		assertEquals("no-store", myMatchVotes.at("/responses/200/headers/Cache-Control/schema/example").asString());
+		assertEquals("#/components/schemas/MyMatchVotesResponse",
+				myMatchVotes.at("/responses/200/content/application~1json/schema/$ref").asString());
 		JsonNode chatRooms = document.at("/paths/" + pointer("/api/v1/chat-rooms") + "/get");
 		JsonNode readPosition = document.at("/paths/" + pointer("/api/v1/chat-rooms/{roomId}/read-position") + "/put");
 		assertTrue(readPosition.at("/security/0").has("accessBearer"));

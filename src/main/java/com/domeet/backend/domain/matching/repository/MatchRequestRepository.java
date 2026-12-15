@@ -26,6 +26,15 @@ public interface MatchRequestRepository extends JpaRepository<MatchRequest, Long
 	List<MatchRequest> lockVotingByGroupId(long groupId, Instant changedAt);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("""
+			select m from MatchRequest m
+			where (m.requesterGroupId in :groupIds or m.targetGroupId in :groupIds)
+			  and m.status = 'VOTING' and m.expiresAt > :changedAt
+			order by m.id
+			""")
+	List<MatchRequest> lockVotingByGroupIds(List<Long> groupIds, Instant changedAt);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select m from MatchRequest m where (m.requesterGroupId = :groupId or m.targetGroupId = :groupId) and m.status = 'MATCHED' order by m.id")
 	List<MatchRequest> lockMatchedByGroupId(long groupId);
 
@@ -37,6 +46,16 @@ public interface MatchRequestRepository extends JpaRepository<MatchRequest, Long
 			FOR UPDATE SKIP LOCKED
 			""", nativeQuery = true)
 	List<MatchRequest> lockExpiredVotingRequests(Instant now, int batchSize);
+
+	@Query(value = """
+			SELECT r.* FROM match_requests r
+			WHERE r.status = 'VOTING' AND r.expires_at > :now AND r.expires_at <= :deadline
+				AND NOT EXISTS (SELECT 1 FROM notification_events e
+					WHERE e.event_key = 'MATCH_VOTING_REMINDER:' || r.id)
+			ORDER BY r.expires_at, r.id
+			LIMIT :batchSize FOR UPDATE OF r SKIP LOCKED
+			""", nativeQuery = true)
+	List<MatchRequest> lockDueVoteReminders(Instant now, Instant deadline, int batchSize);
 
 	@Query("""
 			select count(m) from MatchRequest m

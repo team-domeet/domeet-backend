@@ -201,6 +201,8 @@ class ChatMessageHistoryPostgresTests extends GroupTestSupport {
 		long groupId = seedGroupWithChat(LEADER);
 		long roomId = roomId(groupId);
 		String leader = authorization(LEADER);
+		mvc.perform(delete("/api/v1/chat-rooms/{roomId}/participants/me", roomId).header("Authorization", leader))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHAT_ROOM_LEAVE_UNSUPPORTED"));
 		history(roomId, leader, null).andExpect(status().isOk())
 				.andExpect(jsonPath("$.messages").isEmpty());
 		history(roomId, leader, "invalid!").andExpect(status().isBadRequest());

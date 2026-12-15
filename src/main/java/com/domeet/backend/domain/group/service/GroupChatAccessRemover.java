@@ -4,4 +4,6 @@ import java.time.Instant;
 
 public interface GroupChatAccessRemover {
 	void removeChatAccess(long groupId, long userId, Instant leftAt);
+
+	void closeGroupRoom(long groupId, Instant closedAt);
 }

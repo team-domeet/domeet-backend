@@ -40,10 +40,11 @@ public class SignupService {
 	private final UserRepository userRepository;
 	private final UserProfileRepository profiles;
 	private final ProfilePhotoStorage photos;
+	private final SignupExpirationService expiration;
 
 	public SignupService(TermsService terms, UserService users, SocialAccountRepository socialAccounts,
 			SignupProgressRepository progress, DatabaseClock clock, UserRepository userRepository,
-			UserProfileRepository profiles, ProfilePhotoStorage photos) {
+			UserProfileRepository profiles, ProfilePhotoStorage photos, SignupExpirationService expiration) {
 		this.terms = terms;
 		this.users = users;
 		this.socialAccounts = socialAccounts;
@@ -52,6 +53,7 @@ public class SignupService {
 		this.userRepository = userRepository;
 		this.profiles = profiles;
 		this.photos = photos;
+		this.expiration = expiration;
 	}
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
@@ -62,14 +64,19 @@ public class SignupService {
 		}
 		var versions = validatedConsent.get();
 		progress.lockAccount("signup:" + provider.name() + ":" + subject);
-		var now = clock.transactionTime();
+		var previous = progress.lockProgress(provider.name(), subject);
+		var now = clock.statementTime();
 		var linkedUser = socialAccounts.findLinkedUser(provider, subject);
 		if (linkedUser.isPresent()) {
 			var user = linkedUser.get();
-			boolean alreadyRecorded = user.status() == UserStatus.PENDING
-					&& progress.findByUserIdAndStep(user.id(), SignupStep.IDENTITY_VERIFICATION)
-							.map(saved -> saved.hasRecordedConsent(versions, now)).orElse(false);
-			return alreadyRecorded ? Outcome.ACCEPTED : Outcome.CONFLICT;
+			if (user.status() == UserStatus.PENDING && previous.filter(saved -> saved.getStep() != SignupStep.COMPLETED
+					&& saved.isExpired(now)).isPresent()) {
+				expiration.removeLockedPendingSignup(user.id());
+			} else {
+				boolean alreadyRecorded = user.status() == UserStatus.PENDING
+						&& previous.map(saved -> saved.hasRecordedConsent(versions, now)).orElse(false);
+				return alreadyRecorded ? Outcome.ACCEPTED : Outcome.CONFLICT;
+			}
 		}
 
 		long userId = users.createPending();
@@ -83,6 +90,11 @@ public class SignupService {
 		return progress.findById(userId)
 				.filter(saved -> !saved.isExpired(clock.statementTime()))
 				.map(SignupProgress::getStep);
+	}
+
+	@Transactional(readOnly = true)
+	public boolean canRestart(long userId) {
+		return progress.canRestart(userId);
 	}
 
 	@Transactional
@@ -137,19 +149,20 @@ public class SignupService {
 		saved.complete(now);
 	}
 
+	@Transactional
 	public UUID uploadPhoto(SignupTokenIssuer.VerifiedSignupToken token, MultipartFile photo) {
 		return photos.upload(photoUploadUser(token), photo);
 	}
 
 	private long photoUploadUser(SignupTokenIssuer.VerifiedSignupToken token) {
-		var linked = socialAccounts.findLinkedUser(token.provider(), token.subject())
-				.filter(user -> user.status() == UserStatus.PENDING)
-				.orElseThrow(() -> new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT));
-		var step = resumeStep(linked.id()).orElseThrow(() -> new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT));
-		if (step != SignupStep.PROFILE && step != SignupStep.INTERESTS) {
+		var saved = lockProgress(token);
+		var step = saved.getStep();
+		if ((step != SignupStep.PROFILE && step != SignupStep.INTERESTS)
+				|| socialAccounts.findLinkedUser(token.provider(), token.subject())
+						.filter(user -> user.status() == UserStatus.PENDING).isEmpty()) {
 			throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
 		}
-		return linked.id();
+		return saved.getUserId();
 	}
 
 	private SignupProgress lockProgress(SignupTokenIssuer.VerifiedSignupToken token) {

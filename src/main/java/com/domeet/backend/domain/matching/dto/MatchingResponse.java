@@ -41,4 +41,23 @@ public final class MatchingResponse {
 			@Schema(description = "반대 수", requiredMode = Schema.RequiredMode.REQUIRED) long rejectCount,
 			@Schema(description = "미투표 수", requiredMode = Schema.RequiredMode.REQUIRED) long pendingCount) {
 	}
+
+	@Schema(name = "MyMatchVotesResponse")
+	public record VoteHistory(
+			@Schema(description = "본인이 제출한 종료 투표 기록") List<VoteHistoryItem> votes,
+			@Schema(description = "다음 페이지 cursor. 마지막 페이지는 null", nullable = true) String nextCursor) {
+	}
+
+	@Schema(name = "MyMatchVoteHistoryItem")
+	public record VoteHistoryItem(
+			@Schema(description = "매칭 요청 ID") long matchRequestId,
+			@Schema(description = "본인 그룹 ID") long myGroupId,
+			@Schema(description = "본인 그룹명") String myGroupName,
+			@Schema(description = "상대 그룹 ID") long targetGroupId,
+			@Schema(description = "상대 그룹명") String targetGroupName,
+			@Schema(description = "본인의 최종 선택") MatchVoteChoice myChoice,
+			@Schema(description = "최종 매칭 요청 상태") MatchRequestStatus status,
+			@Schema(description = "실패 사유. 성공 상태에서는 null", nullable = true) String failureReason,
+			@Schema(description = "투표 종료 시각") Instant voteEndedAt) {
+	}
 }

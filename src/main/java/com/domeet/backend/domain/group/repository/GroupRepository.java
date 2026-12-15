@@ -20,9 +20,6 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
 	@Query("select g from Group g where g.id = :groupId and g.status = :status")
 	Optional<Group> lockByIdAndStatus(long groupId, GroupStatus status);
 
-	@Query("select g.leaderUserId from Group g where g.id = :groupId and g.status = :status")
-	Optional<Long> findLeaderIdByIdAndStatus(long groupId, GroupStatus status);
-
 	@Query(value = """
 			select i.id as id, i.group_id as groupId, i.expires_at as expiresAt, i.used_by as usedBy,
 				i.used_at as usedAt, g.name as groupName, g.profile_image_key as profileImageKey,

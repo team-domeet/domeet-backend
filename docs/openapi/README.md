@@ -20,23 +20,33 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 
 ## 구현 문서와 계약 초안
 
+미완료 가입은 마지막으로 저장한 가입 단계로부터 30일 후 만료된다. 만료 계정의 진행 데이터·본인확인 시도·임시 사진은 정리하며, 같은 소셜 계정으로 다시 인증하면 약관 단계부터 진행할 수 있다. 활성 계정에는 이 정리를 적용하지 않는다.
+
+운영자 신고 조회·검토, 증거 보존 연장 및 신고자 상태 조회는 [ADMIN-001/002/003 신고 API](admin-report-read.md)를 참고한다.
+
+임시 이용 제한 API는 [ADMIN-003 임시 이용 제한](temporary-restrictions.md)을 참고한다.
+
 자동 생성 문서는 실제 Controller가 구현한 `/api/v1/**` 요청만 표시한다. 별도 YAML은 기능별 계약 검토용이며 Swagger UI에 병합하지 않는다.
 
 | API | 현재 구현 범위 |
 | --- | --- |
 | `POST /api/v1/groups` | 그룹·최초 가입·관심사와 그룹 채팅방·최초 참여 기록 실제 저장. 회원 생성 자격·사진 검증은 명시적 group-mock fixture이며 일반 환경은 관련 연동 전 503 |
 | `GET /api/v1/groups/{groupId}` | 활성 회원의 활성 그룹 상세 조회. 비멤버도 조회 가능하며 해체 그룹은 동일 404. 멤버는 닉네임·사진 키만 반환 |
-| `POST /api/v1/groups/{targetGroupId}/match-requests` | MATCH-001 자격 검증 후 매칭 요청·양측 투표 그룹·자격 스냅샷 생성. API 명세에 경로와 응답이 없어 제안 계약이며, MY-001 선택 그룹은 group-mock에서 최신 소속으로 대체하고 일반 프로필은 503 |
+| `POST /api/v1/groups/{targetGroupId}/match-requests` | MATCH-001 자격 검증 후 매칭 요청·양측 투표 그룹·자격 스냅샷 생성. MY-001에 저장된 현재 그룹을 사용하며, 미선택·유효하지 않은 경우 충돌 처리 |
 | `POST /api/v1/match-requests/{matchRequestId}/votes` | MATCH-002 고정 자격 회원의 APPROVE/REJECT 저장, MATCH-003 진행 중 요청에서 마지막 선택 변경, MATCH-006 양측 각각 `ceil(n / 2)` 찬성 시 성공·투표 잠금 및 MATCH-007 공식 채팅방·성공 이벤트 생성. 자격 변경 후 기준 재판정. 제출 응답에는 선택값을 포함하지 않는 제안 계약 |
 | `GET /api/v1/chat-rooms` | CHAT-001 그룹·공식 채팅 목록. `roomType`으로 구분하고 공식 방은 `matchRequestId`를 반환 |
 | `GET /api/v1/match-requests/{matchRequestId}/vote-status` | MATCH-004 참여 그룹 활성 회원에게 양쪽 그룹 합계와 본인의 유효한 투표 선택을 제공하고 MATCH-005 DB 시각 기준 잔여 초를 반환. 타인의 개별 선택은 제외한 제안 계약 |
+| `GET /api/v1/users/me/match-votes` | MY-004 본인이 제출한 완료 투표를 최근 종료 순으로 20개 커서 조회. 제안 계약이며 보존 기간은 변경하지 않음 |
+| `GET /api/v1/users/me/groups` | MY-001 본인의 활성 그룹과 계정 단위 현재 선택을 반환. 최초 조회 또는 선택 만료 시 최근 가입 그룹을 기본 선택. 원본 API 명세 미확인으로 제안 계약 |
+| `PUT /api/v1/users/me/groups/selected` | MY-001 본인의 활성 소속 그룹을 계정 단위로 선택. 원본 API 명세 미확인으로 제안 계약 |
 | `PUT /api/v1/users/me/favorite-groups/{groupId}` | 현재 사용자의 그룹 관심 등록. 멱등, 사용자당 최대 100개 |
 | `DELETE /api/v1/users/me/favorite-groups/{groupId}` | 현재 사용자의 그룹 관심 해제. 멱등 |
+| `GET /api/v1/users/me/favorite-groups` | MY-003 본인의 활성 관심 그룹을 최근 등록 순으로 20개 커서 조회. 원본 API 명세 미확인으로 제안 계약 |
 | `GET /api/v1/groups` | DISCOVER-001·002 홈 그룹 카드 20개 커서 조회. 이름·지역 계층·성별 구성·관심사 필터. 상세 조회 성공 시 최근 기록 갱신. 제한 상태 연동이 없는 일반 프로필은 503으로 실패 처리 |
-| `PUT /api/v1/groups/{groupId}` | GROUP-006 정식 그룹장의 전체 정보 수정. 투표 반영 adapter 연결 전에는 일반 환경 503 |
+| `PUT /api/v1/groups/{groupId}` | GROUP-006 정식 또는 임시 그룹장의 전체 정보 수정. 투표 반영 adapter 연결 전에는 일반 환경 503 |
 | `DELETE /api/v1/groups/{groupId}/members/me` | GROUP-007 일반 탈퇴·위임 및 GROUP-008 마지막 멤버 탈퇴 시 자동 해체 |
 | `/api/v1/groups/{groupId}/leadership-delegations/**` | 그룹장 위임 생성·대상 조회·수락·거절. 제안 API 계약으로 명세와 구현을 동기화 |
-| `POST /api/v1/groups/{groupId}/invitations` | 정식 그룹장의 7일 일회용 링크 발급. 32-byte base64url 토큰은 한 번만 반환하고 DB에는 SHA-256 해시만 저장 |
+| `POST /api/v1/groups/{groupId}/invitations` | 정식 또는 임시 그룹장의 7일 일회용 링크 발급. 32-byte base64url 토큰은 한 번만 반환하고 DB에는 SHA-256 해시만 저장 |
 | `GET /api/v1/group-invitations/{token}` | 로그인 전 공개 미리보기. 그룹 기본 정보만 반환하고 가입·정원 예약은 하지 않음 |
 | `POST /api/v1/group-invitations/{token}/accept` | 명시적 가입 수락. 최대 6명·회원당 활성 그룹 5개와 이용 자격을 재검증하고 초대 소모·가입 이력을 트랜잭션으로 기록 |
 | `GET /api/v1/terms` | 필수 개발용 초안의 ID·버전·필수 여부와 draft=true. 본문 제공 없음 |
@@ -53,6 +63,9 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - [group-001.yaml](group-001.yaml)은 GROUP-001의 승인·구현 계약이다. 우리 그룹 채팅방·그룹장 최초 참여는 실제 저장한다. 사진 소유권·회원 제재 검증은 미연동이며 [연동 안내](../integration/group-creation.md)의 교체 지점을 따른다.
 - [group-002.yaml](group-002.yaml)은 GROUP-002 상세 조회의 경로·접근·응답 계약이다. `isFavorite`은 현재 인증 사용자 기준이며 성공 시 사용자별 최근 조회 기록도 갱신한다.
 - [discover-003.yaml](discover-003.yaml)은 DISCOVER-003 관심 등록·해제 계약이다. 원본 API 명세에 세부 경로가 없어 `/users/me/favorite-groups/{groupId}`를 제안해 구현했으며 모바일 연동 전에 경로를 함께 확인한다.
+- [my-001.yaml](my-001.yaml)은 MY-001 현재 그룹 조회·선택 제안 계약이다. 선택은 계정 단위로 저장하고, 최초 조회와 선택 그룹 이탈 후 최근 활성 그룹을 기본으로 사용한다. 원본 Notion API 명세를 확인할 수 없어 앱 연동 전에 경로·필드를 확인해야 한다.
+- [my-003.yaml](my-003.yaml)은 MY-003 관심 그룹 목록과 커서 페이지네이션 제안 계약이다. 원본 API 명세의 응답·페이지 크기를 확인할 수 없어 모바일 연결 전에 대조해야 한다.
+- [my-004.yaml](my-004.yaml)은 MY-004 본인 완료 투표 이력과 cursor 제안 계약이다. 타인의 개별 선택은 제외하며, 90일 정리·개인 투표 보존 기간은 미정 정책으로 구현하지 않았다.
 - [match-001.yaml](match-001.yaml)은 MATCH-001 신청과 양측 투표 시작의 제안 계약이다. 세부 경로·응답은 원본 API 명세에 없어 모바일 연동 전에 확인한다. 찬반 입력은 MATCH-002에서 연결한다.
 - [match-002.yaml](match-002.yaml)은 MATCH-002 최초 찬반 제출, MATCH-003 진행 중 투표 변경, MATCH-006 양측 그룹별 찬성 기준 성공 판정과 자격 변경 후 기준 재판정의 제안 계약이다. MATCH-008/MY-004 90일 이력 정리는 포함하지 않는다. 계정 정지 상태는 현재 UserStatus에 없어 별도 상태 도입 전까지 투표 제한에 반영할 수 없다.
 - [match-004.yaml](match-004.yaml)은 MATCH-004 그룹별 투표 현황 및 MATCH-005 잔여 시간 조회 제안 계약이다. 원본 API 명세에서 경로와 응답을 확인할 수 없어 모바일 연동 전 확인이 필요하며, 응답은 그룹별 합계·본인의 유효한 선택·DB 기준 잔여 초만 제공한다.
@@ -70,9 +83,12 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - [chat-001.yaml](chat-001.yaml)은 현재 참여 중인 우리 그룹 채팅방의 목록 조회 계약이다.
 
 - [chat-002.yaml](chat-002.yaml)은 우리 그룹 채팅방의 텍스트 전송과 동일 요청 재시도 계약이다.
+- [chat-002-photos.yaml](chat-002-photos.yaml)은 사진 전송·재시도와 권한 기반 다운로드 계약이다.
 
 - [chat-003.yaml](chat-003.yaml)은 우리 그룹 채팅방의 이전 텍스트 메시지 조회 계약이다.
-- [chat-004.yaml](chat-004.yaml)은 우리 그룹 채팅방의 텍스트 메시지 검색과 원문 조회 계약이다.
+- [chat-004.yaml](chat-004.yaml)은 우리 그룹 및 공식 매칭 채팅방의 텍스트 메시지 검색과 원문 조회 계약이다.
+- [chat-005.yaml](chat-005.yaml)은 공식 매칭 채팅방 퇴장, 재초대 대상 조회, 재초대 및 방 종료 계약이다.
+- [notify-003.yaml](notify-003.yaml)은 매칭 신청·투표 시작 및 성공·실패·만료 알림과 본인 알림 조회·읽음 처리 계약이다.
 
 - [chat-read-position.yaml](chat-read-position.yaml)은 현재 참여 중인 우리 그룹 채팅방의 읽음 위치 갱신 계약이다.
 

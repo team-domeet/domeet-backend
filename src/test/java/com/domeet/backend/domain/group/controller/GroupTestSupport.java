@@ -40,6 +40,9 @@ abstract class GroupTestSupport {
 		boolean groupsExist = jdbc.sql("SELECT to_regclass('groups') IS NOT NULL").query(Boolean.class).single();
 		if (groupsExist) {
 			jdbc.sql("DELETE FROM favorite_groups WHERE group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-g34%')").update();
+			if (jdbc.sql("SELECT to_regclass('user_group_contexts') IS NOT NULL").query(Boolean.class).single()) {
+				jdbc.sql("DELETE FROM user_group_contexts WHERE group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-g34%')").update();
+			}
 			if (jdbc.sql("SELECT to_regclass('chat_messages') IS NOT NULL").query(Boolean.class).single()) {
 				jdbc.sql("""
 						DELETE FROM chat_messages WHERE chat_room_id IN (
@@ -66,6 +69,7 @@ abstract class GroupTestSupport {
 		jdbc.sql("DELETE FROM user_sessions WHERE user_id BETWEEN 900000001 AND 900000020").update();
 		jdbc.sql("DELETE FROM user_interests WHERE user_id BETWEEN 900000001 AND 900000020").update();
 		jdbc.sql("DELETE FROM user_profiles WHERE user_id BETWEEN 900000001 AND 900000020").update();
+		jdbc.sql("DELETE FROM reports WHERE reporter_user_id BETWEEN 900000001 AND 900000020").update();
 		jdbc.sql("DELETE FROM users WHERE id BETWEEN 900000001 AND 900000020").update();
 		for (long id = 900000001; id <= 900000020; id++) {
 			jdbc.sql("INSERT INTO users (id, status) OVERRIDING SYSTEM VALUE VALUES (:id, 'ACTIVE')").param("id", id).update();
