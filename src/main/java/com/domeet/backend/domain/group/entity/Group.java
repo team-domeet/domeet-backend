@@ -77,6 +77,10 @@ public class Group extends BaseTimeEntity {
 
 	public long getLeaderUserId() { return leaderUserId; }
 
+	public boolean isActive() {
+		return status == GroupStatus.ACTIVE;
+	}
+
 	public Long getActingLeaderUserId() {
 		return actingLeaderUserId;
 	}

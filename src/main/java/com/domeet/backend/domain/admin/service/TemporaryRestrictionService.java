@@ -7,6 +7,7 @@ import com.domeet.backend.domain.group.enums.GroupStatus;
 import com.domeet.backend.domain.group.repository.GroupMemberRepository;
 import com.domeet.backend.domain.group.repository.GroupRepository;
 import com.domeet.backend.domain.group.service.GroupActingLeadership;
+import com.domeet.backend.domain.group.service.GroupDepartureService;
 import com.domeet.backend.domain.matching.service.MatchRequestService;
 import com.domeet.backend.domain.notification.service.NotificationService;
 import com.domeet.backend.domain.report.repository.ReportRepository;
@@ -34,11 +35,12 @@ public class TemporaryRestrictionService {
 	private final MatchRequestService matching;
 	private final DatabaseClock clock;
 	private final NotificationService notifications;
+	private final GroupDepartureService departures;
 
 	public TemporaryRestrictionService(UserSanctionRepository sanctions, LoginSessionService sessions,
 			ReportRepository reports, UserRepository users, GroupMemberRepository members, GroupRepository groups,
 			GroupActingLeadership leadership, MatchRequestService matching, DatabaseClock clock,
-			NotificationService notifications) {
+			NotificationService notifications, GroupDepartureService departures) {
 		this.sanctions = sanctions;
 		this.sessions = sessions;
 		this.reports = reports;
@@ -49,6 +51,7 @@ public class TemporaryRestrictionService {
 		this.matching = matching;
 		this.clock = clock;
 		this.notifications = notifications;
+		this.departures = departures;
 	}
 
 	@Transactional
@@ -111,9 +114,6 @@ public class TemporaryRestrictionService {
 	}
 
 	private FormalSanction issueForUser(long adminId, Long reportId, long userId, FormalType type, String reason) {
-		if (type == FormalType.PERMANENT) {
-			throw new CustomException(ErrorCode.INVALID_REQUEST);
-		}
 		users.lockById(userId).filter(user -> user.getStatus() == UserStatus.ACTIVE)
 				.orElseThrow(() -> new CustomException(reportId == null ? ErrorCode.SUSPENSION_NOT_FOUND
 						: ErrorCode.REPORT_SANCTION_TARGET_UNAVAILABLE));
@@ -129,16 +129,25 @@ public class TemporaryRestrictionService {
 				if (!"TEMP_RESTRICTION".equals(previous.getType())) {
 					throw new CustomException(ErrorCode.SUSPENSION_ALREADY_ACTIVE);
 				}
-				startsAt = previous.getStartsAt();
-				sanctions.releaseRestriction(userId, previous.getId(), adminId, "기간제 정지로 전환", now, true);
+				if (type != FormalType.PERMANENT) {
+					startsAt = previous.getStartsAt();
+				}
+				sanctions.releaseRestriction(userId, previous.getId(), adminId, "정식 정지로 전환", now, true);
 				sanctions.audit(adminId, "CONVERT_TEMP_RESTRICTION", previous.getId(), now);
 			}
-			endsAt = startsAt.plus(type.days, ChronoUnit.DAYS);
+			if (type != FormalType.PERMANENT) {
+				endsAt = startsAt.plus(type.days, ChronoUnit.DAYS);
+			}
 		}
 		long id = sanctions.issueFormalSanction(userId, adminId, reportId, type.name(), reason, startsAt, endsAt, now);
-		lockedGroups.forEach(group -> leadership.reconcileLockedGroup(group, now));
+		if (type == FormalType.PERMANENT) {
+			lockedGroups.forEach(group -> departures.removePermanentlySuspendedMember(group, userId, now));
+		} else {
+			lockedGroups.forEach(group -> leadership.reconcileLockedGroup(group, now));
+		}
 		if (type != FormalType.WARNING) {
-			matching.restrictVotingEligibility(lockedGroups.stream().map(Group::getId).toList(), userId, now);
+			matching.restrictVotingEligibility(lockedGroups.stream()
+					.filter(Group::isActive).map(Group::getId).toList(), userId, now);
 		}
 		String notice = type.label + " 사유: " + reason + (endsAt == null ? "" : "\n종료 예정: " + endsAt)
 				+ "\n이의제기: 조치 안내 화면에서 대상과 기한을 확인할 수 있어요.";

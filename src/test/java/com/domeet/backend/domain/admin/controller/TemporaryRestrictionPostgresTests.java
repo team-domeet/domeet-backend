@@ -178,6 +178,28 @@ class TemporaryRestrictionPostgresTests {
 	}
 
 	@Test
+	void issuingPermanentSanctionRemovesMembershipAndTransfersRegularLeadership() throws Exception {
+		String operator = operatorAuthorization();
+		long leader = createUser();
+		long first = createUser();
+		long later = createUser();
+		long groupId = createGroup(leader);
+		addMember(groupId, leader, 4);
+		addMember(groupId, later, 1);
+		addMember(groupId, first, 3);
+		long id = issueFormal(operator, leader, "PERMANENT");
+		assertThat(jdbc.sql("SELECT type FROM user_sanctions WHERE id = :id AND ends_at IS NULL")
+				.param("id", id).query(String.class).single()).isEqualTo("PERMANENT");
+		assertThat(jdbc.sql("SELECT leader_user_id FROM groups WHERE id = :id")
+				.param("id", groupId).query(Long.class).single()).isEqualTo(first);
+		assertThat(jdbc.sql("""
+				SELECT leave_reason FROM group_members WHERE group_id = :group AND user_id = :leader AND left_at IS NOT NULL
+				""").param("group", groupId).param("leader", leader).query(String.class).single())
+				.isEqualTo("PERMANENT_SANCTION");
+		assertThat(actingLeader(groupId)).isNull();
+	}
+
+	@Test
 	void permanentRestrictionDoesNotExpireAndCanBeReleasedThroughAppeal() throws Exception {
 		long member = createUser();
 		long originalOperator = createUser();

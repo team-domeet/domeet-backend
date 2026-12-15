@@ -21,7 +21,7 @@ public final class AdminRequest {
 	public record ReleaseRestriction(@NotBlank @Size(max = 1000) String reason) {
 	}
 
-	public enum SanctionType { WARNING, SUSPEND_7D, SUSPEND_30D }
+	public enum SanctionType { WARNING, SUSPEND_7D, SUSPEND_30D, PERMANENT }
 
 	@Schema(name = "IssueFormalSanction")
 	public record IssueSanction(@NotNull SanctionType type,

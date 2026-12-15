@@ -16,6 +16,7 @@ import com.domeet.backend.global.persistence.DatabaseClock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -75,6 +76,42 @@ public class GroupDepartureService {
 			members.flush();
 			leadership.reconcileLockedGroup(group, leftAt);
 		}
+	}
+
+	// The sanction transaction holds the user and group locks before removing memberships.
+	public void removePermanentlySuspendedMember(Group group, long userId, Instant now) {
+		long groupId = group.getId();
+		var membership = members.lockActiveMembership(groupId, userId)
+				.orElseThrow(() -> new CustomException(ErrorCode.PERMANENT_SANCTION_GROUP_CONFLICT));
+		if (members.countActiveMembers(groupId, UserStatus.ACTIVE) == 1) {
+			chats.removeChatAccess(groupId, userId, now);
+			disband(group, now);
+			membership.leave(now, "PERMANENT_SANCTION");
+			return;
+		}
+		if (group.getLeaderUserId() == userId) {
+			long successor = members.findActingLeadershipCandidates(groupId, now).stream().findFirst()
+					.orElseThrow(() -> new CustomException(ErrorCode.PERMANENT_SANCTION_GROUP_CONFLICT));
+			// A competing user-first operation may be waiting for this group. Fail promptly and retry the sanction.
+			try {
+				users.lockActiveSuccessionCandidate(successor)
+						.orElseThrow(() -> new CustomException(ErrorCode.PERMANENT_SANCTION_GROUP_CONFLICT));
+			} catch (PessimisticLockingFailureException exception) {
+				throw new CustomException(ErrorCode.PERMANENT_SANCTION_GROUP_CONFLICT, exception);
+			}
+			if (groups.countByLeaderUserIdAndStatus(successor, GroupStatus.ACTIVE) >= 3) {
+				throw new CustomException(ErrorCode.PERMANENT_SANCTION_GROUP_CONFLICT);
+			}
+			group.transferLeadership(successor);
+			groups.flush();
+		}
+		delegations.findPendingByGroupId(groupId)
+				.filter(row -> row.getRequesterUserId() == userId || row.getTargetUserId() == userId)
+				.ifPresent(row -> row.resolve(GroupLeadershipDelegationStatus.CANCELLED, now));
+		chats.removeChatAccess(groupId, userId, now);
+		membership.leave(now, "PERMANENT_SANCTION");
+		members.flush();
+		leadership.reconcileLockedGroup(group, now);
 	}
 
 	@Transactional
