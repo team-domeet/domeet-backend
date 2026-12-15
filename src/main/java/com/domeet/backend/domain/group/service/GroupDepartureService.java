@@ -16,7 +16,6 @@ import com.domeet.backend.global.persistence.DatabaseClock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -61,7 +60,7 @@ public class GroupDepartureService {
 		var membership = members.lockActiveMembership(groupId, userId)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
 		long activeMemberCount = members.countActiveMembers(groupId, UserStatus.ACTIVE);
-		if (group.getLeaderUserId() == userId && activeMemberCount > 1) {
+		if (group.isRegularLeader(userId) && activeMemberCount > 1) {
 			throw new CustomException(ErrorCode.GROUP_LEADER_DELEGATION_REQUIRED);
 		}
 		Instant leftAt = clock.statementTime();
@@ -89,21 +88,8 @@ public class GroupDepartureService {
 			membership.leave(now, "PERMANENT_SANCTION");
 			return;
 		}
-		if (group.getLeaderUserId() == userId) {
-			long successor = members.findActingLeadershipCandidates(groupId, now).stream().findFirst()
-					.orElseThrow(() -> new CustomException(ErrorCode.PERMANENT_SANCTION_GROUP_CONFLICT));
-			// A competing user-first operation may be waiting for this group. Fail promptly and retry the sanction.
-			try {
-				users.lockActiveSuccessionCandidate(successor)
-						.orElseThrow(() -> new CustomException(ErrorCode.PERMANENT_SANCTION_GROUP_CONFLICT));
-			} catch (PessimisticLockingFailureException exception) {
-				throw new CustomException(ErrorCode.PERMANENT_SANCTION_GROUP_CONFLICT, exception);
-			}
-			if (groups.countByLeaderUserIdAndStatus(successor, GroupStatus.ACTIVE) >= 3) {
-				throw new CustomException(ErrorCode.PERMANENT_SANCTION_GROUP_CONFLICT);
-			}
-			group.transferLeadership(successor);
-			groups.flush();
+		if (group.isRegularLeader(userId)) {
+			group.vacateLeadership();
 		}
 		delegations.findPendingByGroupId(groupId)
 				.filter(row -> row.getRequesterUserId() == userId || row.getTargetUserId() == userId)
@@ -121,7 +107,7 @@ public class GroupDepartureService {
 		var group = groups.lockByIdAndStatus(groupId, GroupStatus.ACTIVE)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
 		sessions.requireActiveMember(authorization);
-		if (group.getLeaderUserId() != requesterId) throw new CustomException(ErrorCode.GROUP_INVITATION_ISSUE_FORBIDDEN);
+		if (!group.isRegularLeader(requesterId)) throw new CustomException(ErrorCode.GROUP_INVITATION_ISSUE_FORBIDDEN);
 		members.lockActiveMembership(groupId, requesterId)
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_DELEGATION_CONFLICT));
 		if (targetUserId == requesterId || !members.existsByGroupIdAndUserIdAndLeftAtIsNull(groupId, targetUserId)) {
@@ -152,7 +138,7 @@ public class GroupDepartureService {
 				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_DELEGATION_NOT_FOUND));
 		requireTarget(delegation, userId);
 		Instant now = clock.statementTime();
-		if (delegation.getStatus() != GroupLeadershipDelegationStatus.PENDING || group.getLeaderUserId() != requesterId
+		if (delegation.getStatus() != GroupLeadershipDelegationStatus.PENDING || !group.isRegularLeader(requesterId)
 				|| !leadership.canActAsRegularLeader(group, now)) {
 			throw new CustomException(ErrorCode.GROUP_DELEGATION_CONFLICT);
 		}

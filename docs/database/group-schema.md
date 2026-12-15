@@ -6,7 +6,7 @@ V7은 기존 V1~V6 이후 그룹 생성에 필요한 세 테이블을 추가한�
 
 | 테이블 | 매핑·제약 |
 | --- | --- |
-| groups | 논리 설계의 그룹명·소개·선택 사진·지역·정식/임시 그룹장·ACTIVE/DISBANDED·생성/수정/해체 시각. Group은 BaseTimeEntity 사용 |
+| groups | 그룹명·소개·선택 사진·지역·정식/임시 그룹장·ACTIVE/DISBANDED·생성/수정/해체 시각. Group은 BaseTimeEntity 사용. V37부터 영구 정지 후 승계 가능한 멤버가 없는 그룹의 정식 그룹장 ID는 null. |
 | group_members | 독립 가입 이력 ID·그룹/회원 FK·가입/탈퇴/생성 시각·탈퇴 사유. 활성 (group_id,user_id) 부분 UNIQUE |
 | group_interests | (group_id,interest_id) 복합 PK. 그룹·관심사 FK. Group의 ElementCollection으로 저장 |
 
