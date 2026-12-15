@@ -23,6 +23,7 @@ public final class NotificationResponse {
 			@Schema(description = "생성 시각") Instant createdAt,
 			@Schema(description = "읽음 시각. 미확인이면 null", nullable = true) Instant readAt,
 			@Schema(description = "현재 접근 가능한 공식방 ID. 접근할 수 없으면 null", nullable = true) Long chatRoomId,
-			@Schema(description = "현재 접근 가능한 진행 중 투표의 매칭 요청 ID", nullable = true) Long matchRequestId) {
+			@Schema(description = "현재 접근 가능한 진행 중 투표의 매칭 요청 ID", nullable = true) Long matchRequestId,
+			@Schema(description = "제재 통지에 연결된 본인의 제재 ID", nullable = true) Long sanctionId) {
 	}
 }
