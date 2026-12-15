@@ -284,16 +284,18 @@ public class ChatMessageService {
 
 	@Transactional(readOnly = true)
 	public History listHistory(String authorization, long roomId, String cursor) {
-		long userId = sessions.requireActiveMember(authorization);
+		Instant now = clock.statementTime();
+		long userId = sessions.requireActiveMember(authorization, now);
 		var before = cursor == null ? new HistoryCursor(Instant.EPOCH, 0) : decodeCursor(roomId, cursor);
 		var rows = messages.findVisibleHistory(roomId, userId, GroupStatus.ACTIVE, cursor == null,
 				before.createdAt(), before.id(), PageRequest.of(0, HISTORY_PAGE_SIZE + 1));
-		return historyPage(roomId, rows);
+		return historyPage(roomId, rows, now);
 	}
 
 	@Transactional(readOnly = true)
 	public History search(String authorization, long roomId, String keyword, String cursor) {
-		long userId = sessions.requireActiveMember(authorization);
+		Instant now = clock.statementTime();
+		long userId = sessions.requireActiveMember(authorization, now);
 		String query = keyword.strip();
 		if (query.isEmpty() || query.codePointCount(0, query.length()) > 100 || query.indexOf(0) >= 0) {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
@@ -301,21 +303,22 @@ public class ChatMessageService {
 		var before = cursor == null ? new HistoryCursor(Instant.EPOCH, 0) : decodeCursor(roomId, cursor);
 		var rows = messages.findSearchResults(roomId, userId, GroupStatus.ACTIVE, query, cursor == null,
 				before.createdAt(), before.id(), PageRequest.of(0, HISTORY_PAGE_SIZE + 1));
-		return historyPage(roomId, rows);
+		return historyPage(roomId, rows, now);
 	}
 
 	@Transactional(readOnly = true)
 	public HistoryMessage searchSource(String authorization, long roomId, long messageId) {
-		long userId = sessions.requireActiveMember(authorization);
+		Instant now = clock.statementTime();
+		long userId = sessions.requireActiveMember(authorization, now);
 		var row = messages.findSearchSource(roomId, userId, GroupStatus.ACTIVE, messageId)
 				.orElseThrow(() -> new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND));
 		if (row.getId() == null) {
 			throw new CustomException(ErrorCode.CHAT_MESSAGE_NOT_FOUND);
 		}
-		return historyMessage(row);
+		return historyMessage(row, now);
 	}
 
-	private History historyPage(long roomId, List<ChatMessageRepository.HistoryRow> rows) {
+	private History historyPage(long roomId, List<ChatMessageRepository.HistoryRow> rows, Instant now) {
 		if (rows.isEmpty()) {
 			throw new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND);
 		}
@@ -323,7 +326,7 @@ public class ChatMessageService {
 			return new History(List.of(), null);
 		}
 		var items = rows.stream().limit(HISTORY_PAGE_SIZE)
-				.map(this::historyMessage)
+				.map(row -> historyMessage(row, now))
 				.toList();
 		var last = items.getLast();
 		String nextCursor = rows.size() > HISTORY_PAGE_SIZE ? encodeCursor(roomId, last.createdAt(), last.id()) : null;
@@ -332,7 +335,8 @@ public class ChatMessageService {
 
 	@Transactional(readOnly = true)
 	public MessageSync syncAfter(String authorization, long roomId, long afterMessageId) {
-		long userId = sessions.requireActiveMember(authorization);
+		Instant now = clock.statementTime();
+		long userId = sessions.requireActiveMember(authorization, now);
 		if (afterMessageId <= 0) {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
@@ -347,15 +351,17 @@ public class ChatMessageService {
 		if (rows.getFirst().getId() == null) {
 			return new MessageSync(List.of(), null);
 		}
-		var items = rows.stream().limit(HISTORY_PAGE_SIZE).map(this::historyMessage).toList();
+		var items = rows.stream().limit(HISTORY_PAGE_SIZE).map(row -> historyMessage(row, now)).toList();
 		Long nextAfterMessageId = rows.size() > HISTORY_PAGE_SIZE ? items.getLast().id() : null;
 		return new MessageSync(items, nextAfterMessageId);
 	}
 
-	private HistoryMessage historyMessage(ChatMessageRepository.HistoryRow row) {
+	private HistoryMessage historyMessage(ChatMessageRepository.HistoryRow row, Instant now) {
+		boolean canDelete = row.getOwnMessage() && !row.getDeleted()
+				&& !now.isAfter(row.getCreatedAt().plus(DELETION_WINDOW));
 		return new HistoryMessage(row.getId(), row.getSenderUserId(),
 				row.getContent() == null ? ChatMessage.DELETED_CONTENT : row.getContent(), row.getCreatedAt(),
-				row.getUnreadParticipantCount(), row.getImageCount());
+				row.getUnreadParticipantCount(), row.getImageCount(), row.getDeleted(), canDelete);
 	}
 
 	private HistoryCursor decodeCursor(long roomId, String cursor) {
@@ -395,6 +401,6 @@ public class ChatMessageService {
 	}
 
 	public record HistoryMessage(long id, long senderUserId, String content, Instant createdAt, long unreadParticipantCount,
-			int imageCount) {
+			int imageCount, boolean deleted, boolean canDelete) {
 	}
 }

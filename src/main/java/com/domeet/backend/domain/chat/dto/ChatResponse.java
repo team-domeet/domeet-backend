@@ -35,7 +35,9 @@ public final class ChatResponse {
 			@Schema(description = "메시지 전송 시각") Instant createdAt,
 			@Schema(description = "발신자를 제외한 발송 당시 참여자 중 아직 읽지 않은 수", minimum = "0",
 						requiredMode = Schema.RequiredMode.REQUIRED) long unreadParticipantCount,
-			@Schema(description = "다운로드할 사진 수. 텍스트·삭제 메시지는 0") int imageCount) {
+			@Schema(description = "다운로드할 사진 수. 텍스트·삭제 메시지는 0") int imageCount,
+			@Schema(description = "모두에게 삭제된 메시지 여부") boolean deleted,
+			@Schema(description = "조회 시점에 현재 참여 이력에서 모두에게 삭제할 수 있는지 여부") boolean canDelete) {
 	}
 
 	@Schema(name = "ChatPhotoMessageResponse")

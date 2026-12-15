@@ -97,7 +97,8 @@ public class ChatController implements ChatApi {
 
 	private ChatResponse.HistoryMessage historyItem(ChatMessageService.HistoryMessage message) {
 		return new ChatResponse.HistoryMessage(message.id(), message.senderUserId(), message.content(),
-				message.createdAt(), message.unreadParticipantCount(), message.imageCount());
+				message.createdAt(), message.unreadParticipantCount(), message.imageCount(),
+				message.deleted(), message.canDelete());
 	}
 
 	@Override

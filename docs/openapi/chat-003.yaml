@@ -127,13 +127,15 @@ components:
         nextCursor: {type: string, nullable: true}
     ChatHistoryMessage:
       type: object
-      required: [id, senderUserId, content, createdAt, unreadParticipantCount, imageCount]
+      required: [id, senderUserId, content, createdAt, unreadParticipantCount, imageCount, deleted, canDelete]
       properties:
         id: {type: integer, format: int64}
         senderUserId: {type: integer, format: int64}
         content: {type: string, description: 삭제된 메시지는 삭제 안내 문구 반환.}
         createdAt: {type: string, format: date-time}
         imageCount: {type: integer, minimum: 0, maximum: 10, description: 텍스트 및 삭제된 메시지는 0.}
+        deleted: {type: boolean, description: 모두에게 삭제된 메시지 여부.}
+        canDelete: {type: boolean, description: 조회 시점에 현재 참여 이력의 발신자이고 전송 후 24시간 이내인 미삭제 메시지인지 여부.}
         unreadParticipantCount:
           type: integer
           format: int64

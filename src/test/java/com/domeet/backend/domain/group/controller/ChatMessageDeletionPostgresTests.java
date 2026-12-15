@@ -42,15 +42,26 @@ class ChatMessageDeletionPostgresTests extends GroupTestSupport {
 		String previewPath = "/api/v1/chat-rooms";
 		String historyPath = "/api/v1/chat-rooms/" + room + "/messages";
 		String createdAt = JsonMapper.shared().readTree(mvc.perform(get(historyPath).header("Authorization", member))
-				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.messages[0].canDelete").value(false))
+				.andReturn().getResponse().getContentAsString())
 				.path("messages").get(0).path("createdAt").asString();
 		remove(room, latest, member).andExpect(status().isForbidden());
 		remove(room, latest, leader).andExpect(status().isNoContent());
 		remove(room, latest, leader).andExpect(status().isNoContent());
+		mvc.perform(get(historyPath + "/{messageId}", latest).header("Authorization", member))
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("CHAT_MESSAGE_NOT_FOUND"));
+		mvc.perform(get(historyPath + "/sync").param("afterMessageId", Long.toString(older)).header("Authorization", member))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.messages[0].id").value(latest))
+				.andExpect(jsonPath("$.messages[0].deleted").value(true))
+				.andExpect(jsonPath("$.messages[0].canDelete").value(false));
 		mvc.perform(get(historyPath).header("Authorization", member)).andExpect(status().isOk())
 				.andExpect(jsonPath("$.messages[0].id").value(latest))
 				.andExpect(jsonPath("$.messages[0].createdAt").value(createdAt))
 				.andExpect(jsonPath("$.messages[0].content").value(DELETED_TEXT))
+				.andExpect(jsonPath("$.messages[0].deleted").value(true))
+				.andExpect(jsonPath("$.messages[0].canDelete").value(false))
 				.andExpect(jsonPath("$.messages[1].id").value(older));
 		mvc.perform(get(previewPath).header("Authorization", member)).andExpect(status().isOk())
 				.andExpect(jsonPath("$[0].lastMessagePreview").value(DELETED_TEXT))
@@ -71,6 +82,13 @@ class ChatMessageDeletionPostgresTests extends GroupTestSupport {
 				.param("now", java.sql.Timestamp.from(now)).param("room", room).update();
 		long boundary = seedOldMessage(room, now.minusSeconds(86400));
 		long expired = seedOldMessage(room, now.minusSeconds(86400).minusNanos(1000));
+		mvc.perform(get("/api/v1/chat-rooms/{roomId}/messages", room).header("Authorization", leader))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.messages[0].id").value(boundary))
+				.andExpect(jsonPath("$.messages[0].canDelete").value(true))
+				.andExpect(jsonPath("$.messages[0].deleted").value(false))
+				.andExpect(jsonPath("$.messages[1].id").value(expired))
+				.andExpect(jsonPath("$.messages[1].canDelete").value(false));
 		remove(room, expired, leader).andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("CHAT_MESSAGE_DELETE_EXPIRED"));
 		remove(room, boundary, leader).andExpect(status().isNoContent());
