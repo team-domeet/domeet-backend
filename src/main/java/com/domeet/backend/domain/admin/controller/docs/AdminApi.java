@@ -114,9 +114,9 @@ public interface AdminApi {
 			@Valid @RequestBody AdminRequest.ReleaseSuspension request);
 
 	@GetMapping("/api/v1/users/me/suspension")
-	@Operation(summary = "내 기간제 정지 안내", security = @SecurityRequirement(name = "accessBearer"))
+	@Operation(summary = "내 이용 정지 안내", security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "200", description = "현재 정지와 공개 사유")
-	@ApiResponse(responseCode = "204", description = "현재 기간제 정지 없음")
+	@ApiResponse(responseCode = "204", description = "현재 이용 정지 없음")
 	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰")
 	ResponseEntity<AdminResponse.Sanction> readOwnSuspension(
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);

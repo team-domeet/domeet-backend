@@ -111,6 +111,9 @@ public class TemporaryRestrictionService {
 	}
 
 	private FormalSanction issueForUser(long adminId, Long reportId, long userId, FormalType type, String reason) {
+		if (type == FormalType.PERMANENT) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
 		users.lockById(userId).filter(user -> user.getStatus() == UserStatus.ACTIVE)
 				.orElseThrow(() -> new CustomException(reportId == null ? ErrorCode.SUSPENSION_NOT_FOUND
 						: ErrorCode.REPORT_SANCTION_TARGET_UNAVAILABLE));
@@ -181,7 +184,8 @@ public class TemporaryRestrictionService {
 
 	private boolean recordExpiry(long userId, Instant now) {
 		var record = sanctions.findUnreleasedRestriction(userId);
-		if (record.isEmpty() || record.get().getEndsAt().isAfter(now) || sanctions.expireForUser(userId, now) == 0) {
+		if (record.isEmpty() || record.get().getEndsAt() == null || record.get().getEndsAt().isAfter(now)
+				|| sanctions.expireForUser(userId, now) == 0) {
 			return false;
 		}
 		var expired = record.get();
@@ -230,7 +234,7 @@ public class TemporaryRestrictionService {
 	}
 
 	public enum FormalType {
-		WARNING(0, "경고"), SUSPEND_7D(7, "7일 정지"), SUSPEND_30D(30, "30일 정지");
+		WARNING(0, "경고"), SUSPEND_7D(7, "7일 정지"), SUSPEND_30D(30, "30일 정지"), PERMANENT(0, "영구 정지");
 
 		private final int days;
 		private final String label;

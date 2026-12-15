@@ -66,7 +66,7 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 					WHEN s.id IS NOT NULL THEN 'USER_RESTRICTED' END AS "invalidReason"
 			FROM group_members m JOIN users u ON u.id = m.user_id
 			LEFT JOIN user_sanctions s ON s.user_id = u.id AND s.status = 'ACTIVE'
-				AND s.starts_at <= :now AND s.ends_at > :now
+				AND s.starts_at <= :now AND (s.type = 'PERMANENT' OR s.ends_at > :now)
 			WHERE m.group_id = :groupId AND m.left_at IS NULL
 			ORDER BY m.joined_at, m.id
 			""", nativeQuery = true)
@@ -76,7 +76,7 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 			SELECT m.user_id FROM group_members m JOIN users u ON u.id = m.user_id
 			WHERE m.group_id = :groupId AND m.left_at IS NULL AND u.status = 'ACTIVE'
 				AND NOT EXISTS (SELECT 1 FROM user_sanctions s WHERE s.user_id = m.user_id
-					AND s.status = 'ACTIVE' AND s.starts_at <= :now AND s.ends_at > :now)
+					AND s.status = 'ACTIVE' AND s.starts_at <= :now AND (s.type = 'PERMANENT' OR s.ends_at > :now))
 			ORDER BY m.joined_at, m.id
 			""", nativeQuery = true)
 	List<Long> findActingLeadershipCandidates(long groupId, Instant now);

@@ -178,6 +178,42 @@ class TemporaryRestrictionPostgresTests {
 	}
 
 	@Test
+	void permanentRestrictionDoesNotExpireAndCanBeReleasedThroughAppeal() throws Exception {
+		long member = createUser();
+		long originalOperator = createUser();
+		long adminId = jdbc.sql("""
+				INSERT INTO admin_accounts (user_id, role, is_active) VALUES (:user, 'ADMIN', true) RETURNING id
+				""").param("user", originalOperator).query(Long.class).single();
+		long sanctionId = jdbc.sql("""
+				INSERT INTO user_sanctions (user_id, admin_id, type, status, reason, starts_at, created_at, notified_at)
+				VALUES (:user, :admin, 'PERMANENT', 'ACTIVE', '규칙 위반',
+					statement_timestamp() - INTERVAL '1 day', statement_timestamp(), statement_timestamp())
+				RETURNING id
+				""").param("user", member).param("admin", adminId).query(Long.class).single();
+		String auth = authorization(member);
+		restrictions.expire();
+		mvc.perform(get("/api/v1/notifications").header("Authorization", auth)).andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("ACCOUNT_SUSPENDED"));
+		mvc.perform(get(OWN_SUSPENSION).header("Authorization", auth)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.type").value("PERMANENT"))
+				.andExpect(jsonPath("$.endsAt").doesNotExist());
+		when(portOne.testChannel()).thenReturn(Optional.of(new TestChannel("test-store", "test-channel")));
+		mvc.perform(post(IDENTITY, sanctionId).header("Authorization", auth)).andExpect(status().isCreated());
+		long appeal = jdbc.sql("""
+				INSERT INTO sanction_appeals (sanction_id, user_id, reason, status, due_at, created_at)
+				VALUES (:sanction, :user, '검토 요청', 'RECEIVED',
+					statement_timestamp() + INTERVAL '7 days', statement_timestamp()) RETURNING id
+				""").param("sanction", sanctionId).param("user", member).query(Long.class).single();
+		mvc.perform(post("/api/v1/admin/sanction-appeals/{id}/decisions", appeal)
+				.header("Authorization", operatorAuthorization()).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"outcome\":\"RELEASED\",\"reason\":\"검토 후 해제\"}")).andExpect(status().isNoContent());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", auth)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.notifications[0].type").value("SANCTION_APPEAL_RESOLVED"));
+		assertThat(jdbc.sql("SELECT status FROM user_sanctions WHERE id = :id").param("id", sanctionId)
+				.query(String.class).single()).isEqualTo("RELEASED");
+	}
+
+	@Test
 	void restrictsAnExistingSessionAndRestoresItAfterManualRelease() throws Exception {
 		String admin = operatorAuthorization();
 		long member = createUser();
