@@ -65,9 +65,18 @@ class AppleOAuthClientTests {
 	}
 
 	@Test
-	void rejectsAnotherSubjectOrNonceFromTheExchange() throws Exception {
+	void rejectsAnotherSubjectFromTheExchange() throws Exception {
 		server.expect(requestTo(ISSUER + "/auth/token"))
 				.andRespond(withSuccess("{\"id_token\":\"" + token("other-member", CLIENT_ID, NONCE) + "\"}", MediaType.APPLICATION_JSON));
+		assertError(ErrorCode.INVALID_SOCIAL_TOKEN, token("member", CLIENT_ID, NONCE));
+		server.verify();
+	}
+
+	@Test
+	void rejectsAnotherNonceFromTheExchangeForTheSameSubject() throws Exception {
+		server.expect(requestTo(ISSUER + "/auth/token"))
+				.andRespond(withSuccess("{\"id_token\":\"" + token("member", CLIENT_ID, "y".repeat(43)) + "\"}",
+						MediaType.APPLICATION_JSON));
 		assertError(ErrorCode.INVALID_SOCIAL_TOKEN, token("member", CLIENT_ID, NONCE));
 		server.verify();
 	}
@@ -91,15 +100,26 @@ class AppleOAuthClientTests {
 		server.verify();
 	}
 
+	@Test
+	void rejectsAnIdTokenSignedWithAnUntrustedKeyBeforeExchange() throws Exception {
+		var untrustedKeys = KeyPairGenerator.getInstance("RSA").generateKeyPair();
+		assertError(ErrorCode.INVALID_SOCIAL_TOKEN, token("member", CLIENT_ID, NONCE, untrustedKeys));
+		server.verify();
+	}
+
 	private void assertError(ErrorCode code, String token) {
 		assertEquals(code, assertThrows(CustomException.class, () -> client.authenticate(token, "fixture-code")).getErrorCode());
 	}
 
 	private String token(String subject, String audience, String nonce) throws Exception {
+		return token(subject, audience, nonce, keys);
+	}
+
+	private String token(String subject, String audience, String nonce, KeyPair signingKeys) throws Exception {
 		var claims = new JWTClaimsSet.Builder().issuer(ISSUER).audience(audience).subject(subject)
 				.expirationTime(Date.from(Instant.now().plusSeconds(60))).claim("nonce", nonce).build();
 		var token = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);
-		token.sign(new RSASSASigner((RSAPrivateKey) keys.getPrivate()));
+		token.sign(new RSASSASigner((RSAPrivateKey) signingKeys.getPrivate()));
 		return token.serialize();
 	}
 }
