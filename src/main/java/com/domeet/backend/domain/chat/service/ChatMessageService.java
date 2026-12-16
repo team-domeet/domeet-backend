@@ -302,7 +302,8 @@ public class ChatMessageService {
 		var before = cursor == null ? new HistoryCursor(Instant.EPOCH, 0) : decodeCursor(roomId, cursor);
 		var rows = messages.findVisibleHistory(roomId, userId, GroupStatus.ACTIVE, cursor == null,
 				before.createdAt(), before.id(), PageRequest.of(0, HISTORY_PAGE_SIZE + 1));
-		return historyPage(roomId, rows, now);
+		Long firstUnreadMessageId = rows.isEmpty() ? null : rows.getFirst().getFirstUnreadMessageId();
+		return historyPage(roomId, rows, now, firstUnreadMessageId);
 	}
 
 	@Transactional(readOnly = true)
@@ -316,7 +317,7 @@ public class ChatMessageService {
 		var before = cursor == null ? new HistoryCursor(Instant.EPOCH, 0) : decodeCursor(roomId, cursor);
 		var rows = messages.findSearchResults(roomId, userId, GroupStatus.ACTIVE, query, cursor == null,
 				before.createdAt(), before.id(), PageRequest.of(0, HISTORY_PAGE_SIZE + 1));
-		return historyPage(roomId, rows, now);
+		return historyPage(roomId, rows, now, null);
 	}
 
 	@Transactional(readOnly = true)
@@ -331,19 +332,20 @@ public class ChatMessageService {
 		return historyMessage(row, now);
 	}
 
-	private History historyPage(long roomId, List<ChatMessageRepository.HistoryRow> rows, Instant now) {
+	private History historyPage(long roomId, List<? extends ChatMessageRepository.HistoryRow> rows, Instant now,
+			Long firstUnreadMessageId) {
 		if (rows.isEmpty()) {
 			throw new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND);
 		}
 		if (rows.getFirst().getId() == null) {
-			return new History(List.of(), null);
+			return new History(List.of(), null, null);
 		}
 		var items = rows.stream().limit(HISTORY_PAGE_SIZE)
 				.map(row -> historyMessage(row, now))
 				.toList();
 		var last = items.getLast();
 		String nextCursor = rows.size() > HISTORY_PAGE_SIZE ? encodeCursor(roomId, last.createdAt(), last.id()) : null;
-		return new History(items, nextCursor);
+		return new History(items, nextCursor, firstUnreadMessageId);
 	}
 
 	@Transactional(readOnly = true)
@@ -407,7 +409,7 @@ public class ChatMessageService {
 	private record HistoryCursor(Instant createdAt, long id) {
 	}
 
-	public record History(List<HistoryMessage> messages, String nextCursor) {
+	public record History(List<HistoryMessage> messages, String nextCursor, Long firstUnreadMessageId) {
 	}
 
 	public record MessageSync(List<HistoryMessage> messages, Long nextAfterMessageId) {
