@@ -153,6 +153,35 @@ class ChatMessageHistoryPostgresTests extends GroupTestSupport {
 	}
 
 	@Test
+	void reportsTheFirstUnreadMessageEvenBeforeTheLatestPage() throws Exception {
+		long groupId = seedGroupWithChat(LEADER);
+		long roomId = roomId(groupId);
+		String leader = authorization(LEADER);
+		String member = authorization(MEMBER);
+		send(roomId, leader, "before join");
+		join(groupId, leader, member);
+		send(roomId, member, "own message");
+		long firstUnread = send(roomId, leader, "first unread");
+		var later = jdbc.sql("""
+				INSERT INTO chat_messages (chat_room_id, sender_participant_id, client_message_id, content, created_at)
+				SELECT p.chat_room_id, p.id, gen_random_uuid(), 'later', statement_timestamp() + interval '1 second'
+				FROM group_chat_members p CROSS JOIN generate_series(1, 30)
+				WHERE p.chat_room_id=:room AND p.user_id=:leader
+				RETURNING id
+				""").param("room", roomId).param("leader", LEADER).query(Long.class).list();
+
+		history(roomId, member, null).andExpect(status().isOk())
+				.andExpect(jsonPath("$.messages.length()").value(30))
+				.andExpect(jsonPath("$.firstUnreadMessageId").value(firstUnread));
+		markRead(roomId, member, firstUnread);
+		history(roomId, member, null).andExpect(status().isOk())
+				.andExpect(jsonPath("$.firstUnreadMessageId").value(java.util.Collections.min(later)));
+		markRead(roomId, member, java.util.Collections.max(later));
+		history(roomId, member, null).andExpect(status().isOk())
+				.andExpect(jsonPath("$.firstUnreadMessageId").doesNotExist());
+	}
+
+	@Test
 	void countsHistoricalRecipientsAndUsesTheirOwnReadPositions() throws Exception {
 		long groupId = seedGroupWithChat(LEADER);
 		long roomId = roomId(groupId);

@@ -74,7 +74,8 @@ public class ChatController implements ChatApi {
 	public ResponseEntity<ChatResponse.MessageHistory> listMessages(String authorization, long roomId, String cursor) {
 		var history = messages.listHistory(authorization, roomId, cursor);
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-				.body(new ChatResponse.MessageHistory(historyItems(history.messages()), history.nextCursor()));
+				.body(new ChatResponse.MessageHistory(historyItems(history.messages()), history.nextCursor(),
+						history.firstUnreadMessageId()));
 	}
 
 	@Override
@@ -92,7 +93,7 @@ public class ChatController implements ChatApi {
 	public ResponseEntity<ChatResponse.MessageHistory> searchMessages(String authorization, long roomId, String keyword, String cursor) {
 		var page = messages.search(authorization, roomId, keyword, cursor);
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-				.body(new ChatResponse.MessageHistory(historyItems(page.messages()), page.nextCursor()));
+				.body(new ChatResponse.MessageHistory(historyItems(page.messages()), page.nextCursor(), null));
 	}
 
 	@Override

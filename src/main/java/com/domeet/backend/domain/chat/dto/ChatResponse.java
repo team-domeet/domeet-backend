@@ -28,7 +28,8 @@ public final class ChatResponse {
 	@Schema(name = "ChatMessageHistory")
 	public record MessageHistory(
 			@Schema(description = "최신순 텍스트 메시지") List<HistoryMessage> messages,
-			@Schema(description = "이전 페이지 커서. 더 오래된 메시지가 없으면 null", nullable = true) String nextCursor) {
+			@Schema(description = "이전 페이지 커서. 더 오래된 메시지가 없으면 null", nullable = true) String nextCursor,
+			@Schema(description = "첫 기록 조회 당시의 첫 미읽음 메시지 ID", nullable = true) Long firstUnreadMessageId) {
 	}
 
 	@Schema(name = "ChatHistoryMessage")
