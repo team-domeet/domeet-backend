@@ -79,6 +79,7 @@ class OpenApiTests {
 				"/api/v1/chat-rooms/{roomId}/messages/sync",
 				"/api/v1/chat-rooms/{roomId}/messages/search",
 				"/api/v1/chat-rooms/{roomId}/participants/me",
+				"/api/v1/chat-rooms/{roomId}/participants/me/leave-preview",
 				"/api/v1/chat-rooms/{roomId}/participants/{userId}",
 				"/api/v1/chat-rooms/{roomId}/reinvite-candidates",
 				"/api/v1/match-requests/{matchRequestId}/votes",

@@ -6,6 +6,10 @@ import java.util.List;
 import java.util.UUID;
 
 public final class ChatResponse {
+	@Schema(name = "ChatLeavePreview")
+	public record LeavePreview(@Schema(description = "현재 참여 상태에서 퇴장하면 채팅방이 종료되는지 여부") boolean closesRoom) {
+	}
+
 	@Schema(name = "ChatMessageReportReceipt")
 	public record ReportReceipt(long reportId, String status) {
 	}

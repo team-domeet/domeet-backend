@@ -654,6 +654,9 @@ class MatchRequestPostgresTests {
 		String sender = authorization(FIRST_USER_ID);
 		String departing = authorization(FIRST_USER_ID + 4);
 		String path = "/api/v1/chat-rooms/{roomId}/participants/me";
+		String previewPath = path + "/leave-preview";
+		mvc.perform(get(previewPath, roomId).header("Authorization", departing))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.closesRoom").value(false));
 
 		mvc.perform(post("/api/v1/chat-rooms/{roomId}/messages", roomId).header("Authorization", sender)
 						.contentType("application/json")
@@ -739,7 +742,13 @@ class MatchRequestPostgresTests {
 				.andExpect(status().isOk()).andExpect(jsonPath("$.messages").isEmpty());
 		mvc.perform(get(sourcePath, roomId, messageId).header("Authorization", departing)).andExpect(status().isNotFound());
 		mvc.perform(delete(path, roomId).header("Authorization", departing)).andExpect(status().isNoContent());
-		mvc.perform(delete(path, roomId).header("Authorization", authorization(FIRST_USER_ID + 3)))
+		String lastParticipant = authorization(FIRST_USER_ID + 3);
+		mvc.perform(delete(path, roomId).header("Authorization", lastParticipant).param("expectedClosure", "false"))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHAT_ROOM_LEAVE_STATE_CHANGED"));
+		mvc.perform(get(previewPath, roomId).header("Authorization", lastParticipant))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.closesRoom").value(true));
+		assertEquals("MATCHED", matchRequestStatus(requestId));
+		mvc.perform(delete(path, roomId).header("Authorization", lastParticipant).param("expectedClosure", "true"))
 				.andExpect(status().isNoContent());
 		assertEquals("ENDED", matchRequestStatus(requestId));
 		assertEquals(2, jdbc.sql("SELECT count(*) FROM group_members WHERE group_id=:id AND left_at IS NULL")

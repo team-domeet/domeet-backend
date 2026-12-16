@@ -33,8 +33,14 @@ public class ChatController implements ChatApi {
 	}
 
 	@Override
-	public ResponseEntity<Void> leaveOfficialRoom(String authorization, long roomId) {
-		messages.leaveOfficialRoom(authorization, roomId);
+	public ResponseEntity<ChatResponse.LeavePreview> previewOfficialRoomLeave(String authorization, long roomId) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new ChatResponse.LeavePreview(messages.wouldCloseOnLeave(authorization, roomId)));
+	}
+
+	@Override
+	public ResponseEntity<Void> leaveOfficialRoom(String authorization, long roomId, Boolean expectedClosure) {
+		messages.leaveOfficialRoom(authorization, roomId, expectedClosure);
 		return ResponseEntity.noContent().build();
 	}
 
