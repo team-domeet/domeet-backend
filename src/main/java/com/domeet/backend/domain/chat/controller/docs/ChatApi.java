@@ -164,7 +164,9 @@ public interface ChatApi {
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@PathVariable("roomId") long roomId,
 			@Parameter(description = "마지막으로 받은 메시지 ID 또는 직전 응답의 nextAfterMessageId")
-			@RequestParam("afterMessageId") long afterMessageId);
+			@RequestParam("afterMessageId") long afterMessageId,
+			@Parameter(description = "삭제 상태를 확인할 메시지 ID. 최대 50개")
+			@RequestParam(name = "knownMessageIds", required = false) List<Long> knownMessageIds);
 
 	@Operation(operationId = "deleteChatMessageForEveryone", summary = "채팅 메시지 모두에게 삭제",
 			description = "현재 참여 구간의 본인 메시지를 최초 전송 후 24시간 이내에 삭제한다.",
