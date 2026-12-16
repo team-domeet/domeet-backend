@@ -349,10 +349,11 @@ public class ChatMessageService {
 	}
 
 	@Transactional(readOnly = true)
-	public MessageSync syncAfter(String authorization, long roomId, long afterMessageId) {
+	public MessageSync syncAfter(String authorization, long roomId, long afterMessageId, List<Long> knownMessageIds) {
 		Instant now = clock.statementTime();
 		long userId = sessions.requireActiveMember(authorization, now);
-		if (afterMessageId <= 0) {
+		if (afterMessageId <= 0 || (knownMessageIds != null && (knownMessageIds.size() > 50
+				|| knownMessageIds.stream().anyMatch(id -> id == null || id <= 0)))) {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
 		var rows = messages.findMessagesAfter(roomId, userId, GroupStatus.ACTIVE, afterMessageId,
@@ -363,12 +364,14 @@ public class ChatMessageService {
 		if (rows.getFirst().getAnchorId() == null) {
 			throw new CustomException(ErrorCode.CHAT_MESSAGE_NOT_FOUND);
 		}
+		List<Long> deletedIds = knownMessageIds == null || knownMessageIds.isEmpty() ? List.of()
+				: messages.findVisibleDeletedIds(roomId, userId, GroupStatus.ACTIVE, knownMessageIds);
 		if (rows.getFirst().getId() == null) {
-			return new MessageSync(List.of(), null);
+			return new MessageSync(List.of(), null, deletedIds);
 		}
 		var items = rows.stream().limit(HISTORY_PAGE_SIZE).map(row -> historyMessage(row, now)).toList();
 		Long nextAfterMessageId = rows.size() > HISTORY_PAGE_SIZE ? items.getLast().id() : null;
-		return new MessageSync(items, nextAfterMessageId);
+		return new MessageSync(items, nextAfterMessageId, deletedIds);
 	}
 
 	private HistoryMessage historyMessage(ChatMessageRepository.HistoryRow row, Instant now) {
@@ -412,7 +415,7 @@ public class ChatMessageService {
 	public record History(List<HistoryMessage> messages, String nextCursor, Long firstUnreadMessageId) {
 	}
 
-	public record MessageSync(List<HistoryMessage> messages, Long nextAfterMessageId) {
+	public record MessageSync(List<HistoryMessage> messages, Long nextAfterMessageId, List<Long> deletedMessageIds) {
 	}
 
 	public record HistoryMessage(long id, long senderUserId, String content, Instant createdAt, long unreadParticipantCount,

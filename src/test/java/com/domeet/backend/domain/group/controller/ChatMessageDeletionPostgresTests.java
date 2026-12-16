@@ -49,6 +49,18 @@ class ChatMessageDeletionPostgresTests extends GroupTestSupport {
 		remove(room, latest, member).andExpect(status().isForbidden());
 		remove(room, latest, leader).andExpect(status().isNoContent());
 		remove(room, latest, leader).andExpect(status().isNoContent());
+		long otherRoom = roomId(seedGroupWithChat(LEADER));
+		long other = send(otherRoom, leader, UUID.randomUUID());
+		remove(otherRoom, other, leader).andExpect(status().isNoContent());
+		mvc.perform(get(historyPath + "/sync").param("afterMessageId", Long.toString(latest))
+						.param("knownMessageIds", latest + "," + older + "," + other).header("Authorization", member))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.messages").isEmpty())
+				.andExpect(jsonPath("$.deletedMessageIds.length()").value(1))
+				.andExpect(jsonPath("$.deletedMessageIds[0]").value(latest));
+		mvc.perform(get(historyPath + "/sync").param("afterMessageId", Long.toString(latest))
+						.param("knownMessageIds", "0").header("Authorization", member))
+				.andExpect(status().isBadRequest());
 		mvc.perform(get(historyPath + "/{messageId}", latest).header("Authorization", member))
 				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("CHAT_MESSAGE_NOT_FOUND"));
 		mvc.perform(get(historyPath + "/sync").param("afterMessageId", Long.toString(older)).header("Authorization", member))

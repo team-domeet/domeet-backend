@@ -128,6 +128,12 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 			""" + ACTIVE_VIEWER)
 	Optional<byte[]> findVisibleImage(long roomId, long userId, GroupStatus status, long messageId, short position);
 
+	@Query("select message.id " + ACTIVE_ROOM + """
+			join ChatMessage message on message.chatRoomId = room.id and message.createdAt >= viewer.joinedAt
+				and message.deleted = true and message.id in :messageIds
+			""" + ACTIVE_VIEWER)
+	List<Long> findVisibleDeletedIds(long roomId, long userId, GroupStatus status, List<Long> messageIds);
+
 	interface HistoryRow {
 		Long getId();
 		Long getSenderUserId();

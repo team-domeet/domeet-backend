@@ -68,6 +68,15 @@ paths:
           required: true
           description: 마지막으로 받은 메시지 ID 또는 이전 응답의 nextAfterMessageId.
           schema: {type: integer, format: int64, minimum: 1}
+        - name: knownMessageIds
+          in: query
+          description: 삭제 상태를 확인할 현재 표시 메시지 ID.
+          style: form
+          explode: false
+          schema:
+            type: array
+            maxItems: 50
+            items: {type: integer, format: int64, minimum: 1}
       responses:
         '200':
           description: 누락 메시지와 후속 조회 기준
@@ -109,13 +118,17 @@ components:
   schemas:
     ChatMessageSync:
       type: object
-      required: [messages, nextAfterMessageId]
+      required: [messages, nextAfterMessageId, deletedMessageIds]
       properties:
         messages:
           type: array
           maxItems: 30
           items: {$ref: '#/components/schemas/ChatHistoryMessage'}
         nextAfterMessageId: {type: integer, format: int64, nullable: true, description: 더 많은 메시지가 있으면 페이지 마지막 메시지 ID. 없으면 null.}
+        deletedMessageIds:
+          type: array
+          description: 요청에 포함된 ID 중 현재 참여 범위에 속하고 삭제된 메시지.
+          items: {type: integer, format: int64}
     ChatMessageHistory:
       type: object
       required: [messages, nextCursor]
