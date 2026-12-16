@@ -3,6 +3,29 @@ info:
   title: 두밋 CHAT-005 공식 매칭 채팅방 퇴장
   version: v1
 paths:
+  /api/v1/chat-rooms/{roomId}/participants/me/leave-preview:
+    get:
+      operationId: previewOfficialChatLeave
+      description: 현재 참여자가 퇴장할 경우 방과 매칭이 종료되는지 조회한다.
+      security: [{accessBearer: []}]
+      parameters:
+        - {name: roomId, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 조회 시점의 퇴장 결과.
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [closesRoom]
+                properties:
+                  closesRoom: {type: boolean}
+        '401': {description: INVALID_ACCESS_TOKEN}
+        '404': {description: CHAT_ROOM_NOT_FOUND}
+        '409': {description: CHAT_ROOM_LEAVE_UNSUPPORTED}
   /api/v1/chat-rooms/{roomId}/participants/me:
     delete:
       operationId: leaveOfficialChatRoom
@@ -14,6 +37,10 @@ paths:
           name: roomId
           required: true
           schema: {type: integer, format: int64}
+        - name: expectedClosure
+          in: query
+          description: 확인 화면에 표시한 종료 여부. 실제 결과가 달라졌으면 퇴장 없이 409를 반환한다.
+          schema: {type: boolean}
       responses:
         '204':
           description: 퇴장 완료
@@ -22,7 +49,7 @@ paths:
         '404':
           description: CHAT_ROOM_NOT_FOUND. 종료된 방, 권한 없는 방 또는 이미 퇴장한 방.
         '409':
-          description: CHAT_ROOM_LEAVE_UNSUPPORTED. 우리 그룹 채팅에는 별도 퇴장을 허용하지 않는다.
+          description: CHAT_ROOM_LEAVE_UNSUPPORTED 또는 CHAT_ROOM_LEAVE_STATE_CHANGED.
   /api/v1/chat-rooms/{roomId}/participants/{userId}:
     put:
       operationId: reinviteOfficialChatRoomMember

@@ -34,6 +34,7 @@ public enum ErrorCode {
 	REPORT_ALREADY_RECEIVED(HttpStatus.CONFLICT, "이미 접수된 신고입니다."),
 	NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다."),
 	CHAT_ROOM_LEAVE_UNSUPPORTED(HttpStatus.CONFLICT, "우리 그룹 채팅방에서는 별도로 나갈 수 없습니다."),
+	CHAT_ROOM_LEAVE_STATE_CHANGED(HttpStatus.CONFLICT, "채팅 참여 상태가 바뀌었습니다. 퇴장 결과를 다시 확인해 주세요."),
 	CHAT_REINVITE_FORBIDDEN(HttpStatus.FORBIDDEN, "이 채팅방에 다시 초대할 수 없습니다."),
 	CHAT_MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "메시지를 찾을 수 없습니다."),
 	CHAT_MESSAGE_DELETE_FORBIDDEN(HttpStatus.FORBIDDEN, "자신이 보낸 메시지만 삭제할 수 있습니다."),

@@ -185,19 +185,32 @@ public class ChatMessageService {
 	}
 
 	@Transactional
-	public void leaveOfficialRoom(String authorization, long roomId) {
+	public boolean wouldCloseOnLeave(String authorization, long roomId) {
+		return wouldCloseOnLeave(lockActiveParticipation(authorization, roomId));
+	}
+
+	@Transactional
+	public void leaveOfficialRoom(String authorization, long roomId, Boolean expectedClosure) {
 		var access = lockActiveParticipation(authorization, roomId);
+		boolean closesRoom = wouldCloseOnLeave(access);
+		if (expectedClosure != null && expectedClosure != closesRoom) {
+			throw new CustomException(ErrorCode.CHAT_ROOM_LEAVE_STATE_CHANGED);
+		}
+		if (closesRoom) {
+			closure.close(access.room(), access.match(), access.now());
+		}
+		access.participant().leave(access.now(), ChatLeaveReason.VOLUNTARY);
+	}
+
+	private boolean wouldCloseOnLeave(WriteAccess access) {
 		var match = access.match();
 		if (match == null) {
 			throw new CustomException(ErrorCode.CHAT_ROOM_LEAVE_UNSUPPORTED);
 		}
-		var participant = access.participant();
-		long userId = participant.getUserId();
-		if (participants.countActiveParticipantsFromGroupExcluding(roomId, match.getRequesterGroupId(), userId) == 0
-				|| participants.countActiveParticipantsFromGroupExcluding(roomId, match.getTargetGroupId(), userId) == 0) {
-			closure.close(access.room(), match, access.now());
-		}
-		participant.leave(access.now(), ChatLeaveReason.VOLUNTARY);
+		long userId = access.participant().getUserId();
+		long roomId = access.room().getId();
+		return participants.countActiveParticipantsFromGroupExcluding(roomId, match.getRequesterGroupId(), userId) == 0
+				|| participants.countActiveParticipantsFromGroupExcluding(roomId, match.getTargetGroupId(), userId) == 0;
 	}
 
 	@Transactional

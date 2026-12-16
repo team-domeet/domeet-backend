@@ -99,9 +99,22 @@ public interface ChatApi {
 	@ApiResponse(responseCode = "204", description = "퇴장 완료")
 	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "404", description = "CHAT_ROOM_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@ApiResponse(responseCode = "409", description = "CHAT_ROOM_LEAVE_UNSUPPORTED", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "409", description = "CHAT_ROOM_LEAVE_UNSUPPORTED / CHAT_ROOM_LEAVE_STATE_CHANGED", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@DeleteMapping("/{roomId}/participants/me")
 	ResponseEntity<Void> leaveOfficialRoom(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("roomId") long roomId,
+			@RequestParam(name = "expectedClosure", required = false) Boolean expectedClosure);
+
+	@Operation(operationId = "previewOfficialChatLeave", summary = "공식 채팅방 퇴장 전 종료 여부 확인",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "200", description = "현재 퇴장 결과",
+			content = @Content(schema = @Schema(implementation = ChatResponse.LeavePreview.class)))
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN")
+	@ApiResponse(responseCode = "404", description = "CHAT_ROOM_NOT_FOUND")
+	@ApiResponse(responseCode = "409", description = "CHAT_ROOM_LEAVE_UNSUPPORTED")
+	@GetMapping("/{roomId}/participants/me/leave-preview")
+	ResponseEntity<ChatResponse.LeavePreview> previewOfficialRoomLeave(
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@PathVariable("roomId") long roomId);
 
