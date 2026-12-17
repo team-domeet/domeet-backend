@@ -28,7 +28,10 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
 	// Keep the access check and message page in the same database snapshot; a null message ID means an authorized empty page.
 	String MESSAGE_FIELDS = """
-			select message.id as id, sender.userId as senderUserId, message.content as content, message.createdAt as createdAt,
+			select message.id as id,
+				case when authorAccount.status = com.domeet.backend.domain.user.enums.UserStatus.WITHDRAWN
+					then null else sender.userId end as senderUserId,
+				message.content as content, message.createdAt as createdAt,
 				message.imageCount as imageCount, message.deleted as deleted,
 				case when message.senderParticipantId = viewer.id then true else false end as ownMessage,
 				(select count(recipient.id) from GroupChatMember recipient
@@ -48,6 +51,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 			""";
 	String ACTIVE_VIEWER = """
 			left join GroupChatMember sender on sender.id = message.senderParticipantId
+			left join User authorAccount on authorAccount.id = sender.userId
 			where room.id = :roomId and viewer.userId = :userId and viewer.leftAt is null
 				and exists (
 					select 1 from GroupMember membership

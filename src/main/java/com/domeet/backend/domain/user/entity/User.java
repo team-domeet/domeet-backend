@@ -33,6 +33,9 @@ public class User extends BaseTimeEntity {
 	@Column(name = "verified_at")
 	private Instant verifiedAt;
 
+	@Column(name = "profile_photo_cleanup_pending", nullable = false)
+	private boolean profilePhotoCleanupPending;
+
 	protected User() {
 	}
 
@@ -50,6 +53,18 @@ public class User extends BaseTimeEntity {
 
 	public void activate() {
 		status = UserStatus.ACTIVE;
+	}
+
+	public void withdraw() {
+		status = UserStatus.WITHDRAWN;
+		birthYear = null;
+		verifiedIdentityKey = null;
+		verifiedAt = null;
+		profilePhotoCleanupPending = true;
+	}
+
+	public void completeProfilePhotoCleanup() {
+		profilePhotoCleanupPending = false;
 	}
 
 	public Long getId() {

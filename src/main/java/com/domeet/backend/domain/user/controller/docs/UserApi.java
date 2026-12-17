@@ -14,6 +14,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -25,6 +26,15 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RequestMapping("/api/v1/users")
 public interface UserApi {
+	@Operation(operationId = "withdrawMyAccount", summary = "내 계정 탈퇴",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "204", description = "회원 탈퇴 완료")
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 회원 세션",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@DeleteMapping("/me")
+	ResponseEntity<Void> withdrawMyAccount(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
+
 	@Operation(operationId = "uploadMyProfilePhoto", summary = "교체할 내 프로필 사진 업로드",
 			description = "사진을 검증해 저장하고 사진 ID를 반환한다. 프로필 저장 요청에 ID를 제출하면 사진을 교체한다.",
 			security = @SecurityRequirement(name = "accessBearer"))

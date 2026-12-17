@@ -79,12 +79,27 @@ public class GroupDepartureService {
 
 	// The sanction transaction holds the user and group locks before removing memberships.
 	public void removePermanentlySuspendedMember(Group group, long userId, Instant now) {
+		removeInvoluntaryMember(group, userId, now, "PERMANENT_SANCTION");
+	}
+
+	// The withdrawal service holds the account lock before taking group locks in ID order.
+	public List<Long> removeWithdrawnMember(long userId, Instant now) {
+		var lockedGroups = members.findActiveGroupIdsNewestFirst(userId).stream().sorted()
+				.flatMap(id -> groups.lockByIdAndStatus(id, GroupStatus.ACTIVE).stream())
+				.toList();
+		lockedGroups.forEach(group -> removeInvoluntaryMember(group, userId, now, "ACCOUNT_WITHDRAWAL"));
+		return lockedGroups.stream()
+				.filter(Group::isActive)
+				.map(Group::getId).toList();
+	}
+
+	private void removeInvoluntaryMember(Group group, long userId, Instant now, String reason) {
 		long groupId = group.getId();
 		var membership = members.lockActiveMembership(groupId, userId)
 				.orElseThrow(() -> new CustomException(ErrorCode.PERMANENT_SANCTION_GROUP_CONFLICT));
 		if (members.countActiveMembers(groupId, UserStatus.ACTIVE) == 1) {
 			disband(group, userId, now);
-			membership.leave(now, "PERMANENT_SANCTION");
+			membership.leave(now, reason);
 			return;
 		}
 		if (group.isRegularLeader(userId)) {
@@ -94,7 +109,7 @@ public class GroupDepartureService {
 				.filter(row -> row.getRequesterUserId() == userId || row.getTargetUserId() == userId)
 				.ifPresent(row -> row.resolve(GroupLeadershipDelegationStatus.CANCELLED, now));
 		chats.removeChatAccess(groupId, userId, now);
-		membership.leave(now, "PERMANENT_SANCTION");
+		membership.leave(now, reason);
 		members.flush();
 		leadership.reconcileLockedGroup(group, now);
 	}
