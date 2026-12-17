@@ -1008,6 +1008,30 @@ class MatchRequestPostgresTests {
 	}
 
 	@Test
+	void withdrawalRemovesTheMembersVoteAndRecalculatesTheRemainingThreshold() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		addMember(requesterGroup, FIRST_USER_ID + 2);
+		long targetGroup = createGroup(FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 4);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		long departingUser = FIRST_USER_ID + 2;
+		castVote(requestId, departingUser, "REJECT").andExpect(status().isCreated());
+
+		mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/users/me")
+				.header("Authorization", authorization(departingUser)))
+				.andExpect(status().isNoContent());
+
+		assertEquals(0L, jdbc.sql("SELECT count(*) FROM match_votes WHERE user_id=:user")
+				.param("user", departingUser).query(Long.class).single());
+		castVote(requestId, FIRST_USER_ID + 1, "APPROVE").andExpect(status().isCreated());
+		castVote(requestId, FIRST_USER_ID + 3, "APPROVE").andExpect(status().isCreated());
+		assertEquals("MATCHED", matchRequestStatus(requestId));
+	}
+
+	@Test
 	void joiningTheOtherGroupRechecksThresholdAndCompletesMatch() throws Exception {
 		long requesterGroup = createGroup(FIRST_USER_ID);
 		addMember(requesterGroup, FIRST_USER_ID);

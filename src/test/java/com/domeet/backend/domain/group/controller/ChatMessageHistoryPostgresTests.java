@@ -20,12 +20,51 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "domeet.group.mock.allowed-user-ids=900000001,900000002")
+@SpringBootTest(properties = {
+		"domeet.group.mock.allowed-user-ids=900000001,900000002",
+		"domeet.signup.photo-directory="
+})
 @AutoConfigureMockMvc
 @ActiveProfiles("group-mock")
 class ChatMessageHistoryPostgresTests extends GroupTestSupport {
 	private static final long LEADER = 900000001;
 	private static final long MEMBER = 900000002;
+
+	@Test
+	void withdrawalTransfersLeadershipAndHidesTheAuthorOfExistingMessages() throws Exception {
+		long groupId = seedGroupWithChat(LEADER);
+		long roomId = roomId(groupId);
+		String leader = authorization(LEADER);
+		String member = authorization(MEMBER);
+		join(groupId, leader, member);
+		long message = send(roomId, leader, "withdrawn author message");
+
+		mvc.perform(delete("/api/v1/users/me").header("Authorization", leader))
+				.andExpect(status().isNoContent());
+
+		assertEquals(MEMBER, jdbc.sql("SELECT leader_user_id FROM groups WHERE id=:id")
+				.param("id", groupId).query(Long.class).single());
+		var entry = body(history(roomId, member, null)).path("messages").get(0);
+		assertEquals(message, entry.path("id").asLong());
+		assertTrue(entry.path("senderUserId").isNull());
+		assertEquals("withdrawn author message", entry.path("content").asText());
+	}
+
+	@Test
+	void withdrawalOfTheLastMemberClosesTheGroupAndRedactsMessages() throws Exception {
+		long groupId = seedGroupWithChat(LEADER);
+		long room = roomId(groupId);
+		String authorization = authorization(LEADER);
+		long message = send(room, authorization, "last member message");
+
+		mvc.perform(delete("/api/v1/users/me").header("Authorization", authorization))
+				.andExpect(status().isNoContent());
+
+		assertEquals("DISBANDED", jdbc.sql("SELECT status FROM groups WHERE id=:id")
+				.param("id", groupId).query(String.class).single());
+		assertTrue(jdbc.sql("SELECT is_deleted FROM chat_messages WHERE id=:id")
+				.param("id", message).query(Boolean.class).single());
+	}
 
 	@Test
 	void searchesLiteralTextAndRechecksAccessWhenOpeningTheSource() throws Exception {

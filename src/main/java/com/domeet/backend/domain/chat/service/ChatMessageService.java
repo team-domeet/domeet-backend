@@ -418,7 +418,7 @@ public class ChatMessageService {
 	public record MessageSync(List<HistoryMessage> messages, Long nextAfterMessageId, List<Long> deletedMessageIds) {
 	}
 
-	public record HistoryMessage(long id, long senderUserId, String content, Instant createdAt, long unreadParticipantCount,
+	public record HistoryMessage(long id, Long senderUserId, String content, Instant createdAt, long unreadParticipantCount,
 			int imageCount, boolean deleted, boolean canDelete) {
 	}
 }

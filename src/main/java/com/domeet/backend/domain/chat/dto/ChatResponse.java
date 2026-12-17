@@ -36,7 +36,7 @@ public final class ChatResponse {
 	@Schema(name = "ChatHistoryMessage")
 	public record HistoryMessage(
 			@Schema(description = "메시지 ID") long id,
-			@Schema(description = "발신 회원 ID") long senderUserId,
+			@Schema(description = "발신 회원 ID. 탈퇴한 작성자는 null", nullable = true) Long senderUserId,
 			@Schema(description = "텍스트 메시지 본문") String content,
 			@Schema(description = "메시지 전송 시각") Instant createdAt,
 			@Schema(description = "발신자를 제외한 발송 당시 참여자 중 아직 읽지 않은 수", minimum = "0",
