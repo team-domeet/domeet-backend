@@ -36,7 +36,9 @@ public interface PushDeliveryRepository extends JpaRepository<PushDelivery, Long
 
 	@Query(value = """
 			SELECT n.id AS "notificationId", n.title, n.body, t.push_token AS "token",
-			       t.id AS "tokenId", t.last_registered_at AS "registeredAt"
+			       t.id AS "tokenId", t.last_registered_at AS "registeredAt",
+			       CAST(FLOOR(EXTRACT(EPOCH FROM lifetime.deadline - CAST(:now AS timestamptz))) AS bigint)
+			           AS "remainingSeconds"
 			FROM notification_push_deliveries d
 			JOIN notifications n ON n.id = d.notification_id
 			JOIN notification_events event ON event.id = n.event_id AND event.reference_type = 'CHAT_PARTICIPATION'
@@ -45,8 +47,11 @@ public interface PushDeliveryRepository extends JpaRepository<PushDelivery, Long
 			JOIN users u ON u.id = n.user_id
 			JOIN group_chat_rooms room ON room.id = n.target_id AND n.target_type = 'CHAT_ROOM'
 			JOIN match_requests request ON request.id = room.match_request_id
+			CROSS JOIN LATERAL (
+			    SELECT LEAST(n.created_at + interval '15 minutes', n.expires_at) AS deadline
+			) lifetime
 			WHERE d.id = :id AND d.lease_id = :leaseId AND d.available_at > :now AND n.type = 'CHAT_REINVITED'
-			  AND n.created_at + interval '15 minutes' > :now AND n.expires_at > :now
+			  AND lifetime.deadline > :now
 			  AND t.is_active AND t.platform = 'ANDROID' AND s.revoked_at IS NULL AND s.expires_at > :now
 			  AND u.status = 'ACTIVE' AND room.closed_at IS NULL AND request.status = 'MATCHED'
 			  AND EXISTS (SELECT 1 FROM group_chat_members m WHERE m.id = event.reference_id
@@ -84,5 +89,6 @@ public interface PushDeliveryRepository extends JpaRepository<PushDelivery, Long
 		String getToken();
 		long getTokenId();
 		Instant getRegisteredAt();
+		long getRemainingSeconds();
 	}
 }

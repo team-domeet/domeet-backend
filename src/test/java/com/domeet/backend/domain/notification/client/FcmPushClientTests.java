@@ -26,11 +26,24 @@ class FcmPushClientTests {
 		server.expect(requestTo(PATH)).andExpect(header("Authorization", "Bearer fake-access-token"))
 				.andExpect(jsonPath("$.message.token").value("test-device"))
 				.andExpect(jsonPath("$.message.data.destination").value("notification_inbox"))
+				.andExpect(jsonPath("$.message.android.ttl").value("300s"))
 				.andExpect(jsonPath("$.message.android.notification.channel_id").value("chat-messages"))
 				.andExpect(jsonPath("$.message.android.notification.tag").value("domeet-notification-42"))
 				.andRespond(withSuccess());
 
-		assertEquals(FcmPushClient.Outcome.SENT, client.send("test-device", 42, "title", "notice").outcome());
+		assertEquals(FcmPushClient.Outcome.SENT, client.send("test-device", 42, "title", "notice", 900).outcome());
+		server.verify();
+	}
+
+	@Test
+	void limitsOfflineStorageToTheRemainingLifetime() {
+		server.expect(requestTo(PATH)).andExpect(jsonPath("$.message.android.ttl").value("12s"))
+				.andRespond(withSuccess());
+		server.expect(requestTo(PATH)).andExpect(jsonPath("$.message.android.ttl").value("0s"))
+				.andRespond(withSuccess());
+
+		assertEquals(FcmPushClient.Outcome.SENT, client.send("test-device", 42, "title", "notice", 12).outcome());
+		assertEquals(FcmPushClient.Outcome.SENT, client.send("test-device", 42, "title", "notice", 0).outcome());
 		server.verify();
 	}
 
@@ -38,7 +51,7 @@ class FcmPushClientTests {
 	void returnsTheRetryAfterDelayForRateLimits() {
 		server.expect(requestTo(PATH)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
 				.header(HttpHeaders.RETRY_AFTER, "120"));
-		var result = client.send("test-device", 42, "title", "notice");
+		var result = client.send("test-device", 42, "title", "notice", 900);
 		assertEquals(FcmPushClient.Outcome.RETRY, result.outcome());
 		assertEquals(Duration.ofMinutes(2), result.retryAfter());
 		server.verify();
@@ -52,8 +65,8 @@ class FcmPushClientTests {
 					"""));
 		server.expect(requestTo(PATH)).andRespond(withStatus(HttpStatus.NOT_FOUND));
 
-		assertEquals(FcmPushClient.Outcome.UNREGISTERED, client.send("test-device", 42, "title", "notice").outcome());
-		assertEquals(FcmPushClient.Outcome.REJECTED, client.send("test-device", 42, "title", "notice").outcome());
+		assertEquals(FcmPushClient.Outcome.UNREGISTERED, client.send("test-device", 42, "title", "notice", 900).outcome());
+		assertEquals(FcmPushClient.Outcome.REJECTED, client.send("test-device", 42, "title", "notice", 900).outcome());
 		server.verify();
 	}
 }

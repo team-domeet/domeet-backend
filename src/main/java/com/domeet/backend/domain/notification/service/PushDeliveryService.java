@@ -60,7 +60,8 @@ public class PushDeliveryService {
 			return true;
 		}
 
-		var result = fcm.send(payload.getToken(), payload.getNotificationId(), payload.getTitle(), payload.getBody());
+		var result = fcm.send(payload.getToken(), payload.getNotificationId(), payload.getTitle(), payload.getBody(),
+				payload.getRemainingSeconds());
 		transactions.executeWithoutResult(status -> {
 			var now = clock.statementTime();
 			if (result.outcome() == FcmPushClient.Outcome.RETRY && claim.getAttemptCount() < MAX_ATTEMPTS) {

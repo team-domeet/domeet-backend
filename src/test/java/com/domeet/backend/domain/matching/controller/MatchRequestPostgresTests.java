@@ -763,7 +763,7 @@ class MatchRequestPostgresTests {
 		assertEquals(2, jdbc.sql("SELECT count(*) FROM notification_push_deliveries").query(Integer.class).single());
 		verifyReinviteDeliveryLeaseExpiry();
 		mvc.perform(post("/api/v1/auth/logouts").header("Authorization", secondDevice)).andExpect(status().isNoContent());
-		when(fcm.send(eq("reinvite-device"), anyLong(), anyString(), anyString())).thenReturn(
+		when(fcm.send(eq("reinvite-device"), anyLong(), anyString(), anyString(), anyLong())).thenReturn(
 				new FcmPushClient.Result(FcmPushClient.Outcome.RETRY, Duration.ofMinutes(2)),
 				new FcmPushClient.Result(FcmPushClient.Outcome.UNREGISTERED, Duration.ZERO));
 		pushDelivery.deliverPending();
@@ -771,7 +771,7 @@ class MatchRequestPostgresTests {
 				.query(Boolean.class).single());
 		jdbc.sql("UPDATE notification_push_deliveries SET available_at=now()").update();
 		pushDelivery.deliverPending();
-		verify(fcm, times(2)).send(eq("reinvite-device"), anyLong(), anyString(), anyString());
+		verify(fcm, times(2)).send(eq("reinvite-device"), anyLong(), anyString(), anyString(), anyLong());
 		assertEquals(0, jdbc.sql("SELECT count(*) FROM notification_push_deliveries").query(Integer.class).single());
 		assertFalse(jdbc.sql("SELECT is_active FROM user_push_tokens WHERE push_token='reinvite-device'")
 				.query(Boolean.class).single());
@@ -836,6 +836,16 @@ class MatchRequestPostgresTests {
 			assertEquals(deliveryId, pushDeliveries.claim(deadline, deadline.plusSeconds(180), nextLeaseId).orElseThrow().getId());
 			assertTrue(pushDeliveries.findDeliverable(deliveryId, nextLeaseId, deadline).isPresent());
 			assertEquals(0, pushDeliveries.complete(deliveryId, leaseId, deadline));
+			jdbc.sql("""
+					UPDATE notifications SET expires_at = :expiresAt
+					WHERE id = (SELECT notification_id FROM notification_push_deliveries WHERE id = :id)
+					""").param("expiresAt", java.sql.Timestamp.from(deadline.plusSeconds(12).plusMillis(500)))
+					.param("id", deliveryId).update();
+			assertEquals(12, pushDeliveries.findDeliverable(deliveryId, nextLeaseId, deadline)
+					.orElseThrow().getRemainingSeconds());
+			assertEquals(0, pushDeliveries.findDeliverable(deliveryId, nextLeaseId, deadline.plusSeconds(12))
+					.orElseThrow().getRemainingSeconds());
+			assertTrue(pushDeliveries.findDeliverable(deliveryId, nextLeaseId, deadline.plusSeconds(13)).isEmpty());
 			status.setRollbackOnly();
 		});
 	}
