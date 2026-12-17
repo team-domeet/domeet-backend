@@ -45,7 +45,7 @@ public interface PushDeliveryRepository extends JpaRepository<PushDelivery, Long
 			JOIN users u ON u.id = n.user_id
 			JOIN group_chat_rooms room ON room.id = n.target_id AND n.target_type = 'CHAT_ROOM'
 			JOIN match_requests request ON request.id = room.match_request_id
-			WHERE d.id = :id AND d.lease_id = :leaseId AND n.type = 'CHAT_REINVITED'
+			WHERE d.id = :id AND d.lease_id = :leaseId AND d.available_at > :now AND n.type = 'CHAT_REINVITED'
 			  AND n.created_at + interval '15 minutes' > :now AND n.expires_at > :now
 			  AND t.is_active AND t.platform = 'ANDROID' AND s.revoked_at IS NULL AND s.expires_at > :now
 			  AND u.status = 'ACTIVE' AND room.closed_at IS NULL AND request.status = 'MATCHED'
@@ -59,15 +59,18 @@ public interface PushDeliveryRepository extends JpaRepository<PushDelivery, Long
 	Optional<Payload> findDeliverable(long id, UUID leaseId, Instant now);
 
 	@Modifying
-	@Query(value = "DELETE FROM notification_push_deliveries WHERE id = :id AND lease_id = :leaseId", nativeQuery = true)
-	int complete(long id, UUID leaseId);
+	@Query(value = """
+			DELETE FROM notification_push_deliveries
+			WHERE id = :id AND lease_id = :leaseId AND available_at > :now
+			""", nativeQuery = true)
+	int complete(long id, UUID leaseId, Instant now);
 
 	@Modifying
 	@Query(value = """
 			UPDATE notification_push_deliveries SET available_at = :availableAt, lease_id = NULL
-			WHERE id = :id AND lease_id = :leaseId
+			WHERE id = :id AND lease_id = :leaseId AND available_at > :now
 			""", nativeQuery = true)
-	void retry(long id, UUID leaseId, Instant availableAt);
+	void retry(long id, UUID leaseId, Instant now, Instant availableAt);
 
 	interface Claim {
 		long getId();
