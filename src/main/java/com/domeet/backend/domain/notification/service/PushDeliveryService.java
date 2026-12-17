@@ -55,19 +55,20 @@ public class PushDeliveryService {
 		var payload = transactions.execute(status ->
 				deliveries.findDeliverable(claim.getId(), leaseId, clock.statementTime()).orElse(null));
 		if (payload == null || claim.getAttemptCount() > MAX_ATTEMPTS) {
-			transactions.executeWithoutResult(status -> deliveries.complete(claim.getId(), leaseId));
+			transactions.executeWithoutResult(status -> deliveries.complete(claim.getId(), leaseId, clock.statementTime()));
 			return true;
 		}
 
 		var result = fcm.send(payload.getToken(), payload.getNotificationId(), payload.getTitle(), payload.getBody());
 		transactions.executeWithoutResult(status -> {
+			var now = clock.statementTime();
 			if (result.outcome() == FcmPushClient.Outcome.RETRY && claim.getAttemptCount() < MAX_ATTEMPTS) {
 				var delay = Duration.ofSeconds(60L << (claim.getAttemptCount() - 1));
 				var providerDelay = result.retryAfter();
 				if (providerDelay.compareTo(Duration.ofMinutes(15)) > 0) providerDelay = Duration.ofMinutes(15);
 				if (providerDelay.compareTo(delay) > 0) delay = providerDelay;
-				deliveries.retry(claim.getId(), leaseId, clock.statementTime().plus(delay));
-			} else if (deliveries.complete(claim.getId(), leaseId) == 1) {
+				deliveries.retry(claim.getId(), leaseId, now, now.plus(delay));
+			} else if (deliveries.complete(claim.getId(), leaseId, now) == 1) {
 				if (result.outcome() == FcmPushClient.Outcome.UNREGISTERED) {
 					tokens.deactivateUnregistered(payload.getTokenId(), payload.getRegisteredAt());
 				} else if (result.outcome() != FcmPushClient.Outcome.SENT) {

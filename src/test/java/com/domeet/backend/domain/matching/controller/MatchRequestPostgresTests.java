@@ -7,6 +7,7 @@ import com.domeet.backend.domain.group.service.GroupChatCreator;
 import com.domeet.backend.domain.matching.service.MatchExpirationService;
 import com.domeet.backend.domain.matching.service.MatchVoteReminderService;
 import com.domeet.backend.domain.notification.client.FcmPushClient;
+import com.domeet.backend.domain.notification.repository.PushDeliveryRepository;
 import com.domeet.backend.domain.notification.service.PushDeliveryService;
 import java.time.Duration;
 import java.util.Base64;
@@ -34,6 +35,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -76,6 +79,10 @@ class MatchRequestPostgresTests {
 	MatchVoteReminderService reminders;
 	@Autowired
 	PushDeliveryService pushDelivery;
+	@Autowired
+	PushDeliveryRepository pushDeliveries;
+	@Autowired
+	PlatformTransactionManager transactionManager;
 	@MockitoBean
 	FcmPushClient fcm;
 
@@ -754,6 +761,7 @@ class MatchRequestPostgresTests {
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM notifications WHERE type='CHAT_REINVITED' AND target_id=:room AND user_id=:user")
 				.param("room", roomId).param("user", targetUserId).query(Integer.class).single());
 		assertEquals(2, jdbc.sql("SELECT count(*) FROM notification_push_deliveries").query(Integer.class).single());
+		verifyReinviteDeliveryLeaseExpiry();
 		mvc.perform(post("/api/v1/auth/logouts").header("Authorization", secondDevice)).andExpect(status().isNoContent());
 		when(fcm.send(eq("reinvite-device"), anyLong(), anyString(), anyString())).thenReturn(
 				new FcmPushClient.Result(FcmPushClient.Outcome.RETRY, Duration.ofMinutes(2)),
@@ -808,6 +816,28 @@ class MatchRequestPostgresTests {
 				SELECT n.user_id FROM notifications n JOIN notification_events e ON e.id=n.event_id
 				WHERE e.event_key='CHAT_ROOM_CLOSED:' || :id ORDER BY n.user_id
 				""").param("id", requestId).query(Long.class).list());
+	}
+
+	private void verifyReinviteDeliveryLeaseExpiry() {
+		var transactions = new TransactionTemplate(transactionManager);
+		var now = jdbc.sql("SELECT date_trunc('second', now()) + interval '1 second'").query(Instant.class).single();
+		var deadline = now.plusSeconds(180);
+		var leaseId = UUID.randomUUID();
+		var nextLeaseId = UUID.randomUUID();
+		transactions.executeWithoutResult(status -> {
+			long deliveryId = pushDeliveries.claim(now, deadline, leaseId).orElseThrow().getId();
+			assertTrue(pushDeliveries.findDeliverable(deliveryId, leaseId, deadline.minusSeconds(1)).isPresent());
+			assertTrue(pushDeliveries.findDeliverable(deliveryId, leaseId, deadline).isEmpty());
+			assertEquals(0, pushDeliveries.complete(deliveryId, leaseId, deadline));
+			pushDeliveries.retry(deliveryId, leaseId, deadline, deadline.plusSeconds(600));
+			// The other device must remain pending while this expired claim is reclaimed.
+			jdbc.sql("UPDATE notification_push_deliveries SET available_at = :deadline WHERE id <> :id")
+					.param("deadline", java.sql.Timestamp.from(deadline.plusSeconds(1))).param("id", deliveryId).update();
+			assertEquals(deliveryId, pushDeliveries.claim(deadline, deadline.plusSeconds(180), nextLeaseId).orElseThrow().getId());
+			assertTrue(pushDeliveries.findDeliverable(deliveryId, nextLeaseId, deadline).isPresent());
+			assertEquals(0, pushDeliveries.complete(deliveryId, leaseId, deadline));
+			status.setRollbackOnly();
+		});
 	}
 
 	@Test
