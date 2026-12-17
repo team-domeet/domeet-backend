@@ -36,7 +36,7 @@ public interface PushDeliveryRepository extends JpaRepository<PushDelivery, Long
 
 	@Query(value = """
 			SELECT n.id AS "notificationId", n.title, n.body, t.push_token AS "token",
-			       t.id AS "tokenId", t.last_registered_at AS "registeredAt",
+			       t.id AS "tokenId", t.last_registered_at AS "registeredAt", lifetime.deadline,
 			       CAST(FLOOR(EXTRACT(EPOCH FROM lifetime.deadline - CAST(:now AS timestamptz))) AS bigint)
 			           AS "remainingSeconds"
 			FROM notification_push_deliveries d
@@ -89,6 +89,7 @@ public interface PushDeliveryRepository extends JpaRepository<PushDelivery, Long
 		String getToken();
 		long getTokenId();
 		Instant getRegisteredAt();
+		Instant getDeadline();
 		long getRemainingSeconds();
 	}
 }

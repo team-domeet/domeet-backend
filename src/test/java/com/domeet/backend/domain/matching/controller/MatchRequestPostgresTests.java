@@ -731,6 +731,9 @@ class MatchRequestPostgresTests {
 		mvc.perform(put("/api/v1/notifications/push-token").header("Authorization", secondDevice)
 				.contentType("application/json").content("{\"token\":\"reinvite-revoked-device\",\"platform\":\"ANDROID\"}"))
 				.andExpect(status().isNoContent());
+		mvc.perform(put("/api/v1/notifications/push-token").header("Authorization", authorization(targetUserId))
+				.contentType("application/json").content("{\"token\":\"reinvite-delayed-device\",\"platform\":\"ANDROID\"}"))
+				.andExpect(status().isNoContent());
 		mvc.perform(put(invitePath, roomId, targetUserId).header("Authorization", sender))
 				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CHAT_REINVITE_FORBIDDEN"));
 		String sameGroupParticipant = authorization(FIRST_USER_ID + 3);
@@ -760,15 +763,21 @@ class MatchRequestPostgresTests {
 				.param("room", roomId).param("user", targetUserId).query(Integer.class).single());
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM notifications WHERE type='CHAT_REINVITED' AND target_id=:room AND user_id=:user")
 				.param("room", roomId).param("user", targetUserId).query(Integer.class).single());
-		assertEquals(2, jdbc.sql("SELECT count(*) FROM notification_push_deliveries").query(Integer.class).single());
+		assertEquals(3, jdbc.sql("SELECT count(*) FROM notification_push_deliveries").query(Integer.class).single());
 		verifyReinviteDeliveryLeaseExpiry();
 		mvc.perform(post("/api/v1/auth/logouts").header("Authorization", secondDevice)).andExpect(status().isNoContent());
 		when(fcm.send(eq("reinvite-device"), anyLong(), anyString(), anyString(), anyLong())).thenReturn(
 				new FcmPushClient.Result(FcmPushClient.Outcome.RETRY, Duration.ofMinutes(2)),
 				new FcmPushClient.Result(FcmPushClient.Outcome.UNREGISTERED, Duration.ZERO));
+		when(fcm.send(eq("reinvite-delayed-device"), anyLong(), anyString(), anyString(), anyLong())).thenReturn(
+				new FcmPushClient.Result(FcmPushClient.Outcome.RETRY, Duration.ofMinutes(15)));
 		pushDelivery.deliverPending();
-		assertTrue(jdbc.sql("SELECT available_at > now() + interval '1 minute' FROM notification_push_deliveries")
-				.query(Boolean.class).single());
+		verify(fcm).send(eq("reinvite-delayed-device"), anyLong(), anyString(), anyString(), anyLong());
+		assertEquals("reinvite-device", jdbc.sql("""
+				SELECT t.push_token FROM notification_push_deliveries d
+				JOIN user_push_tokens t ON t.id = d.push_token_id
+				WHERE d.available_at > now() + interval '1 minute'
+				""").query(String.class).single());
 		jdbc.sql("UPDATE notification_push_deliveries SET available_at=now()").update();
 		pushDelivery.deliverPending();
 		verify(fcm, times(2)).send(eq("reinvite-device"), anyLong(), anyString(), anyString(), anyLong());

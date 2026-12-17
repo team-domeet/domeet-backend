@@ -69,8 +69,13 @@ public class PushDeliveryService {
 				var providerDelay = result.retryAfter();
 				if (providerDelay.compareTo(Duration.ofMinutes(15)) > 0) providerDelay = Duration.ofMinutes(15);
 				if (providerDelay.compareTo(delay) > 0) delay = providerDelay;
-				deliveries.retry(claim.getId(), leaseId, now, now.plus(delay));
-			} else if (deliveries.complete(claim.getId(), leaseId, now) == 1) {
+				var retryAt = now.plus(delay);
+				if (retryAt.isBefore(payload.getDeadline())) {
+					deliveries.retry(claim.getId(), leaseId, now, retryAt);
+					return;
+				}
+			}
+			if (deliveries.complete(claim.getId(), leaseId, now) == 1) {
 				if (result.outcome() == FcmPushClient.Outcome.UNREGISTERED) {
 					tokens.deactivateUnregistered(payload.getTokenId(), payload.getRegisteredAt());
 				} else if (result.outcome() != FcmPushClient.Outcome.SENT) {
