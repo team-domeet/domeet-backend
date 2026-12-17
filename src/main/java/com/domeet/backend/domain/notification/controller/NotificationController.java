@@ -1,8 +1,10 @@
 package com.domeet.backend.domain.notification.controller;
 
 import com.domeet.backend.domain.notification.controller.docs.NotificationApi;
+import com.domeet.backend.domain.notification.dto.NotificationRequest;
 import com.domeet.backend.domain.notification.dto.NotificationResponse;
 import com.domeet.backend.domain.notification.service.NotificationService;
+import com.domeet.backend.domain.notification.service.PushTokenService;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
@@ -10,9 +12,23 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class NotificationController implements NotificationApi {
 	private final NotificationService notifications;
+	private final PushTokenService pushTokens;
 
-	public NotificationController(NotificationService notifications) {
+	public NotificationController(NotificationService notifications, PushTokenService pushTokens) {
 		this.notifications = notifications;
+		this.pushTokens = pushTokens;
+	}
+
+	@Override
+	public ResponseEntity<Void> registerPushToken(String authorization, NotificationRequest.RegisterPushToken request) {
+		pushTokens.register(authorization, request.token(), request.platform().name());
+		return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+	}
+
+	@Override
+	public ResponseEntity<Void> unregisterPushToken(String authorization) {
+		pushTokens.unregister(authorization);
+		return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
 	}
 
 	@Override
