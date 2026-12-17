@@ -22,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class FcmPushClient {
 	private static final String SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
+	private static final long MAX_ANDROID_TTL_SECONDS = 300;
 	private final String projectId;
 	private final RestClient client;
 	private final TokenSource tokenSource;
@@ -41,9 +42,9 @@ public class FcmPushClient {
 		this.tokenSource = tokenSource;
 	}
 
-	public Result send(String token, long notificationId, String title, String body) {
+	public Result send(String token, long notificationId, String title, String body, long remainingSeconds) {
 		var notice = Map.of("title", title, "body", body);
-		var android = Map.of("ttl", "300s", "notification",
+		var android = Map.of("ttl", Math.min(remainingSeconds, MAX_ANDROID_TTL_SECONDS) + "s", "notification",
 				Map.of("channel_id", "chat-messages", "tag", "domeet-notification-" + notificationId));
 		var message = Map.of("token", token, "notification", notice, "android", android,
 				"data", Map.of("destination", "notification_inbox"));
