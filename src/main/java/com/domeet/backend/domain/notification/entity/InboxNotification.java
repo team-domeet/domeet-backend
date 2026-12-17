@@ -28,6 +28,10 @@ public class InboxNotification {
 	protected InboxNotification() {
 	}
 
+	public long getId() {
+		return id;
+	}
+
 	public static InboxNotification create(long userId, long eventId, NotificationType type,
 			String targetType, Long targetId, Instant at) {
 		return create(userId, eventId, type, targetType, targetId, at, type.body());

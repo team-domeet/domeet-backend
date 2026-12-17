@@ -6,6 +6,9 @@ import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.group.service.GroupChatCreator;
 import com.domeet.backend.domain.matching.service.MatchExpirationService;
 import com.domeet.backend.domain.matching.service.MatchVoteReminderService;
+import com.domeet.backend.domain.notification.client.FcmPushClient;
+import com.domeet.backend.domain.notification.service.PushDeliveryService;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
@@ -28,6 +31,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -35,6 +39,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -43,7 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {"spring.datasource.hikari.maximum-pool-size=2", "domeet.matching.expiration.initial-delay-ms=3600000", "domeet.matching.expiration.fixed-delay-ms=3600000", "domeet.group.mock.allowed-user-ids=920000001,920000002,920000003,920000004,920000005,920000006,920000007,920000008,920000009,920000010,920000011,920000012,920000013,920000014,920000015,920000016,920000017,920000018,920000019,920000020"})
+@SpringBootTest(properties = {"spring.datasource.hikari.maximum-pool-size=2", "domeet.matching.expiration.initial-delay-ms=3600000", "domeet.matching.expiration.fixed-delay-ms=3600000", "domeet.notification.fcm-enabled=true", "domeet.notification.fcm-initial-delay-ms=3600000", "domeet.group.mock.allowed-user-ids=920000001,920000002,920000003,920000004,920000005,920000006,920000007,920000008,920000009,920000010,920000011,920000012,920000013,920000014,920000015,920000016,920000017,920000018,920000019,920000020"})
 @AutoConfigureMockMvc
 @ActiveProfiles("group-mock")
 class MatchRequestPostgresTests {
@@ -64,6 +74,10 @@ class MatchRequestPostgresTests {
 	MatchExpirationService expirations;
 	@Autowired
 	MatchVoteReminderService reminders;
+	@Autowired
+	PushDeliveryService pushDelivery;
+	@MockitoBean
+	FcmPushClient fcm;
 
 	@Test
 	void temporaryRestrictionInvalidatesVotesAndOnlyFutureVotesAreAvailableAfterRelease() throws Exception {
@@ -703,6 +717,13 @@ class MatchRequestPostgresTests {
 
 		String invitePath = "/api/v1/chat-rooms/{roomId}/participants/{userId}";
 		long targetUserId = FIRST_USER_ID + 4;
+		mvc.perform(put("/api/v1/notifications/push-token").header("Authorization", departing)
+				.contentType("application/json").content("{\"token\":\"reinvite-device\",\"platform\":\"ANDROID\"}"))
+				.andExpect(status().isNoContent());
+		String secondDevice = authorization(targetUserId);
+		mvc.perform(put("/api/v1/notifications/push-token").header("Authorization", secondDevice)
+				.contentType("application/json").content("{\"token\":\"reinvite-revoked-device\",\"platform\":\"ANDROID\"}"))
+				.andExpect(status().isNoContent());
 		mvc.perform(put(invitePath, roomId, targetUserId).header("Authorization", sender))
 				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CHAT_REINVITE_FORBIDDEN"));
 		String sameGroupParticipant = authorization(FIRST_USER_ID + 3);
@@ -732,6 +753,20 @@ class MatchRequestPostgresTests {
 				.param("room", roomId).param("user", targetUserId).query(Integer.class).single());
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM notifications WHERE type='CHAT_REINVITED' AND target_id=:room AND user_id=:user")
 				.param("room", roomId).param("user", targetUserId).query(Integer.class).single());
+		assertEquals(2, jdbc.sql("SELECT count(*) FROM notification_push_deliveries").query(Integer.class).single());
+		mvc.perform(post("/api/v1/auth/logouts").header("Authorization", secondDevice)).andExpect(status().isNoContent());
+		when(fcm.send(eq("reinvite-device"), anyLong(), anyString(), anyString())).thenReturn(
+				new FcmPushClient.Result(FcmPushClient.Outcome.RETRY, Duration.ofMinutes(2)),
+				new FcmPushClient.Result(FcmPushClient.Outcome.UNREGISTERED, Duration.ZERO));
+		pushDelivery.deliverPending();
+		assertTrue(jdbc.sql("SELECT available_at > now() + interval '1 minute' FROM notification_push_deliveries")
+				.query(Boolean.class).single());
+		jdbc.sql("UPDATE notification_push_deliveries SET available_at=now()").update();
+		pushDelivery.deliverPending();
+		verify(fcm, times(2)).send(eq("reinvite-device"), anyLong(), anyString(), anyString());
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM notification_push_deliveries").query(Integer.class).single());
+		assertFalse(jdbc.sql("SELECT is_active FROM user_push_tokens WHERE push_token='reinvite-device'")
+				.query(Boolean.class).single());
 		mvc.perform(get("/api/v1/notifications").header("Authorization", departing))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.notifications[0].type").value("CHAT_REINVITED"))

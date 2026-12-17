@@ -25,5 +25,8 @@ springdoc:
   override-with-generic-response: false
 
 domeet:
+  notification:
+    fcm-enabled: ${DOMEET_FCM_ENABLED:false}
+    fcm-project-id: ${DOMEET_FCM_PROJECT_ID:}
   signup:
     photo-directory: ${DOMEET_SIGNUP_PHOTO_DIRECTORY:}
