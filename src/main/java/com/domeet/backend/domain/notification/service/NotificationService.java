@@ -6,12 +6,14 @@ import com.domeet.backend.domain.notification.entity.NotificationType;
 import com.domeet.backend.domain.notification.entity.NotificationEvent;
 import com.domeet.backend.domain.notification.repository.InboxNotificationRepository;
 import com.domeet.backend.domain.notification.repository.NotificationEventRepository;
+import com.domeet.backend.domain.notification.repository.PushDeliveryRepository;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,13 +25,18 @@ public class NotificationService {
 	private final InboxNotificationRepository inbox;
 	private final LoginSessionService sessions;
 	private final DatabaseClock clock;
+	private final PushDeliveryRepository pushDeliveries;
+	private final boolean pushEnabled;
 
 	public NotificationService(NotificationEventRepository events, InboxNotificationRepository inbox,
-			LoginSessionService sessions, DatabaseClock clock) {
+			LoginSessionService sessions, DatabaseClock clock, PushDeliveryRepository pushDeliveries,
+			@Value("${domeet.notification.fcm-enabled:false}") boolean pushEnabled) {
 		this.events = events;
 		this.inbox = inbox;
 		this.sessions = sessions;
 		this.clock = clock;
+		this.pushDeliveries = pushDeliveries;
+		this.pushEnabled = pushEnabled;
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
@@ -55,7 +62,10 @@ public class NotificationService {
 	public void recordChatReinvite(long participationId, long roomId, long userId, Instant at) {
 		var type = NotificationType.CHAT_REINVITED;
 		var event = events.save(NotificationEvent.create(type, "CHAT_PARTICIPATION", participationId, at));
-		inbox.save(InboxNotification.create(userId, event.getId(), type, "CHAT_ROOM", roomId, at));
+		var notice = inbox.save(InboxNotification.create(userId, event.getId(), type, "CHAT_ROOM", roomId, at));
+		if (pushEnabled) {
+			pushDeliveries.enqueue(notice.getId(), userId, at);
+		}
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)

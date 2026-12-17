@@ -20,6 +20,10 @@ public interface UserPushTokenRepository extends JpaRepository<UserPushToken, Lo
 	@Query("update UserPushToken t set t.active = false where t.userId = :userId and t.active")
 	void deactivateUser(long userId);
 
+	@Modifying
+	@Query("update UserPushToken t set t.active = false where t.id = :id and t.lastRegisteredAt = :registeredAt")
+	void deactivateUnregistered(long id, Instant registeredAt);
+
 	// The provider token has one owner even if the same device changes accounts.
 	@Modifying
 	@Query(value = """
