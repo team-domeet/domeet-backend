@@ -37,7 +37,8 @@ public class PushDeliveryService {
 	}
 
 	@Scheduled(fixedDelayString = "${domeet.notification.fcm-delay-ms:2000}",
-			initialDelayString = "${domeet.notification.fcm-initial-delay-ms:5000}")
+			initialDelayString = "${domeet.notification.fcm-initial-delay-ms:5000}",
+			scheduler = "pushDeliveryScheduler")
 	public void deliverPending() {
 		if (!enabled) return;
 		for (int index = 0; index < 10 && deliverOne(); index++) {
