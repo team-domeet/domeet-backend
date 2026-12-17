@@ -14,6 +14,7 @@
 - V40 발송 대기열은 알림과 활성 Android 토큰을 연결한다. 발송 전에 현재 토큰 소유자, 세션 만료·폐기, 이용 상태와 채팅 접근을 다시 확인한다.
 - 서버는 DB 잠금을 해제한 뒤 FCM으로 전송한다. 일시 오류는 최대 다섯 번 시도하고, 15분이 지난 요청은 발송하지 않는다. FCM에서 `UNREGISTERED`를 명시하면 발송 때 사용한 등록만 비활성화한다.
 - FCM 수락 직후 프로세스가 중단되면 같은 요청이 다시 전송될 수 있다. 같은 Android 알림 태그로 표시되는 알림을 교체한다.
-- 앱에서 새 메시지 알림 발송, iOS APNs와 푸시 선택 후 화면 이동은 후속 작업이다.
+- Android 재초대 푸시는 `data.destination=notification_inbox`로 알림함 진입을 표시한다. 앱에서 알림과 채팅방 접근 권한을 다시 확인한다.
+- 새 메시지 푸시 발송과 iOS APNs는 후속 작업이다.
 
 [Firebase FCM HTTP v1 문서](https://firebase.google.com/docs/cloud-messaging/send/v1-api)
