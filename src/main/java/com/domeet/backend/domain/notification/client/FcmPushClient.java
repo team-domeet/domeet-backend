@@ -45,7 +45,8 @@ public class FcmPushClient {
 		var notice = Map.of("title", title, "body", body);
 		var android = Map.of("ttl", "300s", "notification",
 				Map.of("channel_id", "chat-messages", "tag", "domeet-notification-" + notificationId));
-		var message = Map.of("token", token, "notification", notice, "android", android);
+		var message = Map.of("token", token, "notification", notice, "android", android,
+				"data", Map.of("destination", "notification_inbox"));
 		try {
 			client.post().uri("/v1/projects/{project}/messages:send", projectId)
 					.contentType(MediaType.APPLICATION_JSON)

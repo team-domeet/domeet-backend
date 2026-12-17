@@ -25,6 +25,7 @@ class FcmPushClientTests {
 	void sendsOnlyTheDeviceMessageAndUsesAStableAndroidTag() {
 		server.expect(requestTo(PATH)).andExpect(header("Authorization", "Bearer fake-access-token"))
 				.andExpect(jsonPath("$.message.token").value("test-device"))
+				.andExpect(jsonPath("$.message.data.destination").value("notification_inbox"))
 				.andExpect(jsonPath("$.message.android.notification.channel_id").value("chat-messages"))
 				.andExpect(jsonPath("$.message.android.notification.tag").value("domeet-notification-42"))
 				.andRespond(withSuccess());
