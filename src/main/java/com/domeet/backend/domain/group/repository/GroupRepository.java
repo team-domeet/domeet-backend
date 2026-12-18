@@ -4,13 +4,42 @@ import com.domeet.backend.domain.group.entity.Group;
 import com.domeet.backend.domain.group.enums.GroupStatus;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface GroupRepository extends JpaRepository<Group, Long> {
+
+	@Query(value = """
+			SELECT g.id AS "groupId", g.name, g.profile_image_key AS "profileImageKey",
+			       r.code AS "regionCode", r.name AS "regionName", recent.viewed_at AS "viewedAt",
+			       CAST((SELECT COUNT(*) FROM group_members m JOIN users u ON u.id = m.user_id
+			             WHERE m.group_id = g.id AND m.left_at IS NULL AND u.status = 'ACTIVE') AS integer) AS "memberCount"
+			FROM recent_group_views recent
+			JOIN groups g ON g.id = recent.group_id AND g.status = 'ACTIVE'
+			JOIN regions r ON r.code = g.region_code
+			WHERE recent.user_id = :userId AND recent.viewed_at > :cutoff
+			ORDER BY recent.viewed_at DESC, recent.group_id DESC LIMIT 30
+			""", nativeQuery = true)
+	List<RecentGroupRow> findRecentGroups(long userId, Instant cutoff);
+
+	@Modifying
+	@Query(value = "DELETE FROM recent_group_views WHERE user_id = :userId AND group_id = :groupId", nativeQuery = true)
+	void deleteRecentGroup(long userId, long groupId);
+
+	interface RecentGroupRow {
+		long getGroupId();
+		String getName();
+		String getProfileImageKey();
+		String getRegionCode();
+		String getRegionName();
+		int getMemberCount();
+		Instant getViewedAt();
+	}
 
 	long countByLeaderUserIdAndStatus(long userId, GroupStatus status);
 

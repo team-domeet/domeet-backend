@@ -18,6 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -128,6 +129,42 @@ class GroupDiscoveryPostgresTests extends GroupTestSupport {
 		recentViews.deleteExpiredViews();
 		assertEquals(List.of(900000004L), jdbc.sql("SELECT user_id FROM recent_group_views WHERE group_id=:id")
 				.param("id", groupId).query(Long.class).list());
+	}
+
+	@Test
+	void listsAndDeletesOnlyMyUnexpiredRecentGroupRecords() throws Exception {
+		long first = seedGroup(900000001);
+		long newest = seedGroup(900000001);
+		long expired = seedGroup(900000001);
+		long disbanded = seedGroup(900000001);
+		jdbc.sql("UPDATE groups SET status='DISBANDED', disbanded_at=now() WHERE id=:id")
+				.param("id", disbanded).update();
+		jdbc.sql("""
+				INSERT INTO recent_group_views(user_id,group_id,viewed_at) VALUES
+				  (900000003,:first,now()-interval '1 day'),
+				  (900000003,:newest,now()),
+				  (900000003,:expired,now()-interval '720 hours'),
+				  (900000003,:disbanded,now()),
+				  (900000004,:newest,now())
+				""").param("first", first).param("newest", newest).param("expired", expired)
+				.param("disbanded", disbanded).update();
+		String authorization = "Bearer " + sessions.issue(900000003).accessToken();
+		String path = "/api/v1/users/me/recent-groups";
+		mvc.perform(get(path)).andExpect(status().isUnauthorized());
+		mvc.perform(get(path).header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(jsonPath("$.groups.length()").value(2))
+				.andExpect(jsonPath("$.groups[0].groupId").value(newest))
+				.andExpect(jsonPath("$.groups[0].viewedAt").isString())
+				.andExpect(jsonPath("$.groups[0].memberCount").value(1))
+				.andExpect(jsonPath("$.groups[1].groupId").value(first));
+		mvc.perform(delete(path + "/{id}", newest).header("Authorization", authorization)).andExpect(status().isNoContent());
+		mvc.perform(delete(path + "/{id}", newest).header("Authorization", authorization)).andExpect(status().isNoContent());
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM recent_group_views WHERE user_id=900000004 AND group_id=:id")
+				.param("id", newest).query(Integer.class).single());
+		mvc.perform(get(path).header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
+				.andExpect(jsonPath("$.groups[0].groupId").value(first));
 	}
 
 	@Test
