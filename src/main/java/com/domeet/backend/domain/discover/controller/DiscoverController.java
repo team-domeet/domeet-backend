@@ -16,6 +16,21 @@ public class DiscoverController implements DiscoverApi {
 	}
 
 	@Override
+	public ResponseEntity<DiscoverResponse.RecentGroups> listRecentGroups(String authorization) {
+		var groups = discover.listRecentGroups(authorization).stream()
+				.map(group -> new DiscoverResponse.RecentGroup(group.groupId(), group.name(), group.profileImageKey(),
+						new DiscoverResponse.Region(group.region().code(), group.region().name()),
+						group.memberCount(), group.viewedAt())).toList();
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new DiscoverResponse.RecentGroups(groups));
+	}
+
+	@Override
+	public ResponseEntity<Void> deleteRecentGroup(String authorization, long groupId) {
+		discover.deleteRecentGroup(authorization, groupId);
+		return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+	}
+
+	@Override
 	public ResponseEntity<DiscoverResponse.FavoriteGroups> listFavorites(String authorization, String cursor) {
 		var page = discover.listFavorites(authorization, cursor);
 		var groups = page.groups().stream().map(group -> new DiscoverResponse.FavoriteGroup(group.groupId(), group.name(),

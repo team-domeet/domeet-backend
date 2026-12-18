@@ -22,8 +22,29 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @Tag(name = "탐색")
-@RequestMapping("/api/v1/users/me/favorite-groups")
+@RequestMapping("/api/v1/users/me")
 public interface DiscoverApi {
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "getRecentGroups", summary = "최근 본 그룹 조회")
+	@ApiResponse(responseCode = "200", description = "본인의 최근 본 그룹 최대 30개",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(schema = @Schema(implementation = DiscoverResponse.RecentGroups.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 인증", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping("/recent-groups")
+	ResponseEntity<DiscoverResponse.RecentGroups> listRecentGroups(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "deleteRecentGroup", summary = "최근 본 그룹 기록 삭제")
+	@ApiResponse(responseCode = "204", description = "삭제 완료 또는 본인 기록 없음",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")))
+	@ApiResponse(responseCode = "400", description = "잘못된 그룹 ID", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 인증", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@DeleteMapping("/recent-groups/{groupId}")
+	ResponseEntity<Void> deleteRecentGroup(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("groupId") long groupId);
 
 	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "getFavoriteGroups", summary = "관심 그룹 목록 조회", description = "현재 로그인 사용자의 활성 관심 그룹을 최근 등록 순으로 20개씩 반환합니다.")
@@ -35,7 +56,7 @@ public interface DiscoverApi {
 			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
 			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@GetMapping
+	@GetMapping("/favorite-groups")
 	ResponseEntity<DiscoverResponse.FavoriteGroups> listFavorites(
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@Parameter(description = "직전 응답의 nextCursor. 첫 페이지는 생략") @RequestParam(value = "cursor", required = false) String cursor);
@@ -51,7 +72,7 @@ public interface DiscoverApi {
 	@ApiResponse(responseCode = "404", description = "존재하지 않거나 해체된 그룹", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "409", description = "관심 그룹 100개 한도 초과", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@PutMapping("/{groupId}")
+	@PutMapping("/favorite-groups/{groupId}")
 	ResponseEntity<Void> favorite(
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@Parameter(description = "관심 등록할 그룹 ID", required = true) @PathVariable("groupId") long groupId);
@@ -65,7 +86,7 @@ public interface DiscoverApi {
 			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
 			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@DeleteMapping("/{groupId}")
+	@DeleteMapping("/favorite-groups/{groupId}")
 	ResponseEntity<Void> unfavorite(
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@Parameter(description = "관심 해제할 그룹 ID", required = true) @PathVariable("groupId") long groupId);
