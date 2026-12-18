@@ -235,6 +235,7 @@ class MatchRequestPostgresTests {
 				.andExpect(jsonPath("$.matchRequestId").value(requestId))
 				.andExpect(jsonPath("$.status").value("VOTING"))
 				.andExpect(jsonPath("$.myChoice").value("APPROVE"))
+				.andExpect(jsonPath("$.canVote").value(true))
 				.andExpect(jsonPath("$.groups.length()").value(2))
 				.andExpect(jsonPath("$.groups[0].groupId").value(requesterGroup))
 				.andExpect(jsonPath("$.groups[0].eligibleVoterCount").value(2))
@@ -316,6 +317,7 @@ class MatchRequestPostgresTests {
 				.andExpect(status().isOk()).andReturn();
 		var json = tools.jackson.databind.json.JsonMapper.shared().readTree(result.getResponse().getContentAsString());
 		assertTrue(json.get("myChoice").isNull());
+		assertFalse(json.get("canVote").asBoolean());
 	}
 
 	@Test
@@ -357,6 +359,7 @@ class MatchRequestPostgresTests {
 		mvc.perform(get(voteStatusPath(requestId)).header("Authorization", authorization(FIRST_USER_ID)))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("FAILED"))
+				.andExpect(jsonPath("$.canVote").value(false))
 				.andExpect(jsonPath("$.remainingSeconds").value(0))
 				.andExpect(jsonPath("$.groups[0].eligibleVoterCount").value(2))
 				.andExpect(jsonPath("$.groups[0].pendingCount").value(2));
@@ -463,7 +466,8 @@ class MatchRequestPostgresTests {
 				.param("id", requestId).update();
 
 		MvcResult futureExpiry = mvc.perform(get(voteStatusPath(requestId)).header("Authorization", authorization(FIRST_USER_ID)))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("VOTING")).andReturn();
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("VOTING"))
+				.andExpect(jsonPath("$.canVote").value(true)).andReturn();
 		long remainingSeconds = tools.jackson.databind.json.JsonMapper.shared()
 				.readTree(futureExpiry.getResponse().getContentAsString()).path("remainingSeconds").asLong();
 		assertTrue(remainingSeconds > 0 && remainingSeconds <= 30);
@@ -472,6 +476,7 @@ class MatchRequestPostgresTests {
 				.param("id", requestId).update();
 		mvc.perform(get(voteStatusPath(requestId)).header("Authorization", authorization(FIRST_USER_ID)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("VOTING"))
+				.andExpect(jsonPath("$.canVote").value(false))
 				.andExpect(jsonPath("$.remainingSeconds").value(0));
 		assertEquals("VOTING", jdbc.sql("SELECT status FROM match_requests WHERE id=:id")
 				.param("id", requestId).query(String.class).single());

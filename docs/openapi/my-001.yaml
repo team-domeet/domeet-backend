@@ -117,13 +117,14 @@ components:
     MyGroupItem:
       type: object
       additionalProperties: false
-      required: [groupId, name, profileImageKey, joinedAt, isSelected]
+      required: [groupId, name, profileImageKey, joinedAt, isSelected, memberCount]
       properties:
         groupId: {type: integer, format: int64}
         name: {type: string}
         profileImageKey: {type: [string, 'null']}
         joinedAt: {type: string, format: date-time}
         isSelected: {type: boolean}
+        memberCount: {type: integer, format: int64, minimum: 0}
     ErrorResponse:
       type: object
       additionalProperties: false
