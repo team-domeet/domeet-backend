@@ -23,7 +23,8 @@ public final class MyGroupResponse {
 			@Schema(description = "그룹명", requiredMode = Schema.RequiredMode.REQUIRED) String name,
 			@Schema(description = "그룹 사진 키", requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String profileImageKey,
 			@Schema(description = "가입 시각", requiredMode = Schema.RequiredMode.REQUIRED) Instant joinedAt,
-			@Schema(description = "현재 선택한 그룹인지 여부", requiredMode = Schema.RequiredMode.REQUIRED) boolean isSelected) {
+			@Schema(description = "현재 선택한 그룹인지 여부", requiredMode = Schema.RequiredMode.REQUIRED) boolean isSelected,
+			@Schema(description = "현재 활성 그룹원 수", requiredMode = Schema.RequiredMode.REQUIRED) long memberCount) {
 	}
 
 	@Schema(name = "SelectedGroupResponse")

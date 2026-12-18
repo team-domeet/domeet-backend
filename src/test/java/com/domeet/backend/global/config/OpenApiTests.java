@@ -142,7 +142,7 @@ class OpenApiTests {
 		assertEquals("no-store", matchVoteStatus.at("/responses/200/headers/Cache-Control/schema/example").asString());
 		assertEquals("#/components/schemas/MatchVoteStatusResponse",
 				matchVoteStatus.at("/responses/200/content/application~1json/schema/$ref").asString());
-		assertEquals(Set.of("matchRequestId", "status", "myChoice", "remainingSeconds", "groups"),
+		assertEquals(Set.of("matchRequestId", "status", "myChoice", "canVote", "remainingSeconds", "groups"),
 				document.at("/components/schemas/MatchVoteStatusResponse/properties").propertyNames());
 		assertEquals("integer", document.at("/components/schemas/MatchVoteStatusResponse/properties/remainingSeconds/type").asString());
 		assertTrue(strings(document.at("/components/schemas/MatchVoteStatusResponse/required")).contains("remainingSeconds"));

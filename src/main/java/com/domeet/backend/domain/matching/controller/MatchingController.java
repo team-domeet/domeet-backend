@@ -51,6 +51,6 @@ public class MatchingController implements MatchingApi {
 				.toList();
 		return ResponseEntity.ok()
 				.body(new MatchingResponse.VoteStatus(status.matchRequestId(), status.status(), status.myChoice(),
-						status.remainingSeconds(), groups));
+						status.canVote(), status.remainingSeconds(), groups));
 	}
 }

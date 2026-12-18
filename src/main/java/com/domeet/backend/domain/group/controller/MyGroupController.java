@@ -21,7 +21,7 @@ public class MyGroupController implements MyGroupApi {
 	public ResponseEntity<MyGroupResponse.Groups> getMyGroups(String authorization) {
 		var result = myGroups.getMyGroups(authorization);
 		var items = result.groups().stream().map(group -> new MyGroupResponse.Item(group.groupId(), group.name(),
-				group.profileImageKey(), group.joinedAt(), group.isSelected())).toList();
+				group.profileImageKey(), group.joinedAt(), group.isSelected(), group.memberCount())).toList();
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
 				.body(new MyGroupResponse.Groups(result.selectedGroupId(), items));
 	}

@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.OptionalLong;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -88,18 +89,8 @@ public class MatchRequestService {
 			throw new CustomException(ErrorCode.MATCH_VOTE_CLOSED);
 		}
 		sessions.requireActiveMember(authorization);
-		var eligibleSnapshots = eligibilities.lockByMatchRequestIdAndUserId(matchRequestId, userId).stream()
-				.filter(MatchVoteEligibility::isEligible).toList();
-		if (eligibleSnapshots.size() != 1) {
-			throw new CustomException(ErrorCode.MATCH_VOTE_FORBIDDEN);
-		}
-		var eligibility = eligibleSnapshots.getFirst();
-		var voteGroup = voteGroups.findById(eligibility.getMatchVoteGroupId())
+		var voteGroup = findVotingGroup(eligibilities.lockByMatchRequestIdAndUserId(matchRequestId, userId), userId)
 				.orElseThrow(() -> new CustomException(ErrorCode.MATCH_VOTE_FORBIDDEN));
-		if (voteGroup.getStatus() != com.domeet.backend.domain.matching.enums.MatchVoteGroupStatus.VOTING
-				|| !members.existsByGroupIdAndUserIdAndLeftAtIsNull(voteGroup.getGroupId(), userId)) {
-			throw new CustomException(ErrorCode.MATCH_VOTE_FORBIDDEN);
-		}
 		var existingVote = votes.findByMatchVoteGroupIdAndUserId(voteGroup.getId(), userId);
 		if (existingVote.isPresent()) {
 			existingVote.get().changeChoice(choice);
@@ -108,6 +99,14 @@ public class MatchRequestService {
 			votes.saveAndFlush(new MatchVote(voteGroup.getId(), userId, choice));
 		}
 		completeMatchIfApproved(request, now);
+	}
+
+	private Optional<MatchVoteGroup> findVotingGroup(List<MatchVoteEligibility> snapshots, long userId) {
+		var eligible = snapshots.stream().filter(MatchVoteEligibility::isEligible).toList();
+		if (eligible.size() != 1) return Optional.empty();
+		return voteGroups.findById(eligible.getFirst().getMatchVoteGroupId())
+				.filter(group -> group.getStatus() == com.domeet.backend.domain.matching.enums.MatchVoteGroupStatus.VOTING)
+				.filter(group -> members.existsByGroupIdAndUserIdAndLeftAtIsNull(group.getGroupId(), userId));
 	}
 
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -131,7 +130,9 @@ public class MatchRequestService {
 		if (request.getStatus() == MatchRequestStatus.VOTING) {
 			remainingSeconds = remainingSeconds(clock.statementTime(), request.getExpiresAt());
 		}
-		return new VoteStatus(matchRequestId, request.getStatus(), myChoice, remainingSeconds, groups);
+		boolean canVote = remainingSeconds > 0
+				&& findVotingGroup(eligibilities.findByMatchRequestIdAndUserId(matchRequestId, userId), userId).isPresent();
+		return new VoteStatus(matchRequestId, request.getStatus(), myChoice, canVote, remainingSeconds, groups);
 	}
 
 	@Transactional(readOnly = true)
@@ -368,7 +369,7 @@ public class MatchRequestService {
 			java.time.Instant expiresAt) {
 	}
 
-	public record VoteStatus(long matchRequestId, MatchRequestStatus status, MatchVoteChoice myChoice,
+	public record VoteStatus(long matchRequestId, MatchRequestStatus status, MatchVoteChoice myChoice, boolean canVote,
 			long remainingSeconds,
 			List<VoteGroupStatus> groups) {
 	}
