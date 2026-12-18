@@ -109,6 +109,21 @@ public class MatchRequestService {
 				.filter(group -> members.existsByGroupIdAndUserIdAndLeftAtIsNull(group.getGroupId(), userId));
 	}
 
+	@Transactional(readOnly = true)
+	public List<ActiveVoteItem> findMyActiveVotes(String authorization) {
+		var now = clock.statementTime();
+		long userId = sessions.requireActiveMember(authorization, now);
+		return requests.findActiveVotes(userId, now).stream()
+				.map(row -> new ActiveVoteItem(row.getMatchRequestId(), row.getRequesterGroupId(), row.getRequesterGroupName(),
+						row.getTargetGroupId(), row.getTargetGroupName(), row.getHasVoted(), row.getExpiresAt(),
+						remainingSeconds(now, row.getExpiresAt())))
+				.toList();
+	}
+
+	public record ActiveVoteItem(long matchRequestId, long requesterGroupId, String requesterGroupName,
+			long targetGroupId, String targetGroupName, boolean hasVoted, Instant expiresAt, long remainingSeconds) {
+	}
+
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public VoteStatus findVoteStatus(String authorization, long matchRequestId) {
 		if (matchRequestId <= 0) {

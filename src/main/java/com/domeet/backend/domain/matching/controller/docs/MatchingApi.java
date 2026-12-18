@@ -25,6 +25,17 @@ import jakarta.validation.Valid;
 public interface MatchingApi {
 
 	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "getMyActiveMatchVotes", summary = "본인의 진행 중 매칭 투표 목록")
+	@ApiResponse(responseCode = "200", description = "접근 가능한 진행 중 투표",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(schema = @Schema(implementation = MatchingResponse.ActiveVotes.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 인증", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "403", description = "이용 제한 계정", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping("/api/v1/users/me/active-match-votes")
+	ResponseEntity<MatchingResponse.ActiveVotes> myActiveVotes(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
+
+	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "getMyMatchVotes", summary = "지난 매칭 투표 조회",
 			description = "현재 사용자가 제출한 MATCHED·ENDED·FAILED 요청의 최종 선택과 결과를 반환합니다. 타인의 개별 선택은 포함하지 않는 제안 계약입니다.")
 	@ApiResponse(responseCode = "200", description = "본인의 최근 종료 투표 20개와 nextCursor",

@@ -18,6 +18,16 @@ public class MatchingController implements MatchingApi {
 	}
 
 	@Override
+	public ResponseEntity<MatchingResponse.ActiveVotes> myActiveVotes(String authorization) {
+		var votes = matchRequests.findMyActiveVotes(authorization).stream()
+				.map(vote -> new MatchingResponse.ActiveVote(vote.matchRequestId(), vote.requesterGroupId(),
+						vote.requesterGroupName(), vote.targetGroupId(), vote.targetGroupName(),
+						com.domeet.backend.domain.matching.enums.MatchRequestStatus.VOTING, vote.hasVoted(),
+						vote.expiresAt(), vote.remainingSeconds())).toList();
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new MatchingResponse.ActiveVotes(votes));
+	}
+
+	@Override
 	public ResponseEntity<MatchingResponse.VoteHistory> myVoteHistory(String authorization, String cursor) {
 		var page = matchRequests.findMyVoteHistory(authorization, cursor);
 		var votes = page.votes().stream().map(vote -> new MatchingResponse.VoteHistoryItem(vote.matchRequestId(),

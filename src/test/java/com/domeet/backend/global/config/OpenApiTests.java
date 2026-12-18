@@ -86,7 +86,8 @@ class OpenApiTests {
 				"/api/v1/chat-rooms/{roomId}/participants/{userId}",
 				"/api/v1/chat-rooms/{roomId}/reinvite-candidates",
 				"/api/v1/match-requests/{matchRequestId}/votes",
-				"/api/v1/match-requests/{matchRequestId}/vote-status", "/api/v1/users/me/match-votes"),
+				"/api/v1/match-requests/{matchRequestId}/vote-status", "/api/v1/users/me/match-votes",
+				"/api/v1/users/me/active-match-votes"),
 				document.path("paths").propertyNames());
 		assertEquals(Set.of("nickname", "profileImageKey", "bio", "region", "interests"),
 				document.at("/components/schemas/MyProfileResponse/properties").propertyNames());

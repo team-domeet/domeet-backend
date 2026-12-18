@@ -1,0 +1,50 @@
+openapi: 3.1.0
+info:
+  title: 두밋 MY-001 진행 중 투표 목록
+  version: v1
+  description: 마이페이지 투표 카드 연동을 위한 제안 계약.
+paths:
+  /api/v1/users/me/active-match-votes:
+    get:
+      operationId: getMyActiveMatchVotes
+      description: 본인의 현재 활성 소속 그룹에서 접근 가능한 미만료 진행 투표를 중복 없이 반환한다. 본인의 유효 선택 미제출을 우선하며 마감 시각과 ID 오름차순으로 정렬한다.
+      security: [{accessBearer: []}]
+      responses:
+        '200':
+          description: 진행 중 투표 목록
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [votes]
+                properties:
+                  votes:
+                    type: array
+                    items: {$ref: '#/components/schemas/MyActiveMatchVoteItem'}
+        '401':
+          description: 유효하지 않은 인증
+        '403':
+          description: 이용 제한 계정
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    MyActiveMatchVoteItem:
+      type: object
+      required: [matchRequestId, requesterGroupId, requesterGroupName, targetGroupId, targetGroupName, status, hasVoted, expiresAt, remainingSeconds]
+      properties:
+        matchRequestId: {type: integer, format: int64}
+        requesterGroupId: {type: integer, format: int64}
+        requesterGroupName: {type: string}
+        targetGroupId: {type: integer, format: int64}
+        targetGroupName: {type: string}
+        status: {type: string, enum: [VOTING]}
+        hasVoted: {type: boolean}
+        expiresAt: {type: string, format: date-time}
+        remainingSeconds: {type: integer, format: int64, minimum: 1}
