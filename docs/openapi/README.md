@@ -37,6 +37,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | `GET /api/v1/chat-rooms` | CHAT-001 그룹·공식 채팅 목록. `roomType`으로 구분하고 공식 방은 `matchRequestId`를 반환 |
 | `GET /api/v1/match-requests/{matchRequestId}/vote-status` | MATCH-004 참여 그룹 활성 회원에게 양쪽 그룹 합계와 본인의 유효한 투표 선택을 제공하고 MATCH-005 DB 시각 기준 잔여 초를 반환. 타인의 개별 선택은 제외한 제안 계약 |
 | `GET /api/v1/users/me/match-votes` | MY-004 본인이 제출한 완료 투표를 최근 종료 순으로 20개 커서 조회. 제안 계약이며 보존 기간은 변경하지 않음 |
+| `GET /api/v1/users/me/active-match-votes` | MY-001 현재 소속 그룹의 진행 중 투표 요약. 미투표 우선 및 종료 임박순. 모바일 연동 제안 계약 |
 | `GET /api/v1/users/me/groups` | MY-001 본인의 활성 그룹과 계정 단위 현재 선택을 반환. 최초 조회 또는 선택 만료 시 최근 가입 그룹을 기본 선택. 원본 API 명세 미확인으로 제안 계약 |
 | `PUT /api/v1/users/me/groups/selected` | MY-001 본인의 활성 소속 그룹을 계정 단위로 선택. 원본 API 명세 미확인으로 제안 계약 |
 | `PUT /api/v1/users/me/favorite-groups/{groupId}` | 현재 사용자의 그룹 관심 등록. 멱등, 사용자당 최대 100개 |
@@ -66,6 +67,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - [group-002.yaml](group-002.yaml)은 GROUP-002 상세 조회의 경로·접근·응답 계약이다. `isFavorite`은 현재 인증 사용자 기준이며 성공 시 사용자별 최근 조회 기록도 갱신한다.
 - [discover-003.yaml](discover-003.yaml)은 DISCOVER-003 관심 등록·해제 계약이다. 원본 API 명세에 세부 경로가 없어 `/users/me/favorite-groups/{groupId}`를 제안해 구현했으며 모바일 연동 전에 경로를 함께 확인한다.
 - [my-001.yaml](my-001.yaml)은 MY-001 현재 그룹 조회·선택 제안 계약이다. 선택은 계정 단위로 저장하고, 최초 조회와 선택 그룹 이탈 후 최근 활성 그룹을 기본으로 사용한다. 원본 Notion API 명세를 확인할 수 없어 앱 연동 전에 경로·필드를 확인해야 한다.
+- [my-001-active-votes.yaml](my-001-active-votes.yaml)은 진행 중 투표 카드 조회와 순서의 제안 계약이다.
 - [my-003.yaml](my-003.yaml)은 MY-003 관심 그룹 목록과 커서 페이지네이션 제안 계약이다. 원본 API 명세의 응답·페이지 크기를 확인할 수 없어 모바일 연결 전에 대조해야 한다.
 - [my-004.yaml](my-004.yaml)은 MY-004 본인 완료 투표 이력과 cursor 제안 계약이다. 타인의 개별 선택은 제외하며, 90일 정리·개인 투표 보존 기간은 미정 정책으로 구현하지 않았다.
 - [match-001.yaml](match-001.yaml)은 MATCH-001 신청과 양측 투표 시작의 제안 계약이다. 세부 경로·응답은 원본 API 명세에 없어 모바일 연동 전에 확인한다. 찬반 입력은 MATCH-002에서 연결한다.

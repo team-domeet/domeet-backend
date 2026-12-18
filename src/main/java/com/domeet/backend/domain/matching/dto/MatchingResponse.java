@@ -10,6 +10,23 @@ public final class MatchingResponse {
 	private MatchingResponse() {
 	}
 
+	@Schema(name = "MyActiveMatchVotesResponse")
+	public record ActiveVotes(@Schema(description = "미투표 우선, 마감 임박순의 진행 중 투표") List<ActiveVote> votes) {
+	}
+
+	@Schema(name = "MyActiveMatchVoteItem")
+	public record ActiveVote(
+			@Schema(description = "매칭 요청 ID") long matchRequestId,
+			@Schema(description = "신청 그룹 ID") long requesterGroupId,
+			@Schema(description = "신청 그룹명") String requesterGroupName,
+			@Schema(description = "대상 그룹 ID") long targetGroupId,
+			@Schema(description = "대상 그룹명") String targetGroupName,
+			@Schema(description = "매칭 요청 상태") MatchRequestStatus status,
+			@Schema(description = "본인의 유효 투표 제출 여부") boolean hasVoted,
+			@Schema(description = "마감 시각") Instant expiresAt,
+			@Schema(description = "서버 조회 시 남은 초") long remainingSeconds) {
+	}
+
 	@Schema(name = "MatchRequestCreatedResponse")
 	public record Created(
 			@Schema(description = "생성된 매칭 요청 ID", requiredMode = Schema.RequiredMode.REQUIRED) long matchRequestId,

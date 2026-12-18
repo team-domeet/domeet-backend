@@ -256,6 +256,58 @@ class MatchRequestPostgresTests {
 	}
 
 	@Test
+	void listsAccessibleActiveVotesWithUnvotedFirstAndEarliestDeadlineNext() throws Exception {
+		long requester = createGroup(FIRST_USER_ID);
+		addMember(requester, FIRST_USER_ID);
+		addMember(requester, FIRST_USER_ID + 1);
+		var requestIds = new java.util.ArrayList<Long>();
+		for (int index = 0; index < 4; index++) {
+			long leader = FIRST_USER_ID + 2L + index * 2;
+			long target = createGroup(leader);
+			addMember(target, leader);
+			addMember(target, leader + 1);
+			requestIds.add(createMatchRequest(target, FIRST_USER_ID));
+		}
+		long voted = requestIds.get(0);
+		long later = requestIds.get(1);
+		long earlier = requestIds.get(2);
+		long expired = requestIds.get(3);
+		jdbc.sql("""
+				UPDATE match_requests SET expires_at = CASE id
+				  WHEN :voted THEN statement_timestamp()+interval '1 hour'
+				  WHEN :earlier THEN statement_timestamp()+interval '2 hours'
+				  WHEN :later THEN statement_timestamp()+interval '3 hours' END
+				WHERE id IN (:voted,:earlier,:later)
+				""").param("voted", voted).param("earlier", earlier).param("later", later).update();
+		jdbc.sql("UPDATE match_requests SET started_at=now()-interval '25 hours', expires_at=now()-interval '1 second' WHERE id=:id")
+				.param("id", expired).update();
+		String authorization = authorization(FIRST_USER_ID);
+		mvc.perform(post(votePath(voted)).header("Authorization", authorization)
+				.contentType("application/json").content("{\"choice\":\"REJECT\"}"))
+				.andExpect(status().isCreated());
+
+		String path = "/api/v1/users/me/active-match-votes";
+		mvc.perform(get(path)).andExpect(status().isUnauthorized());
+		mvc.perform(get(path).header("Authorization", authorization(FIRST_USER_ID + 12)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.votes").isEmpty());
+		mvc.perform(get(path).header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(jsonPath("$.votes.length()").value(3))
+				.andExpect(jsonPath("$.votes[0].matchRequestId").value(earlier))
+				.andExpect(jsonPath("$.votes[1].matchRequestId").value(later))
+				.andExpect(jsonPath("$.votes[2].matchRequestId").value(voted))
+				.andExpect(jsonPath("$.votes[2].hasVoted").value(true))
+				.andExpect(jsonPath("$.votes[0].hasVoted").value(false))
+				.andExpect(jsonPath("$.votes[0].requesterGroupName").isString())
+				.andExpect(jsonPath("$.votes[0].targetGroupName").isString())
+				.andExpect(jsonPath("$.votes[0].myChoice").doesNotExist());
+		jdbc.sql("UPDATE group_members SET left_at=now(), leave_reason='LEFT' WHERE group_id=:group AND user_id=:user AND left_at IS NULL")
+				.param("group", requester).param("user", FIRST_USER_ID + 1).update();
+		mvc.perform(get(path).header("Authorization", authorization(FIRST_USER_ID + 1)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.votes").isEmpty());
+	}
+
+	@Test
 	void listsOnlyMyCompletedVotesInStableTwentyItemCursorPages() throws Exception {
 		var requestIds = new java.util.ArrayList<Long>();
 		for (int index = 0; index < 21; index++) {
