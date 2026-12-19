@@ -30,6 +30,34 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class ChatTextMessagePostgresTests extends GroupTestSupport {
 	@Test
+	void notificationRoomTargetRequiresCurrentGroupAndChatParticipation() throws Exception {
+		long userId = 900000001;
+		long groupId = seedGroupWithChat(userId);
+		long roomId = roomId(groupId);
+		long eventId = jdbc.sql("""
+				INSERT INTO notification_events (event_key,type,created_at)
+				VALUES (:key,'TEST_CHAT_TARGET',statement_timestamp()) RETURNING id
+				""").param("key", UUID.randomUUID().toString()).query(Long.class).single();
+		try {
+			jdbc.sql("""
+					INSERT INTO notifications (user_id,event_id,type,title,body,target_type,target_id,created_at,expires_at)
+					VALUES (:user,:event,'TEST_CHAT_TARGET','fixture','fixture','CHAT_ROOM',:room,
+						statement_timestamp(),statement_timestamp()+interval '1 day')
+					""").param("user", userId).param("event", eventId).param("room", roomId).update();
+			String auth = authorization(userId);
+			mvc.perform(get("/api/v1/notifications").header("Authorization", auth))
+					.andExpect(status().isOk()).andExpect(jsonPath("$.notifications[0].chatRoomId").value(roomId));
+			jdbc.sql("UPDATE group_chat_rooms SET closed_at=statement_timestamp() WHERE id=:room")
+					.param("room", roomId).update();
+			mvc.perform(get("/api/v1/notifications").header("Authorization", auth))
+					.andExpect(status().isOk()).andExpect(jsonPath("$.notifications[0].chatRoomId").doesNotExist());
+		} finally {
+			jdbc.sql("DELETE FROM notifications WHERE event_id=:event").param("event", eventId).update();
+			jdbc.sql("DELETE FROM notification_events WHERE id=:event").param("event", eventId).update();
+		}
+	}
+
+	@Test
 	void sendsPhotosAtomicallyAndRevokesDownloadsAfterDeletion() throws Exception {
 		long roomId = roomId(seedGroupWithChat(900000001));
 		String auth = authorization(900000001);
