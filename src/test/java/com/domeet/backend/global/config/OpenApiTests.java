@@ -76,6 +76,7 @@ class OpenApiTests {
 				"/api/v1/users/me/recent-groups", "/api/v1/users/me/recent-groups/{groupId}",
 				"/api/v1/users/me/groups/selected", "/api/v1/groups/{targetGroupId}/match-requests",
 				"/api/v1/chat-rooms/{roomId}/messages", "/api/v1/chat-rooms/{roomId}/read-position",
+				"/api/v1/chat-rooms/{roomId}/views/{viewId}", "/api/v1/chat-rooms/views/{viewId}",
 				"/api/v1/chat-rooms/{roomId}/photo-messages", "/api/v1/chat-rooms/{roomId}/messages/{messageId}/photos/{position}",
 				"/api/v1/chat-rooms/{roomId}/messages/{messageId}/reports",
 				"/api/v1/chat-rooms/{roomId}/messages/{messageId}",

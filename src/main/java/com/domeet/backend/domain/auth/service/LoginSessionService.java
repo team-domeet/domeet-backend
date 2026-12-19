@@ -123,11 +123,16 @@ public class LoginSessionService {
 
 	@Transactional(readOnly = true)
 	public long requireMemberSession(String authorization, Instant now) {
+		return requireDeviceSession(authorization, now).userId();
+	}
+
+	@Transactional(readOnly = true)
+	public MemberSession requireDeviceSession(String authorization, Instant now) {
 		var access = verifyAccessToken(authorization, now);
 		if (!sessions.existsActiveSession(access.sessionId(), access.userId(), now)) {
 			throw new CustomException(ErrorCode.INVALID_ACCESS_TOKEN);
 		}
-		return access.userId();
+		return new MemberSession(access.userId(), access.sessionId());
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)

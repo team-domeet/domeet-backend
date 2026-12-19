@@ -31,6 +31,21 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RequestMapping("/api/v1/chat-rooms")
 public interface ChatApi {
+	@Operation(operationId = "refreshChatView", summary = "채팅방 열람 상태 갱신", security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "204", description = "열람 상태 갱신 완료")
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 세션")
+	@ApiResponse(responseCode = "403", description = "이용 제한 계정")
+	@ApiResponse(responseCode = "404", description = "채팅방 접근 불가")
+	@PutMapping("/{roomId}/views/{viewId}")
+	ResponseEntity<Void> refreshView(@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("roomId") long roomId, @PathVariable("viewId") UUID viewId);
+
+	@Operation(operationId = "clearChatView", summary = "현재 기기 열람 상태 해제", security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "204", description = "열람 상태 해제 완료")
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 세션")
+	@DeleteMapping("/views/{viewId}")
+	ResponseEntity<Void> clearView(@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("viewId") UUID viewId);
 	@Operation(operationId = "reportChatMessage", summary = "채팅 메시지 신고 접수",
 			security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "201", description = "신고 접수")
