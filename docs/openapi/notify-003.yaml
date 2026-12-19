@@ -6,7 +6,7 @@ paths:
   /api/v1/notifications:
     get:
       operationId: listMyNotifications
-      description: 본인의 미만료 알림만 ID 내림차순으로 최대 30개 반환한다. 투표 시작 알림은 현재 그룹 소속과 미마감 투표 상태를 확인해 matchRequestId를 반환한다. 성공 알림은 공식방 접근이 가능할 때 chatRoomId를 반환한다.
+      description: 본인의 미만료 알림만 ID 내림차순으로 최대 30개 반환한다. 투표 시작 알림은 현재 그룹 소속과 미마감 투표 상태를 확인해 matchRequestId를 반환한다. 채팅방 대상 알림은 현재 활성 그룹 소속과 채팅 참여 상태를 확인해 접근 가능한 경우에만 chatRoomId를 반환한다.
       security:
         - accessBearer: []
       parameters:

@@ -34,13 +34,18 @@ public interface InboxNotificationRepository extends JpaRepository<InboxNotifica
 				case when exists (
 					select viewer.id from GroupChatMember viewer
 					join GroupChatRoom room on room.id = viewer.chatRoomId
-					join MatchRequest request on request.id = room.matchRequestId
+					left join MatchRequest request on request.id = room.matchRequestId
 					where room.id = n.targetId and n.targetType = 'CHAT_ROOM' and room.closedAt is null
-						and request.status = com.domeet.backend.domain.matching.enums.MatchRequestStatus.MATCHED
 						and viewer.userId = :userId and viewer.leftAt is null
 						and exists (select membership.id from GroupMember membership
+							join Group g on g.id = membership.groupId
 							where membership.userId = :userId and membership.leftAt is null
-								and membership.groupId in (request.requesterGroupId, request.targetGroupId))
+								and g.status = com.domeet.backend.domain.group.enums.GroupStatus.ACTIVE
+								and ((room.roomType = com.domeet.backend.domain.chat.entity.ChatRoomType.GROUP
+									and membership.groupId = room.groupId)
+								or (room.roomType = com.domeet.backend.domain.chat.entity.ChatRoomType.OFFICIAL
+									and request.status = com.domeet.backend.domain.matching.enums.MatchRequestStatus.MATCHED
+									and membership.groupId in (request.requesterGroupId, request.targetGroupId))))
 				) then n.targetId else null end as chatRoomId,
 				case when exists (
 					select request.id from MatchRequest request

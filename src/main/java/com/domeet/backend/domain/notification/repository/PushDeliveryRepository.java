@@ -61,6 +61,9 @@ public interface PushDeliveryRepository extends JpaRepository<PushDelivery, Long
 			  AND (
 			    (n.type IN ('CHAT_REINVITED', 'MATCH_SUCCEEDED') AND room.closed_at IS NULL
 			      AND room.match_request_id = request.id AND request.status = 'MATCHED'
+			      AND EXISTS (SELECT 1 FROM group_members member JOIN groups g ON g.id = member.group_id
+			          WHERE member.user_id = u.id AND member.left_at IS NULL AND g.status = 'ACTIVE'
+			            AND g.id IN (request.requester_group_id, request.target_group_id))
 			      AND EXISTS (SELECT 1 FROM group_chat_members m
 			          WHERE m.chat_room_id = room.id AND m.user_id = u.id AND m.left_at IS NULL
 			            AND (n.type = 'MATCH_SUCCEEDED' OR m.id = event.reference_id)))
