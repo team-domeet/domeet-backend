@@ -3,9 +3,12 @@ package com.domeet.backend.domain.user.controller;
 import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer;
+import com.domeet.backend.domain.user.service.AccountWithdrawalService;
+import jakarta.persistence.EntityManager;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
+import java.nio.file.Files;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -21,6 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -40,6 +45,8 @@ class MyProfilePostgresTests {
 	@Autowired private JdbcClient jdbc;
 	@Autowired private LoginSessionService sessions;
 	@Autowired private SignupTokenIssuer signupTokens;
+	@Autowired private AccountWithdrawalService withdrawal;
+	@Autowired private EntityManager entityManager;
 
 	@TempDir static Path photoDirectory;
 
@@ -152,6 +159,43 @@ class MyProfilePostgresTests {
 						.contentType(MediaType.APPLICATION_JSON).content(withPhoto))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.profile.profileImageKey").value(viewer + "/" + photoId + ".jpg"));
+	}
+
+	@Test
+	void withdrawalRemovesPersonalDataAndInvalidatesEverySession() throws Exception {
+		long member = createUser();
+		jdbc.sql("INSERT INTO regions (code,name,level,is_active) VALUES ('test-profile-dong','Test neighborhood','EUPMYEONDONG',true)").update();
+		saveProfile(member, "withdrawal");
+		jdbc.sql("UPDATE users SET verified_identity_key='withdrawal-test-key',verified_at=now() WHERE id=:id")
+				.param("id", member).update();
+		jdbc.sql("INSERT INTO social_accounts (user_id,provider,provider_user_id) VALUES (:id,'GOOGLE','withdrawal-test-social')")
+				.param("id", member).update();
+		String firstDevice = authorization(member);
+		String secondDevice = authorization(member);
+		Path image = Files.createDirectories(photoDirectory.resolve(Long.toString(member))).resolve("test.jpg");
+		Files.writeString(image, "test");
+
+		mvc.perform(delete("/api/v1/users/me")).andExpect(status().isUnauthorized());
+		mvc.perform(delete("/api/v1/users/me").header("Authorization", firstDevice))
+				.andExpect(status().isNoContent()).andExpect(header().string("Cache-Control", "no-store"));
+		mvc.perform(get(PATH).header("Authorization", secondDevice)).andExpect(status().isUnauthorized());
+		mvc.perform(delete("/api/v1/users/me").header("Authorization", firstDevice)).andExpect(status().isUnauthorized());
+		assertThat(jdbc.sql("""
+				SELECT status='WITHDRAWN' AND birth_year IS NULL AND verified_identity_key IS NULL
+					AND verified_at IS NULL AND profile_photo_cleanup_pending
+					AND NOT EXISTS (SELECT 1 FROM user_profiles WHERE user_id=:id)
+					AND NOT EXISTS (SELECT 1 FROM social_accounts WHERE user_id=:id)
+					AND NOT EXISTS (SELECT 1 FROM user_sessions WHERE user_id=:id)
+				FROM users WHERE id=:id
+				""").param("id", member).query(Boolean.class).single()).isTrue();
+		withdrawal.removeWithdrawnPhotos();
+		entityManager.flush();
+		assertThat(Files.exists(image)).isFalse();
+		assertThat(jdbc.sql("SELECT profile_photo_cleanup_pending FROM users WHERE id=:id")
+				.param("id", member).query(Boolean.class).single()).isFalse();
+		long nextMember = createUser();
+		assertThat(jdbc.sql("INSERT INTO social_accounts (user_id,provider,provider_user_id) VALUES (:id,'GOOGLE','withdrawal-test-social')")
+				.param("id", nextMember).update()).isEqualTo(1);
 	}
 
 	private long createUser() {

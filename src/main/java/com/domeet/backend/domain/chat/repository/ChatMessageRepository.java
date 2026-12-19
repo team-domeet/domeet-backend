@@ -28,8 +28,12 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
 	// Keep the access check and message page in the same database snapshot; a null message ID means an authorized empty page.
 	String MESSAGE_FIELDS = """
-			select message.id as id, sender.userId as senderUserId, message.content as content, message.createdAt as createdAt,
-				message.imageCount as imageCount,
+			select message.id as id,
+				case when authorAccount.status = com.domeet.backend.domain.user.enums.UserStatus.WITHDRAWN
+					then null else sender.userId end as senderUserId,
+				message.content as content, message.createdAt as createdAt,
+				message.imageCount as imageCount, message.deleted as deleted,
+				case when message.senderParticipantId = viewer.id then true else false end as ownMessage,
 				(select count(recipient.id) from GroupChatMember recipient
 				 left join ChatReadPosition position on position.participantId = recipient.id
 				 left join position.lastReadMessage lastRead
@@ -47,6 +51,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 			""";
 	String ACTIVE_VIEWER = """
 			left join GroupChatMember sender on sender.id = message.senderParticipantId
+			left join User authorAccount on authorAccount.id = sender.userId
 			where room.id = :roomId and viewer.userId = :userId and viewer.leftAt is null
 				and exists (
 					select 1 from GroupMember membership
@@ -59,16 +64,33 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 				and room.closedAt is null and match.status = com.domeet.backend.domain.matching.enums.MatchRequestStatus.MATCHED))
 			""";
 
-	@Query(MESSAGE_FIELDS + ACTIVE_ROOM + """
+	@Query(MESSAGE_FIELDS + ", firstUnread.id as firstUnreadMessageId " + ACTIVE_ROOM + """
+			left join ChatReadPosition viewerPosition on viewerPosition.participantId = viewer.id
+			left join viewerPosition.lastReadMessage viewerLastRead
+			left join lateral (
+				select unread.id as id
+				from ChatMessage unread
+				join GroupChatMember author on author.id = unread.senderParticipantId
+				where :firstPage = true and unread.chatRoomId = room.id and author.userId <> viewer.userId
+					and unread.createdAt >= viewer.joinedAt
+					and (viewerLastRead.id is null or unread.createdAt > viewerLastRead.createdAt
+						or (unread.createdAt = viewerLastRead.createdAt and unread.id > viewerLastRead.id))
+				order by unread.createdAt asc, unread.id asc
+				limit 1
+			) firstUnread
 			left join ChatMessage message on message.chatRoomId = room.id and message.createdAt >= viewer.joinedAt
 				and (:firstPage = true or message.createdAt < :beforeTime
 					or (message.createdAt = :beforeTime and message.id < :beforeId))
 			""" + ACTIVE_VIEWER + """
 			order by message.createdAt desc, message.id desc
 			""")
-	List<HistoryRow> findVisibleHistory(@Param("roomId") long roomId, @Param("userId") long userId,
+	List<HistoryPageRow> findVisibleHistory(@Param("roomId") long roomId, @Param("userId") long userId,
 			@Param("status") GroupStatus status, @Param("firstPage") boolean firstPage,
 			@Param("beforeTime") Instant beforeTime, @Param("beforeId") long beforeId, Pageable pageable);
+
+	interface HistoryPageRow extends HistoryRow {
+		Long getFirstUnreadMessageId();
+	}
 
 	@Query(MESSAGE_FIELDS + ", anchor.id as anchorId " + ACTIVE_ROOM + """
 			left join ChatMessage anchor on anchor.id = :afterMessageId and anchor.chatRoomId = room.id
@@ -110,11 +132,19 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 			""" + ACTIVE_VIEWER)
 	Optional<byte[]> findVisibleImage(long roomId, long userId, GroupStatus status, long messageId, short position);
 
+	@Query("select message.id " + ACTIVE_ROOM + """
+			join ChatMessage message on message.chatRoomId = room.id and message.createdAt >= viewer.joinedAt
+				and message.deleted = true and message.id in :messageIds
+			""" + ACTIVE_VIEWER)
+	List<Long> findVisibleDeletedIds(long roomId, long userId, GroupStatus status, List<Long> messageIds);
+
 	interface HistoryRow {
 		Long getId();
 		Long getSenderUserId();
 		String getContent();
 		int getImageCount();
+		boolean getDeleted();
+		boolean getOwnMessage();
 		Instant getCreatedAt();
 		long getUnreadParticipantCount();
 	}

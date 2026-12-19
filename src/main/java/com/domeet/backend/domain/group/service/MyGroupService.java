@@ -7,6 +7,7 @@ import com.domeet.backend.domain.group.repository.GroupRepository;
 import com.domeet.backend.domain.group.repository.UserGroupContextRepository;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
+import com.domeet.backend.domain.user.enums.UserStatus;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -57,7 +58,7 @@ public class MyGroupService {
 		Long resolvedSelection = selectedGroupId;
 		var items = activeGroups.stream()
 				.map(group -> new GroupItem(group.getGroupId(), group.getName(), group.getProfileImageKey(), group.getJoinedAt(),
-						group.getGroupId().equals(resolvedSelection)))
+						group.getGroupId().equals(resolvedSelection), members.countActiveMembers(group.getGroupId(), UserStatus.ACTIVE)))
 				.toList();
 		return new MyGroups(activeGroups.stream().anyMatch(group -> group.getGroupId().equals(resolvedSelection))
 				? resolvedSelection : null, items);
@@ -90,6 +91,6 @@ public class MyGroupService {
 	public record MyGroups(Long selectedGroupId, List<GroupItem> groups) {
 	}
 
-	public record GroupItem(long groupId, String name, String profileImageKey, Instant joinedAt, boolean isSelected) {
+	public record GroupItem(long groupId, String name, String profileImageKey, Instant joinedAt, boolean isSelected, long memberCount) {
 	}
 }

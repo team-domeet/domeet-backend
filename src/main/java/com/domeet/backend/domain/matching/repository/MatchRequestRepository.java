@@ -12,6 +12,37 @@ import jakarta.persistence.LockModeType;
 
 public interface MatchRequestRepository extends JpaRepository<MatchRequest, Long> {
 
+	@Query(value = """
+			SELECT r.id AS "matchRequestId", requester.id AS "requesterGroupId", requester.name AS "requesterGroupName",
+			       target.id AS "targetGroupId", target.name AS "targetGroupName", r.expires_at AS "expiresAt",
+			       EXISTS (
+			           SELECT 1 FROM match_vote_groups vg
+			           JOIN match_vote_eligibilities e ON e.match_vote_group_id = vg.id AND e.is_eligible
+			           JOIN match_votes v ON v.match_vote_group_id = vg.id AND v.user_id = e.user_id
+			           WHERE vg.match_request_id = r.id AND e.user_id = :userId
+			       ) AS "hasVoted"
+			FROM match_requests r
+			JOIN groups requester ON requester.id = r.requester_group_id AND requester.status = 'ACTIVE'
+			JOIN groups target ON target.id = r.target_group_id AND target.status = 'ACTIVE'
+			WHERE r.status = 'VOTING' AND r.expires_at > :now
+			  AND EXISTS (
+			      SELECT 1 FROM group_members m WHERE m.group_id IN (requester.id, target.id)
+			        AND m.user_id = :userId AND m.left_at IS NULL
+			  )
+			ORDER BY "hasVoted", r.expires_at, r.id
+			""", nativeQuery = true)
+	List<ActiveVoteRow> findActiveVotes(long userId, Instant now);
+
+	interface ActiveVoteRow {
+		long getMatchRequestId();
+		long getRequesterGroupId();
+		String getRequesterGroupName();
+		long getTargetGroupId();
+		String getTargetGroupName();
+		Instant getExpiresAt();
+		boolean getHasVoted();
+	}
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select m from MatchRequest m where m.id = :id")
 	Optional<MatchRequest> lockById(long id);

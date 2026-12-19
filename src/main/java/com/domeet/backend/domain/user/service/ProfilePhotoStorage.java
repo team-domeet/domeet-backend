@@ -73,7 +73,7 @@ public class ProfilePhotoStorage {
 		}
 	}
 
-	public void removeExpiredSignupPhotos(long userId) {
+	public void removeMemberPhotos(long userId) {
 		if (directory.isBlank()) {
 			return;
 		}

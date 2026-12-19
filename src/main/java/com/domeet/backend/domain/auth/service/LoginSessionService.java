@@ -3,6 +3,7 @@ package com.domeet.backend.domain.auth.service;
 import com.domeet.backend.domain.admin.repository.UserSanctionRepository;
 import com.domeet.backend.domain.auth.entity.UserSession;
 import com.domeet.backend.domain.auth.repository.UserSessionRepository;
+import com.domeet.backend.domain.notification.repository.UserPushTokenRepository;
 import com.domeet.backend.domain.user.enums.UserStatus;
 import com.domeet.backend.domain.user.repository.UserRepository;
 import com.domeet.backend.global.exception.CustomException;
@@ -33,6 +34,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jwt.JwtEncodingException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -50,15 +52,17 @@ public class LoginSessionService {
 	private final UserRepository users;
 	private final UserSessionRepository sessions;
 	private final UserSanctionRepository sanctions;
+	private final UserPushTokenRepository pushTokens;
 	private final DatabaseClock clock;
 	private final byte[] signingKey;
 
 	public LoginSessionService(UserRepository users, UserSessionRepository sessions, DatabaseClock clock,
-			UserSanctionRepository sanctions,
+			UserSanctionRepository sanctions, UserPushTokenRepository pushTokens,
 			@Value("${DOMEET_ACCESS_TOKEN_SECRET:}") String encodedKey) {
 		this.users = users;
 		this.sessions = sessions;
 		this.sanctions = sanctions;
+		this.pushTokens = pushTokens;
 		this.clock = clock;
 		try {
 			signingKey = Base64.getDecoder().decode(encodedKey);
@@ -119,11 +123,32 @@ public class LoginSessionService {
 
 	@Transactional(readOnly = true)
 	public long requireMemberSession(String authorization, Instant now) {
+		return requireDeviceSession(authorization, now).userId();
+	}
+
+	@Transactional(readOnly = true)
+	public MemberSession requireDeviceSession(String authorization, Instant now) {
 		var access = verifyAccessToken(authorization, now);
 		if (!sessions.existsActiveSession(access.sessionId(), access.userId(), now)) {
 			throw new CustomException(ErrorCode.INVALID_ACCESS_TOKEN);
 		}
-		return access.userId();
+		return new MemberSession(access.userId(), access.sessionId());
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public MemberSession lockMemberSession(String authorization) {
+		var access = verifyAccessToken(authorization, clock.statementTime());
+		// Serialize device registration with token rotation, logout and account withdrawal.
+		users.lockById(access.userId()).filter(user -> user.getStatus() == UserStatus.ACTIVE)
+				.orElseThrow(() -> new CustomException(ErrorCode.INVALID_ACCESS_TOKEN));
+		Instant now = clock.statementTime();
+		if (!access.expiresAt().isAfter(now) || !sessions.existsActiveSession(access.sessionId(), access.userId(), now)) {
+			throw new CustomException(ErrorCode.INVALID_ACCESS_TOKEN);
+		}
+		return new MemberSession(access.userId(), access.sessionId());
+	}
+
+	public record MemberSession(long userId, UUID sessionId) {
 	}
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
@@ -139,6 +164,7 @@ public class LoginSessionService {
 			throw new CustomException(ErrorCode.INVALID_ACCESS_TOKEN);
 		}
 		session.revoke(now);
+		pushTokens.deactivateSession(access.sessionId());
 	}
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
@@ -153,6 +179,7 @@ public class LoginSessionService {
 		}
 		// The existence check does not load session entities into this transaction.
 		sessions.revokeAllForUser(access.userId(), now);
+		pushTokens.deactivateUser(access.userId());
 	}
 
 	private VerifiedAccess verifyAccessToken(String authorization, Instant now) {

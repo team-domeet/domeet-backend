@@ -32,8 +32,12 @@ public class ProfileUpdateService {
 		this.photos = photos;
 	}
 
+	@Transactional
 	public UUID uploadPhoto(String authorization, MultipartFile photo) {
 		long userId = access.requireProfileMember(authorization);
+		users.lockById(userId).filter(user -> user.getStatus() == UserStatus.ACTIVE)
+				.orElseThrow(() -> new CustomException(ErrorCode.INVALID_ACCESS_TOKEN));
+		access.requireProfileMember(authorization);
 		if (!profiles.existsById(userId)) {
 			throw new CustomException(ErrorCode.USER_PROFILE_NOT_FOUND);
 		}

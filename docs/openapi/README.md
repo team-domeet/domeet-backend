@@ -37,11 +37,14 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | `GET /api/v1/chat-rooms` | CHAT-001 그룹·공식 채팅 목록. `roomType`으로 구분하고 공식 방은 `matchRequestId`를 반환 |
 | `GET /api/v1/match-requests/{matchRequestId}/vote-status` | MATCH-004 참여 그룹 활성 회원에게 양쪽 그룹 합계와 본인의 유효한 투표 선택을 제공하고 MATCH-005 DB 시각 기준 잔여 초를 반환. 타인의 개별 선택은 제외한 제안 계약 |
 | `GET /api/v1/users/me/match-votes` | MY-004 본인이 제출한 완료 투표를 최근 종료 순으로 20개 커서 조회. 제안 계약이며 보존 기간은 변경하지 않음 |
+| `GET /api/v1/users/me/active-match-votes` | MY-001 현재 소속 그룹의 진행 중 투표 요약. 미투표 우선 및 종료 임박순. 모바일 연동 제안 계약 |
 | `GET /api/v1/users/me/groups` | MY-001 본인의 활성 그룹과 계정 단위 현재 선택을 반환. 최초 조회 또는 선택 만료 시 최근 가입 그룹을 기본 선택. 원본 API 명세 미확인으로 제안 계약 |
 | `PUT /api/v1/users/me/groups/selected` | MY-001 본인의 활성 소속 그룹을 계정 단위로 선택. 원본 API 명세 미확인으로 제안 계약 |
 | `PUT /api/v1/users/me/favorite-groups/{groupId}` | 현재 사용자의 그룹 관심 등록. 멱등, 사용자당 최대 100개 |
 | `DELETE /api/v1/users/me/favorite-groups/{groupId}` | 현재 사용자의 그룹 관심 해제. 멱등 |
 | `GET /api/v1/users/me/favorite-groups` | MY-003 본인의 활성 관심 그룹을 최근 등록 순으로 20개 커서 조회. 원본 API 명세 미확인으로 제안 계약 |
+| `GET /api/v1/users/me/recent-groups` | DISCOVER-001 본인의 최근 30일 조회 기록 최대 30개 조회. 제안 계약 |
+| `DELETE /api/v1/users/me/recent-groups/{groupId}` | DISCOVER-001 본인의 최근 조회 기록 개별 삭제. 제안 계약, 멱등 |
 | `GET /api/v1/groups` | DISCOVER-001·002 홈 그룹 카드 20개 커서 조회. 이름·지역 계층·성별 구성·관심사 필터. 상세 조회 성공 시 최근 기록 갱신. 제한 상태 연동이 없는 일반 프로필은 503으로 실패 처리 |
 | `PUT /api/v1/groups/{groupId}` | GROUP-006 정식 또는 임시 그룹장의 전체 정보 수정. 투표 반영 adapter 연결 전에는 일반 환경 503 |
 | `DELETE /api/v1/groups/{groupId}/members/me` | GROUP-007 일반 탈퇴·위임 및 GROUP-008 마지막 멤버 탈퇴 시 자동 해체 |
@@ -64,12 +67,15 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - [group-002.yaml](group-002.yaml)은 GROUP-002 상세 조회의 경로·접근·응답 계약이다. `isFavorite`은 현재 인증 사용자 기준이며 성공 시 사용자별 최근 조회 기록도 갱신한다.
 - [discover-003.yaml](discover-003.yaml)은 DISCOVER-003 관심 등록·해제 계약이다. 원본 API 명세에 세부 경로가 없어 `/users/me/favorite-groups/{groupId}`를 제안해 구현했으며 모바일 연동 전에 경로를 함께 확인한다.
 - [my-001.yaml](my-001.yaml)은 MY-001 현재 그룹 조회·선택 제안 계약이다. 선택은 계정 단위로 저장하고, 최초 조회와 선택 그룹 이탈 후 최근 활성 그룹을 기본으로 사용한다. 원본 Notion API 명세를 확인할 수 없어 앱 연동 전에 경로·필드를 확인해야 한다.
+- [my-001-active-votes.yaml](my-001-active-votes.yaml)은 진행 중 투표 카드 조회와 순서의 제안 계약이다.
 - [my-003.yaml](my-003.yaml)은 MY-003 관심 그룹 목록과 커서 페이지네이션 제안 계약이다. 원본 API 명세의 응답·페이지 크기를 확인할 수 없어 모바일 연결 전에 대조해야 한다.
 - [my-004.yaml](my-004.yaml)은 MY-004 본인 완료 투표 이력과 cursor 제안 계약이다. 타인의 개별 선택은 제외하며, 90일 정리·개인 투표 보존 기간은 미정 정책으로 구현하지 않았다.
 - [match-001.yaml](match-001.yaml)은 MATCH-001 신청과 양측 투표 시작의 제안 계약이다. 세부 경로·응답은 원본 API 명세에 없어 모바일 연동 전에 확인한다. 찬반 입력은 MATCH-002에서 연결한다.
 - [match-002.yaml](match-002.yaml)은 MATCH-002 최초 찬반 제출, MATCH-003 진행 중 투표 변경, MATCH-006 양측 그룹별 찬성 기준 성공 판정과 자격 변경 후 기준 재판정의 제안 계약이다. MATCH-008/MY-004 90일 이력 정리는 포함하지 않는다. 계정 정지 상태는 현재 UserStatus에 없어 별도 상태 도입 전까지 투표 제한에 반영할 수 없다.
 - [match-004.yaml](match-004.yaml)은 MATCH-004 그룹별 투표 현황 및 MATCH-005 잔여 시간 조회 제안 계약이다. 원본 API 명세에서 경로와 응답을 확인할 수 없어 모바일 연동 전 확인이 필요하며, 응답은 그룹별 합계·본인의 유효한 선택·DB 기준 잔여 초만 제공한다.
 - [group-discover-001.yaml](group-discover-001.yaml)은 DISCOVER-001·002 목록과 필터의 제안 계약이다. 20개 커서 조회, 행정구역 하위 확장, 단일 동 인접 우선 정렬, 실제 멤버 성별 구성, 관심사 OR 필터를 제공한다. 평균 연령은 출생 연도 API/저장 계약이 없어 제외했다. 지역 인접 및 제한 그룹 상태가 없는 일반 프로필은 실패 폐쇄한다. `group-mock`은 `domeet.group.mock.discovery-allow-all=true`와 `domeet.group.mock.adjacency-fixtures=선택동=인접동1,인접동2` 같은 명시 fixture 설정에서만 목록을 허용한다.
+- 그룹 상세 조회 시 사용자별 최근 조회 기록을 최대 30개 유지한다. 30일이 지난 기록은 상세 조회와 별개로 매분 최대 500개씩 정리한다.
+- [discover-recent-groups.yaml](discover-recent-groups.yaml)은 DISCOVER-001 최근 기록 조회·삭제의 모바일 연동 제안 계약이다.
 - [group-006.yaml](group-006.yaml)은 GROUP-006의 미정 API 경로·본문·응답을 제안한 계약이다. 투표 대상·표·마감은 변경하지 않으며 실제 알림 연동은 아직 없다.
 - [group-007.yaml](group-007.yaml)은 GROUP-007·008의 Notion API 계약이 없어 본인 탈퇴 API와 마지막 멤버 자동 해체 동작을 제안한 계약이다. 일반 탈퇴 시 채팅 접근 종료와 매칭 투표 자격 갱신은 모든 프로필에서 동작한다. 마지막 멤버의 자동 해체는 별도 해체 연동이 필요해 일반 프로필에서 503을 반환한다.
 - [group-004.yaml](group-004.yaml)은 초대 발급·공개 미리보기·명시적 수락의 실제 구현 계약이다. 초대 토큰은 URL에서 자격 증명처럼 보호하고 접근 로그에 남기지 않는다. 실제 제재 연동은 아직이며 group-mock 프로필에서만 allowlist를 제공하고 일반 프로필은 503으로 실패 처리한다. 그룹 생성 시 방·최초 참여 저장은 실제 DB를 사용한다.
@@ -91,10 +97,14 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - [notify-003.yaml](notify-003.yaml)은 매칭 신청·투표 시작 및 성공·실패·만료 알림과 본인 알림 조회·읽음 처리 계약이다.
 
 - [chat-read-position.yaml](chat-read-position.yaml)은 현재 참여 중인 우리 그룹 채팅방의 읽음 위치 갱신 계약이다.
+- [chat-view-presence.yaml](chat-view-presence.yaml)은 기기별 열람 상태 갱신과 해제 계약이다.
+- [notify-005.yaml](notify-005.yaml)은 계정 전체 푸시 수신 설정과 채팅방별 음소거 계약이다.
 
 - [profile-001.yaml](profile-001.yaml)은 가입을 완료한 회원의 본인 프로필 조회 계약이다.
 - [profile-002.yaml](profile-002.yaml)은 본인 프로필 수정 화면의 초기값 조회, 사진 업로드 및 저장 계약이다.
 - [profile-003.yaml](profile-003.yaml)은 그룹 화면에 표시할 구성원 공개 프로필 조회 계약이다.
+- [auth-005.yaml](auth-005.yaml)은 본인 계정 탈퇴와 세션 폐기 계약이다.
+- [notify-004-push-token.yaml](notify-004-push-token.yaml)은 현재 로그인 세션의 기기 푸시 토큰 등록·해제 계약이다.
 
 ## 오류 응답
 

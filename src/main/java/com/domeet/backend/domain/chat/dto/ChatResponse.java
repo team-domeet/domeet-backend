@@ -6,6 +6,14 @@ import java.util.List;
 import java.util.UUID;
 
 public final class ChatResponse {
+	@Schema(name = "ChatPushSettingsResponse")
+	public record PushSettings(@Schema(description = "채팅방 푸시 음소거 여부") boolean pushMuted) {
+	}
+
+	@Schema(name = "ChatLeavePreview")
+	public record LeavePreview(@Schema(description = "현재 참여 상태에서 퇴장하면 채팅방이 종료되는지 여부") boolean closesRoom) {
+	}
+
 	@Schema(name = "ChatMessageReportReceipt")
 	public record ReportReceipt(long reportId, String status) {
 	}
@@ -19,23 +27,27 @@ public final class ChatResponse {
 	@Schema(name = "ChatMessageSync")
 	public record MessageSync(
 			@Schema(description = "오래된 순서의 누락 메시지") List<HistoryMessage> messages,
-			@Schema(description = "후속 요청의 afterMessageId. 다음 페이지가 없으면 null", nullable = true) Long nextAfterMessageId) {
+			@Schema(description = "후속 요청의 afterMessageId. 다음 페이지가 없으면 null", nullable = true) Long nextAfterMessageId,
+			@Schema(description = "조회 대상 중 현재 참여 범위에 속한 삭제 메시지 ID") List<Long> deletedMessageIds) {
 	}
 	@Schema(name = "ChatMessageHistory")
 	public record MessageHistory(
 			@Schema(description = "최신순 텍스트 메시지") List<HistoryMessage> messages,
-			@Schema(description = "이전 페이지 커서. 더 오래된 메시지가 없으면 null", nullable = true) String nextCursor) {
+			@Schema(description = "이전 페이지 커서. 더 오래된 메시지가 없으면 null", nullable = true) String nextCursor,
+			@Schema(description = "첫 기록 조회 당시의 첫 미읽음 메시지 ID", nullable = true) Long firstUnreadMessageId) {
 	}
 
 	@Schema(name = "ChatHistoryMessage")
 	public record HistoryMessage(
 			@Schema(description = "메시지 ID") long id,
-			@Schema(description = "발신 회원 ID") long senderUserId,
+			@Schema(description = "발신 회원 ID. 탈퇴한 작성자는 null", nullable = true) Long senderUserId,
 			@Schema(description = "텍스트 메시지 본문") String content,
 			@Schema(description = "메시지 전송 시각") Instant createdAt,
 			@Schema(description = "발신자를 제외한 발송 당시 참여자 중 아직 읽지 않은 수", minimum = "0",
 						requiredMode = Schema.RequiredMode.REQUIRED) long unreadParticipantCount,
-			@Schema(description = "다운로드할 사진 수. 텍스트·삭제 메시지는 0") int imageCount) {
+			@Schema(description = "다운로드할 사진 수. 텍스트·삭제 메시지는 0") int imageCount,
+			@Schema(description = "모두에게 삭제된 메시지 여부") boolean deleted,
+			@Schema(description = "조회 시점에 현재 참여 이력에서 모두에게 삭제할 수 있는지 여부") boolean canDelete) {
 	}
 
 	@Schema(name = "ChatPhotoMessageResponse")

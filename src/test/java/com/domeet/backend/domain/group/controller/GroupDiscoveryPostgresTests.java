@@ -1,16 +1,24 @@
 package com.domeet.backend.domain.group.controller;
 
+import com.domeet.backend.domain.group.repository.GroupDiscoveryRepository;
+import com.domeet.backend.domain.group.service.RecentGroupViewRetentionService;
 import com.domeet.backend.domain.group.service.RegionAdjacencyProvider;
+import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -23,6 +31,12 @@ class GroupDiscoveryPostgresTests extends GroupTestSupport {
 
 	@Autowired
 	RegionAdjacencyProvider adjacency;
+	@Autowired
+	RecentGroupViewRetentionService recentViews;
+	@Autowired
+	GroupDiscoveryRepository discovery;
+	@Autowired
+	TransactionTemplate transactions;
 
 	@BeforeEach
 	void adjacencyFixtureRegions() {
@@ -102,16 +116,78 @@ class GroupDiscoveryPostgresTests extends GroupTestSupport {
 				.andExpect(status().isOk());
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM recent_group_views WHERE user_id=900000003 AND group_id=:id")
 				.param("id", groupIds.getLast()).query(Integer.class).single());
-		jdbc.sql("INSERT INTO recent_group_views(user_id,group_id,viewed_at) VALUES (900000003,:id,statement_timestamp()-interval '31 days') ON CONFLICT (user_id,group_id) DO UPDATE SET viewed_at=excluded.viewed_at")
-				.param("id", groupIds.getFirst()).update();
-		jdbc.sql("INSERT INTO recent_group_views(user_id,group_id,viewed_at) VALUES (900000004,:id,statement_timestamp()-interval '31 days')")
-				.param("id", groupIds.getFirst()).update();
-		mvc.perform(get("/api/v1/groups/{groupId}", groupIds.getLast()).header("Authorization", authorization))
-				.andExpect(status().isOk());
-		assertEquals(0, jdbc.sql("SELECT count(*) FROM recent_group_views WHERE user_id=900000003 AND group_id=:id")
-				.param("id", groupIds.getFirst()).query(Integer.class).single());
-		assertEquals(0, jdbc.sql("SELECT count(*) FROM recent_group_views WHERE user_id=900000004 AND group_id=:id")
-				.param("id", groupIds.getFirst()).query(Integer.class).single());
+	}
+
+	@Test
+	void removesExpiredRecentViewsWithoutNewDetailRequests() {
+		long groupId = seedGroup(900000001);
+		jdbc.sql("""
+				INSERT INTO recent_group_views(user_id,group_id,viewed_at) VALUES
+				  (900000003,:id,statement_timestamp()-interval '720 hours'),
+				  (900000004,:id,statement_timestamp()-interval '719 hours')
+				""").param("id", groupId).update();
+		recentViews.deleteExpiredViews();
+		assertEquals(List.of(900000004L), jdbc.sql("SELECT user_id FROM recent_group_views WHERE group_id=:id")
+				.param("id", groupId).query(Long.class).list());
+	}
+
+	@Test
+	void listsAndDeletesOnlyMyUnexpiredRecentGroupRecords() throws Exception {
+		long first = seedGroup(900000001);
+		long newest = seedGroup(900000001);
+		long expired = seedGroup(900000001);
+		long disbanded = seedGroup(900000001);
+		jdbc.sql("UPDATE groups SET status='DISBANDED', disbanded_at=now() WHERE id=:id")
+				.param("id", disbanded).update();
+		jdbc.sql("""
+				INSERT INTO recent_group_views(user_id,group_id,viewed_at) VALUES
+				  (900000003,:first,now()-interval '1 day'),
+				  (900000003,:newest,now()),
+				  (900000003,:expired,now()-interval '720 hours'),
+				  (900000003,:disbanded,now()),
+				  (900000004,:newest,now())
+				""").param("first", first).param("newest", newest).param("expired", expired)
+				.param("disbanded", disbanded).update();
+		String authorization = "Bearer " + sessions.issue(900000003).accessToken();
+		String path = "/api/v1/users/me/recent-groups";
+		mvc.perform(get(path)).andExpect(status().isUnauthorized());
+		mvc.perform(get(path).header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(jsonPath("$.groups.length()").value(2))
+				.andExpect(jsonPath("$.groups[0].groupId").value(newest))
+				.andExpect(jsonPath("$.groups[0].viewedAt").isString())
+				.andExpect(jsonPath("$.groups[0].memberCount").value(1))
+				.andExpect(jsonPath("$.groups[1].groupId").value(first));
+		mvc.perform(delete(path + "/{id}", newest).header("Authorization", authorization)).andExpect(status().isNoContent());
+		mvc.perform(delete(path + "/{id}", newest).header("Authorization", authorization)).andExpect(status().isNoContent());
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM recent_group_views WHERE user_id=900000004 AND group_id=:id")
+				.param("id", newest).query(Integer.class).single());
+		mvc.perform(get(path).header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(1))
+				.andExpect(jsonPath("$.groups[0].groupId").value(first));
+	}
+
+	@Test
+	void skipsRecentViewsLockedByAnotherTransaction() {
+		long groupId = seedGroup(900000001);
+		jdbc.sql("""
+				INSERT INTO recent_group_views(user_id,group_id,viewed_at) VALUES
+				  (900000003,:id,statement_timestamp())
+				""").param("id", groupId).update();
+		try (var executor = Executors.newSingleThreadExecutor()) {
+			Instant cutoff = transactions.execute(status -> {
+				Instant viewedAt = jdbc.sql("SELECT viewed_at FROM recent_group_views WHERE group_id=:id FOR UPDATE")
+						.param("id", groupId).query(Instant.class).single();
+				var cleanup = executor.submit(() -> discovery.deleteExpiredViews(viewedAt, 500));
+				assertDoesNotThrow(() -> cleanup.get(10, TimeUnit.SECONDS));
+				assertEquals(1, jdbc.sql("SELECT count(*) FROM recent_group_views WHERE group_id=:id")
+						.param("id", groupId).query(Integer.class).single());
+				return viewedAt;
+			});
+			discovery.deleteExpiredViews(cutoff, 500);
+			assertEquals(0, jdbc.sql("SELECT count(*) FROM recent_group_views WHERE group_id=:id")
+					.param("id", groupId).query(Integer.class).single());
+		}
 	}
 
 	@Test

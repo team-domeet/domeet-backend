@@ -1,0 +1,71 @@
+openapi: 3.1.0
+info:
+  title: 두밋 DISCOVER-001 최근 본 그룹
+  version: v1
+  description: 모바일 연동을 위한 제안 계약. 조회 기록의 유효 기간은 마지막 조회부터 30일이며 최대 30개를 반환한다.
+paths:
+  /api/v1/users/me/recent-groups:
+    get:
+      operationId: getRecentGroups
+      security: [{accessBearer: []}]
+      description: 본인의 만료되지 않은 활성 그룹만 최근 조회 시각과 그룹 ID 내림차순으로 반환한다. 클라이언트에서 목록을 검색할 수 있다.
+      responses:
+        '200':
+          description: 최근 본 그룹 목록
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RecentGroupsResponse'}
+        '401':
+          description: 유효하지 않은 인증
+  /api/v1/users/me/recent-groups/{groupId}:
+    delete:
+      operationId: deleteRecentGroup
+      security: [{accessBearer: []}]
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '204':
+          description: 본인 기록 삭제 완료 또는 이미 기록 없음
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+        '400':
+          description: 잘못된 그룹 ID
+        '401':
+          description: 유효하지 않은 인증
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    RecentGroupsResponse:
+      type: object
+      required: [groups]
+      properties:
+        groups:
+          type: array
+          maxItems: 30
+          items: {$ref: '#/components/schemas/RecentGroupResponse'}
+    RecentGroupResponse:
+      type: object
+      required: [groupId, name, profileImageKey, region, memberCount, viewedAt]
+      properties:
+        groupId: {type: integer, format: int64}
+        name: {type: string}
+        profileImageKey: {type: [string, 'null']}
+        region:
+          type: object
+          required: [code, name]
+          properties:
+            code: {type: string}
+            name: {type: string}
+        memberCount: {type: integer, minimum: 0}
+        viewedAt: {type: string, format: date-time}

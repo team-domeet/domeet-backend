@@ -20,12 +20,58 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "domeet.group.mock.allowed-user-ids=900000001,900000002")
+@SpringBootTest(properties = {
+		"domeet.group.mock.allowed-user-ids=900000001,900000002",
+		"domeet.signup.photo-directory="
+})
 @AutoConfigureMockMvc
 @ActiveProfiles("group-mock")
 class ChatMessageHistoryPostgresTests extends GroupTestSupport {
 	private static final long LEADER = 900000001;
 	private static final long MEMBER = 900000002;
+
+	@Test
+	void withdrawalTransfersLeadershipAndHidesTheAuthorOfExistingMessages() throws Exception {
+		long groupId = seedGroupWithChat(LEADER);
+		long roomId = roomId(groupId);
+		String leader = authorization(LEADER);
+		String member = authorization(MEMBER);
+		join(groupId, leader, member);
+		long message = send(roomId, leader, "withdrawn author message");
+		mvc.perform(put("/api/v1/chat-rooms/{roomId}/push-settings", roomId).header("Authorization", leader)
+				.contentType("application/json").content("{\"pushMuted\":true}")).andExpect(status().isNoContent());
+		mvc.perform(put("/api/v1/notifications/push-settings").header("Authorization", leader)
+				.contentType("application/json").content("{\"pushEnabled\":false}")).andExpect(status().isNoContent());
+
+		mvc.perform(delete("/api/v1/users/me").header("Authorization", leader))
+				.andExpect(status().isNoContent());
+
+		assertEquals(MEMBER, jdbc.sql("SELECT leader_user_id FROM groups WHERE id=:id")
+				.param("id", groupId).query(Long.class).single());
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM chat_notification_settings WHERE user_id=:id")
+				.param("id", LEADER).query(Integer.class).single());
+		assertTrue(jdbc.sql("SELECT push_enabled FROM users WHERE id=:id").param("id", LEADER).query(Boolean.class).single());
+		var entry = body(history(roomId, member, null)).path("messages").get(0);
+		assertEquals(message, entry.path("id").asLong());
+		assertTrue(entry.path("senderUserId").isNull());
+		assertEquals("withdrawn author message", entry.path("content").asText());
+	}
+
+	@Test
+	void withdrawalOfTheLastMemberClosesTheGroupAndRedactsMessages() throws Exception {
+		long groupId = seedGroupWithChat(LEADER);
+		long room = roomId(groupId);
+		String authorization = authorization(LEADER);
+		long message = send(room, authorization, "last member message");
+
+		mvc.perform(delete("/api/v1/users/me").header("Authorization", authorization))
+				.andExpect(status().isNoContent());
+
+		assertEquals("DISBANDED", jdbc.sql("SELECT status FROM groups WHERE id=:id")
+				.param("id", groupId).query(String.class).single());
+		assertTrue(jdbc.sql("SELECT is_deleted FROM chat_messages WHERE id=:id")
+				.param("id", message).query(Boolean.class).single());
+	}
 
 	@Test
 	void searchesLiteralTextAndRechecksAccessWhenOpeningTheSource() throws Exception {
@@ -150,6 +196,35 @@ class ChatMessageHistoryPostgresTests extends GroupTestSupport {
 		sync(roomId, member, newAnchor).andExpect(status().isOk())
 				.andExpect(jsonPath("$.messages[0].id").value(deleted))
 				.andExpect(jsonPath("$.messages[0].content").value("삭제된 메시지입니다."));
+	}
+
+	@Test
+	void reportsTheFirstUnreadMessageEvenBeforeTheLatestPage() throws Exception {
+		long groupId = seedGroupWithChat(LEADER);
+		long roomId = roomId(groupId);
+		String leader = authorization(LEADER);
+		String member = authorization(MEMBER);
+		send(roomId, leader, "before join");
+		join(groupId, leader, member);
+		send(roomId, member, "own message");
+		long firstUnread = send(roomId, leader, "first unread");
+		var later = jdbc.sql("""
+				INSERT INTO chat_messages (chat_room_id, sender_participant_id, client_message_id, content, created_at)
+				SELECT p.chat_room_id, p.id, gen_random_uuid(), 'later', statement_timestamp() + interval '1 second'
+				FROM group_chat_members p CROSS JOIN generate_series(1, 30)
+				WHERE p.chat_room_id=:room AND p.user_id=:leader
+				RETURNING id
+				""").param("room", roomId).param("leader", LEADER).query(Long.class).list();
+
+		history(roomId, member, null).andExpect(status().isOk())
+				.andExpect(jsonPath("$.messages.length()").value(30))
+				.andExpect(jsonPath("$.firstUnreadMessageId").value(firstUnread));
+		markRead(roomId, member, firstUnread);
+		history(roomId, member, null).andExpect(status().isOk())
+				.andExpect(jsonPath("$.firstUnreadMessageId").value(java.util.Collections.min(later)));
+		markRead(roomId, member, java.util.Collections.max(later));
+		history(roomId, member, null).andExpect(status().isOk())
+				.andExpect(jsonPath("$.firstUnreadMessageId").doesNotExist());
 	}
 
 	@Test

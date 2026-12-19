@@ -24,6 +24,7 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	implementation 'org.springframework.security:spring-security-oauth2-jose'
+	implementation 'com.google.auth:google-auth-library-oauth2-http:1.60.0'
 	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1'
 	runtimeOnly 'org.postgresql:postgresql'
 	runtimeOnly 'org.flywaydb:flyway-database-postgresql'
@@ -36,4 +37,9 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// Cached Spring test contexts each keep a connection pool to the same PostgreSQL instance.
+	systemProperty 'spring.datasource.hikari.maximum-pool-size',
+			providers.environmentVariable('SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE').getOrElse('4')
+	systemProperty 'spring.datasource.hikari.minimum-idle',
+			providers.environmentVariable('SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE').getOrElse('1')
 }

@@ -6,12 +6,17 @@ import com.domeet.backend.domain.notification.entity.NotificationType;
 import com.domeet.backend.domain.notification.entity.NotificationEvent;
 import com.domeet.backend.domain.notification.repository.InboxNotificationRepository;
 import com.domeet.backend.domain.notification.repository.NotificationEventRepository;
+import com.domeet.backend.domain.notification.repository.PushDeliveryRepository;
+import com.domeet.backend.domain.notification.entity.ChatNotificationSetting;
+import com.domeet.backend.domain.notification.repository.ChatNotificationSettingRepository;
+import com.domeet.backend.domain.user.repository.UserRepository;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,13 +28,48 @@ public class NotificationService {
 	private final InboxNotificationRepository inbox;
 	private final LoginSessionService sessions;
 	private final DatabaseClock clock;
+	private final PushDeliveryRepository pushDeliveries;
+	private final boolean pushEnabled;
+	private final UserRepository users;
+	private final ChatNotificationSettingRepository settings;
 
 	public NotificationService(NotificationEventRepository events, InboxNotificationRepository inbox,
-			LoginSessionService sessions, DatabaseClock clock) {
+			LoginSessionService sessions, DatabaseClock clock, PushDeliveryRepository pushDeliveries,
+			UserRepository users, ChatNotificationSettingRepository settings,
+			@Value("${domeet.notification.fcm-enabled:false}") boolean pushEnabled) {
 		this.events = events;
 		this.inbox = inbox;
 		this.sessions = sessions;
 		this.clock = clock;
+		this.pushDeliveries = pushDeliveries;
+		this.pushEnabled = pushEnabled;
+		this.users = users;
+		this.settings = settings;
+	}
+
+	@Transactional(readOnly = true)
+	public boolean isPushEnabled(String authorization) {
+		long userId = sessions.requireActiveMember(authorization);
+		return users.findById(userId).orElseThrow(() -> new CustomException(ErrorCode.INVALID_ACCESS_TOKEN)).isPushEnabled();
+	}
+
+	@Transactional
+	public void changePushEnabled(String authorization, boolean enabled) {
+		var session = sessions.lockMemberSession(authorization);
+		sessions.requireActiveMember(authorization);
+		users.findById(session.userId()).orElseThrow(() -> new CustomException(ErrorCode.INVALID_ACCESS_TOKEN))
+				.changePushEnabled(enabled);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean isChatMuted(long userId, long roomId) {
+		return settings.findById(new ChatNotificationSetting.Key(userId, roomId))
+				.map(ChatNotificationSetting::isPushMuted).orElse(false);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void changeChatMuted(long userId, long roomId, boolean muted, Instant now) {
+		settings.setMuted(userId, roomId, muted, now);
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
@@ -55,7 +95,23 @@ public class NotificationService {
 	public void recordChatReinvite(long participationId, long roomId, long userId, Instant at) {
 		var type = NotificationType.CHAT_REINVITED;
 		var event = events.save(NotificationEvent.create(type, "CHAT_PARTICIPATION", participationId, at));
-		inbox.save(InboxNotification.create(userId, event.getId(), type, "CHAT_ROOM", roomId, at));
+		var notice = inbox.save(InboxNotification.create(userId, event.getId(), type, "CHAT_ROOM", roomId, at));
+		if (pushEnabled) {
+			pushDeliveries.enqueue(notice.getId(), userId, at);
+		}
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void recordNewMessage(long messageId, long roomId, List<Long> recipients, Instant at) {
+		if (recipients.isEmpty()) return;
+		var type = NotificationType.CHAT_NEW_MESSAGE;
+		var event = events.save(NotificationEvent.create(type, "CHAT_MESSAGE", messageId, at));
+		for (long userId : recipients) {
+			var notice = inbox.save(InboxNotification.create(userId, event.getId(), type, "CHAT_ROOM", roomId, at));
+			if (pushEnabled) {
+				pushDeliveries.enqueue(notice.getId(), userId, at);
+			}
+		}
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
@@ -93,8 +149,12 @@ public class NotificationService {
 	private void recordMatchNotification(long matchId, NotificationType type, String targetType,
 			Long targetId, List<Long> recipients, Instant occurredAt) {
 		var event = events.save(NotificationEvent.forMatch(matchId, type, occurredAt));
-		inbox.saveAll(recipients.stream()
-				.map(userId -> InboxNotification.create(userId, event.getId(), type, targetType, targetId, occurredAt)).toList());
+		for (long userId : recipients) {
+			var notice = inbox.save(InboxNotification.create(userId, event.getId(), type, targetType, targetId, occurredAt));
+			if (pushEnabled && type != NotificationType.CHAT_ROOM_CLOSED) {
+				pushDeliveries.enqueue(notice.getId(), userId, occurredAt);
+			}
+		}
 	}
 
 	@Transactional(readOnly = true)

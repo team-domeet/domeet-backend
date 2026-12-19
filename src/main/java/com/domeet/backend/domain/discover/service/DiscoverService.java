@@ -10,7 +10,9 @@ import com.domeet.backend.domain.user.enums.UserStatus;
 import com.domeet.backend.domain.user.repository.UserRepository;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
+import com.domeet.backend.global.persistence.DatabaseClock;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -27,14 +29,36 @@ public class DiscoverService {
 	private final GroupRepository groups;
 	private final FavoriteGroupRepository favorites;
 	private final FavoriteGroupQueryRepository favoriteQueries;
+	private final DatabaseClock clock;
 
 	public DiscoverService(LoginSessionService sessions, UserRepository users, GroupRepository groups,
-			FavoriteGroupRepository favorites, FavoriteGroupQueryRepository favoriteQueries) {
+			FavoriteGroupRepository favorites, FavoriteGroupQueryRepository favoriteQueries, DatabaseClock clock) {
 		this.sessions = sessions;
 		this.users = users;
 		this.groups = groups;
 		this.favorites = favorites;
 		this.favoriteQueries = favoriteQueries;
+		this.clock = clock;
+	}
+
+	@Transactional(readOnly = true)
+	public List<RecentGroupItem> listRecentGroups(String authorization) {
+		long userId = sessions.requireActiveMember(authorization);
+		return groups.findRecentGroups(userId, clock.statementTime().minus(Duration.ofDays(30))).stream()
+				.map(row -> new RecentGroupItem(row.getGroupId(), row.getName(), row.getProfileImageKey(),
+						new Region(row.getRegionCode(), row.getRegionName()), row.getMemberCount(), row.getViewedAt()))
+				.toList();
+	}
+
+	@Transactional
+	public void deleteRecentGroup(String authorization, long groupId) {
+		long userId = sessions.requireActiveMember(authorization);
+		if (groupId <= 0) throw new CustomException(ErrorCode.INVALID_REQUEST);
+		groups.deleteRecentGroup(userId, groupId);
+	}
+
+	public record RecentGroupItem(long groupId, String name, String profileImageKey, Region region,
+			int memberCount, Instant viewedAt) {
 	}
 
 	@Transactional(readOnly = true)

@@ -1,0 +1,31 @@
+openapi: 3.1.0
+info:
+  title: 채팅방 열람 상태 동기화
+  version: v1
+paths:
+  /api/v1/chat-rooms/{roomId}/views/{viewId}:
+    put:
+      operationId: refreshChatView
+      description: 현재 기기의 채팅방 열람 상태를 30초간 갱신한다. 활성 참여 권한이 필요하다. 화면 입장 시 즉시 호출하고 앱이 활성 상태일 때 8초마다 호출한다.
+      security: [{accessBearer: []}]
+      parameters:
+        - {in: path, name: roomId, required: true, schema: {type: integer, format: int64}}
+        - {in: path, name: viewId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: 갱신 완료}
+        '401': {description: 유효하지 않은 세션}
+        '403': {description: 이용 제한 계정}
+        '404': {description: 접근할 수 없는 채팅방}
+  /api/v1/chat-rooms/views/{viewId}:
+    delete:
+      operationId: clearChatView
+      description: 토큰의 기기 세션과 화면별 UUID가 일치하는 열람 상태만 해제한다. 화면 이탈 또는 앱 백그라운드 전환 시 호출한다. 실패 시 자동 만료된다.
+      security: [{accessBearer: []}]
+      parameters:
+        - {in: path, name: viewId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: 해제 완료 또는 이미 해제됨}
+        '401': {description: 유효하지 않은 세션}
+components:
+  securitySchemes:
+    accessBearer: {type: http, scheme: bearer, bearerFormat: JWT}

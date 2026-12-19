@@ -49,6 +49,7 @@ class MyGroupContextPostgresTests extends GroupTestSupport {
 			.andExpect(jsonPath("$.groups.length()").value(2))
 			.andExpect(jsonPath("$.groups[0].groupId").value(secondGroup))
 			.andExpect(jsonPath("$.groups[0].isSelected").value(true))
+			.andExpect(jsonPath("$.groups[0].memberCount").value(2))
 			.andExpect(jsonPath("$.groups[0].userId").doesNotExist())
 			.andExpect(jsonPath("$.groups[1].groupId").value(firstGroup))
 			.andExpect(jsonPath("$.groups[1].isSelected").value(false))

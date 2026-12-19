@@ -3,6 +3,7 @@ package com.domeet.backend.domain.user.controller;
 import com.domeet.backend.domain.user.controller.docs.UserApi;
 import com.domeet.backend.domain.user.dto.UserResponse;
 import com.domeet.backend.domain.user.dto.UserRequest;
+import com.domeet.backend.domain.user.service.AccountWithdrawalService;
 import com.domeet.backend.domain.user.service.ProfileAccess;
 import com.domeet.backend.domain.user.service.ProfileUpdateService;
 import com.domeet.backend.domain.user.service.UserService;
@@ -17,11 +18,20 @@ public class UserController implements UserApi {
 	private final ProfileAccess access;
 	private final UserService users;
 	private final ProfileUpdateService updates;
+	private final AccountWithdrawalService withdrawal;
 
-	public UserController(ProfileAccess access, UserService users, ProfileUpdateService updates) {
+	public UserController(ProfileAccess access, UserService users, ProfileUpdateService updates,
+			AccountWithdrawalService withdrawal) {
 		this.access = access;
 		this.users = users;
 		this.updates = updates;
+		this.withdrawal = withdrawal;
+	}
+
+	@Override
+	public ResponseEntity<Void> withdrawMyAccount(String authorization) {
+		withdrawal.withdraw(authorization);
+		return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
 	}
 
 	@Override

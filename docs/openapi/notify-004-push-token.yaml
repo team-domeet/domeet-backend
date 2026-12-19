@@ -1,0 +1,39 @@
+openapi: 3.0.3
+info:
+  title: NOTIFY-004 현재 기기 푸시 등록
+  version: 1.0.0
+paths:
+  /api/v1/notifications/push-token:
+    put:
+      operationId: registerMyPushToken
+      summary: 현재 세션의 기기 토큰 등록 또는 교체
+      description: >
+        OS에서 알림 권한을 허용한 뒤 호출한다. 소속 회원과 세션은 인증 토큰으로 정한다.
+        토큰이 다른 세션에 등록돼 있으면 현재 세션으로 소유권이 이동한다.
+      security: [{accessBearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, platform]
+              properties:
+                token: {type: string, minLength: 1, maxLength: 500, pattern: '\S+'}
+                platform: {type: string, enum: [ANDROID, IOS]}
+      responses:
+        '204': {description: 등록 완료}
+        '400': {description: 잘못된 토큰 또는 플랫폼}
+        '401': {description: 유효하지 않은 세션}
+        '403': {description: 이용 제한 계정}
+    delete:
+      operationId: unregisterMyPushToken
+      summary: 현재 세션의 기기 토큰 등록 해제
+      description: OS에서 알림 권한을 철회하면 호출한다. 등록이 없어도 성공한다.
+      security: [{accessBearer: []}]
+      responses:
+        '204': {description: 해제 완료}
+        '401': {description: 유효하지 않은 세션}
+components:
+  securitySchemes:
+    accessBearer: {type: http, scheme: bearer, bearerFormat: JWT}

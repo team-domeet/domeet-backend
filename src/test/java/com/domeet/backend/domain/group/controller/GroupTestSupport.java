@@ -37,6 +37,7 @@ abstract class GroupTestSupport {
 
 	@BeforeEach
 	void fixtures() {
+		jdbc.sql("DELETE FROM notifications WHERE user_id BETWEEN 900000001 AND 900000020").update();
 		boolean groupsExist = jdbc.sql("SELECT to_regclass('groups') IS NOT NULL").query(Boolean.class).single();
 		if (groupsExist) {
 			jdbc.sql("DELETE FROM favorite_groups WHERE group_id IN (SELECT id FROM groups WHERE region_code LIKE 'test-g34%')").update();

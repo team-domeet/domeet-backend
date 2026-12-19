@@ -25,6 +25,30 @@ public class ChatController implements ChatApi {
 	}
 
 	@Override
+	public ResponseEntity<ChatResponse.PushSettings> getPushSettings(String authorization, long roomId) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new ChatResponse.PushSettings(messages.isPushMuted(authorization, roomId)));
+	}
+
+	@Override
+	public ResponseEntity<Void> updatePushSettings(String authorization, long roomId, ChatRequest.PushSettings request) {
+		messages.changePushMuted(authorization, roomId, request.pushMuted());
+		return ResponseEntity.noContent().build();
+	}
+
+	@Override
+	public ResponseEntity<Void> refreshView(String authorization, long roomId, UUID viewId) {
+		messages.refreshView(authorization, roomId, viewId);
+		return ResponseEntity.noContent().build();
+	}
+
+	@Override
+	public ResponseEntity<Void> clearView(String authorization, UUID viewId) {
+		messages.clearView(authorization, viewId);
+		return ResponseEntity.noContent().build();
+	}
+
+	@Override
 	public ResponseEntity<ChatResponse.ReportReceipt> reportMessage(String authorization, long roomId, long messageId,
 			ChatRequest.MessageReport request) {
 		long id = messages.reportMessage(authorization, roomId, messageId, request.reason().name(), request.description());
@@ -33,8 +57,14 @@ public class ChatController implements ChatApi {
 	}
 
 	@Override
-	public ResponseEntity<Void> leaveOfficialRoom(String authorization, long roomId) {
-		messages.leaveOfficialRoom(authorization, roomId);
+	public ResponseEntity<ChatResponse.LeavePreview> previewOfficialRoomLeave(String authorization, long roomId) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new ChatResponse.LeavePreview(messages.wouldCloseOnLeave(authorization, roomId)));
+	}
+
+	@Override
+	public ResponseEntity<Void> leaveOfficialRoom(String authorization, long roomId, Boolean expectedClosure) {
+		messages.leaveOfficialRoom(authorization, roomId, expectedClosure);
 		return ResponseEntity.noContent().build();
 	}
 
@@ -68,14 +98,16 @@ public class ChatController implements ChatApi {
 	public ResponseEntity<ChatResponse.MessageHistory> listMessages(String authorization, long roomId, String cursor) {
 		var history = messages.listHistory(authorization, roomId, cursor);
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-				.body(new ChatResponse.MessageHistory(historyItems(history.messages()), history.nextCursor()));
+				.body(new ChatResponse.MessageHistory(historyItems(history.messages()), history.nextCursor(),
+						history.firstUnreadMessageId()));
 	}
 
 	@Override
-	public ResponseEntity<ChatResponse.MessageSync> syncMessages(String authorization, long roomId, long afterMessageId) {
-		var sync = messages.syncAfter(authorization, roomId, afterMessageId);
+	public ResponseEntity<ChatResponse.MessageSync> syncMessages(String authorization, long roomId, long afterMessageId,
+			List<Long> knownMessageIds) {
+		var sync = messages.syncAfter(authorization, roomId, afterMessageId, knownMessageIds);
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-				.body(new ChatResponse.MessageSync(historyItems(sync.messages()), sync.nextAfterMessageId()));
+				.body(new ChatResponse.MessageSync(historyItems(sync.messages()), sync.nextAfterMessageId(), sync.deletedMessageIds()));
 	}
 
 	private List<ChatResponse.HistoryMessage> historyItems(List<ChatMessageService.HistoryMessage> items) {
@@ -86,7 +118,7 @@ public class ChatController implements ChatApi {
 	public ResponseEntity<ChatResponse.MessageHistory> searchMessages(String authorization, long roomId, String keyword, String cursor) {
 		var page = messages.search(authorization, roomId, keyword, cursor);
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-				.body(new ChatResponse.MessageHistory(historyItems(page.messages()), page.nextCursor()));
+				.body(new ChatResponse.MessageHistory(historyItems(page.messages()), page.nextCursor(), null));
 	}
 
 	@Override
@@ -97,7 +129,8 @@ public class ChatController implements ChatApi {
 
 	private ChatResponse.HistoryMessage historyItem(ChatMessageService.HistoryMessage message) {
 		return new ChatResponse.HistoryMessage(message.id(), message.senderUserId(), message.content(),
-				message.createdAt(), message.unreadParticipantCount(), message.imageCount());
+				message.createdAt(), message.unreadParticipantCount(), message.imageCount(),
+				message.deleted(), message.canDelete());
 	}
 
 	@Override

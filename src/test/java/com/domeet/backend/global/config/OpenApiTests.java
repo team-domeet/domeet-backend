@@ -38,6 +38,7 @@ class OpenApiTests {
 		JsonNode document = document();
 		assertEquals(Set.of(LOGIN, "/api/v1/auth/social-login-attempts", "/api/v1/auth/token-refreshes", "/api/v1/auth/logouts", TERMS, IDENTITY, IDENTITY + "/{id}/confirm", "/api/v1/terms",
 				"/api/v1/auth/all-device-logouts",
+				"/api/v1/users/me",
 				"/api/v1/admin/reports", "/api/v1/admin/reports/{reportId}",
 				"/api/v1/admin/reports/{reportId}/evidence/{evidenceId}/images/{position}",
 				"/api/v1/users/me/reports/{reportId}", "/api/v1/admin/reports/{reportId}/reviews",
@@ -62,6 +63,8 @@ class OpenApiTests {
 				"/api/v1/users/me/profile/edit-details",
 				"/api/v1/users/me/profile/photos",
 				"/api/v1/notifications",
+				"/api/v1/notifications/push-token",
+				"/api/v1/notifications/push-settings",
 				"/api/v1/notifications/{notificationId}/read",
 				"/api/v1/auth/signup/profile-photos", "/api/v1/auth/signup/profile", "/api/v1/auth/signup/completions", "/api/v1/groups",
 				"/api/v1/groups/{groupId}", "/api/v1/groups/{groupId}/invitations", "/api/v1/group-invitations/{token}",
@@ -71,18 +74,23 @@ class OpenApiTests {
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/accept",
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/reject", "/api/v1/chat-rooms",
 				"/api/v1/users/me/favorite-groups", "/api/v1/users/me/favorite-groups/{groupId}", "/api/v1/users/me/groups",
+				"/api/v1/users/me/recent-groups", "/api/v1/users/me/recent-groups/{groupId}",
 				"/api/v1/users/me/groups/selected", "/api/v1/groups/{targetGroupId}/match-requests",
 				"/api/v1/chat-rooms/{roomId}/messages", "/api/v1/chat-rooms/{roomId}/read-position",
+				"/api/v1/chat-rooms/{roomId}/views/{viewId}", "/api/v1/chat-rooms/views/{viewId}",
+				"/api/v1/chat-rooms/{roomId}/push-settings",
 				"/api/v1/chat-rooms/{roomId}/photo-messages", "/api/v1/chat-rooms/{roomId}/messages/{messageId}/photos/{position}",
 				"/api/v1/chat-rooms/{roomId}/messages/{messageId}/reports",
 				"/api/v1/chat-rooms/{roomId}/messages/{messageId}",
 				"/api/v1/chat-rooms/{roomId}/messages/sync",
 				"/api/v1/chat-rooms/{roomId}/messages/search",
 				"/api/v1/chat-rooms/{roomId}/participants/me",
+				"/api/v1/chat-rooms/{roomId}/participants/me/leave-preview",
 				"/api/v1/chat-rooms/{roomId}/participants/{userId}",
 				"/api/v1/chat-rooms/{roomId}/reinvite-candidates",
 				"/api/v1/match-requests/{matchRequestId}/votes",
-				"/api/v1/match-requests/{matchRequestId}/vote-status", "/api/v1/users/me/match-votes"),
+				"/api/v1/match-requests/{matchRequestId}/vote-status", "/api/v1/users/me/match-votes",
+				"/api/v1/users/me/active-match-votes"),
 				document.path("paths").propertyNames());
 		assertEquals(Set.of("nickname", "profileImageKey", "bio", "region", "interests"),
 				document.at("/components/schemas/MyProfileResponse/properties").propertyNames());
@@ -138,7 +146,7 @@ class OpenApiTests {
 		assertEquals("no-store", matchVoteStatus.at("/responses/200/headers/Cache-Control/schema/example").asString());
 		assertEquals("#/components/schemas/MatchVoteStatusResponse",
 				matchVoteStatus.at("/responses/200/content/application~1json/schema/$ref").asString());
-		assertEquals(Set.of("matchRequestId", "status", "myChoice", "remainingSeconds", "groups"),
+		assertEquals(Set.of("matchRequestId", "status", "myChoice", "canVote", "remainingSeconds", "groups"),
 				document.at("/components/schemas/MatchVoteStatusResponse/properties").propertyNames());
 		assertEquals("integer", document.at("/components/schemas/MatchVoteStatusResponse/properties/remainingSeconds/type").asString());
 		assertTrue(strings(document.at("/components/schemas/MatchVoteStatusResponse/required")).contains("remainingSeconds"));

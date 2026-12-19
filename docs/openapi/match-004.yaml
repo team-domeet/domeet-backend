@@ -79,11 +79,12 @@ components:
   schemas:
     MatchVoteStatusResponse:
       type: object
-      required: [matchRequestId, status, myChoice, remainingSeconds, groups]
+      required: [matchRequestId, status, myChoice, canVote, remainingSeconds, groups]
       properties:
         matchRequestId: {type: integer, format: int64}
         status: {type: string, enum: [VOTING, MATCHED, FAILED, ENDED]}
         myChoice: {type: [string, 'null'], enum: [APPROVE, REJECT, null]}
+        canVote: {type: boolean, description: 현재 로그인 회원이 투표를 제출하거나 변경할 수 있는지 여부}
         remainingSeconds: {type: integer, format: int64, minimum: 0, description: DB 현재 시각 기준 투표 마감까지 남은 초}
         groups:
           type: array

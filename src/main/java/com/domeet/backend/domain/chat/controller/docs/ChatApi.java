@@ -31,6 +31,42 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RequestMapping("/api/v1/chat-rooms")
 public interface ChatApi {
+	@Operation(operationId = "getChatPushSettings", summary = "채팅방 푸시 음소거 조회", security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "200", description = "조회 완료")
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 세션")
+	@ApiResponse(responseCode = "403", description = "이용 제한 계정")
+	@ApiResponse(responseCode = "404", description = "채팅방 접근 불가")
+	@GetMapping("/{roomId}/push-settings")
+	ResponseEntity<ChatResponse.PushSettings> getPushSettings(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("roomId") long roomId);
+
+	@Operation(operationId = "updateChatPushSettings", summary = "채팅방 푸시 음소거 변경", security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "204", description = "변경 완료")
+	@ApiResponse(responseCode = "400", description = "잘못된 입력")
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 세션")
+	@ApiResponse(responseCode = "403", description = "이용 제한 계정")
+	@ApiResponse(responseCode = "404", description = "채팅방 접근 불가")
+	@PutMapping(path = "/{roomId}/push-settings", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<Void> updatePushSettings(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("roomId") long roomId, @Valid @RequestBody ChatRequest.PushSettings request);
+
+	@Operation(operationId = "refreshChatView", summary = "채팅방 열람 상태 갱신", security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "204", description = "열람 상태 갱신 완료")
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 세션")
+	@ApiResponse(responseCode = "403", description = "이용 제한 계정")
+	@ApiResponse(responseCode = "404", description = "채팅방 접근 불가")
+	@PutMapping("/{roomId}/views/{viewId}")
+	ResponseEntity<Void> refreshView(@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("roomId") long roomId, @PathVariable("viewId") UUID viewId);
+
+	@Operation(operationId = "clearChatView", summary = "현재 기기 열람 상태 해제", security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "204", description = "열람 상태 해제 완료")
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 세션")
+	@DeleteMapping("/views/{viewId}")
+	ResponseEntity<Void> clearView(@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("viewId") UUID viewId);
 	@Operation(operationId = "reportChatMessage", summary = "채팅 메시지 신고 접수",
 			security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "201", description = "신고 접수")
@@ -99,9 +135,22 @@ public interface ChatApi {
 	@ApiResponse(responseCode = "204", description = "퇴장 완료")
 	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "404", description = "CHAT_ROOM_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@ApiResponse(responseCode = "409", description = "CHAT_ROOM_LEAVE_UNSUPPORTED", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "409", description = "CHAT_ROOM_LEAVE_UNSUPPORTED / CHAT_ROOM_LEAVE_STATE_CHANGED", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@DeleteMapping("/{roomId}/participants/me")
 	ResponseEntity<Void> leaveOfficialRoom(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("roomId") long roomId,
+			@RequestParam(name = "expectedClosure", required = false) Boolean expectedClosure);
+
+	@Operation(operationId = "previewOfficialChatLeave", summary = "공식 채팅방 퇴장 전 종료 여부 확인",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "200", description = "현재 퇴장 결과",
+			content = @Content(schema = @Schema(implementation = ChatResponse.LeavePreview.class)))
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN")
+	@ApiResponse(responseCode = "404", description = "CHAT_ROOM_NOT_FOUND")
+	@ApiResponse(responseCode = "409", description = "CHAT_ROOM_LEAVE_UNSUPPORTED")
+	@GetMapping("/{roomId}/participants/me/leave-preview")
+	ResponseEntity<ChatResponse.LeavePreview> previewOfficialRoomLeave(
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@PathVariable("roomId") long roomId);
 
@@ -151,7 +200,9 @@ public interface ChatApi {
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@PathVariable("roomId") long roomId,
 			@Parameter(description = "마지막으로 받은 메시지 ID 또는 직전 응답의 nextAfterMessageId")
-			@RequestParam("afterMessageId") long afterMessageId);
+			@RequestParam("afterMessageId") long afterMessageId,
+			@Parameter(description = "삭제 상태를 확인할 메시지 ID. 최대 50개")
+			@RequestParam(name = "knownMessageIds", required = false) List<Long> knownMessageIds);
 
 	@Operation(operationId = "deleteChatMessageForEveryone", summary = "채팅 메시지 모두에게 삭제",
 			description = "현재 참여 구간의 본인 메시지를 최초 전송 후 24시간 이내에 삭제한다.",

@@ -11,6 +11,7 @@ import com.domeet.backend.domain.chat.entity.ChatRoomType;
 import com.domeet.backend.domain.chat.repository.ChatMessageRepository;
 import com.domeet.backend.domain.chat.repository.ChatMessageImageRepository;
 import com.domeet.backend.domain.chat.repository.ChatReadPositionRepository;
+import com.domeet.backend.domain.chat.repository.ChatViewPresenceRepository;
 import com.domeet.backend.domain.chat.repository.GroupChatMemberRepository;
 import com.domeet.backend.domain.chat.repository.GroupChatRoomRepository;
 import com.domeet.backend.domain.group.enums.GroupStatus;
@@ -58,12 +59,13 @@ public class ChatMessageService {
 	private final OfficialChatClosureService closure;
 	private final ChatMessageImageRepository images;
 	private final ReportService reports;
+	private final ChatViewPresenceRepository presence;
 
 	public ChatMessageService(LoginSessionService sessions, GroupChatRoomRepository rooms, GroupRepository groups,
 			GroupMemberRepository groupMembers, GroupChatMemberRepository participants, ChatMessageRepository messages,
 			ChatReadPositionRepository readPositions, DatabaseClock clock, MatchRequestRepository matchRequests,
 			NotificationService notifications, OfficialChatClosureService closure, ChatMessageImageRepository images,
-			ReportService reports) {
+			ReportService reports, ChatViewPresenceRepository presence) {
 		this.sessions = sessions;
 		this.rooms = rooms;
 		this.groups = groups;
@@ -77,6 +79,34 @@ public class ChatMessageService {
 		this.closure = closure;
 		this.images = images;
 		this.reports = reports;
+		this.presence = presence;
+	}
+
+	@Transactional
+	public void refreshView(String authorization, long roomId, UUID viewId) {
+		var access = lockActiveParticipation(authorization, roomId);
+		var session = sessions.requireDeviceSession(authorization, access.now());
+		presence.refresh(session.sessionId(), access.participant().getId(), viewId, access.now().plusSeconds(30));
+	}
+
+	@Transactional
+	public void clearView(String authorization, UUID viewId) {
+		var session = sessions.requireDeviceSession(authorization, clock.statementTime());
+		presence.clear(session.sessionId(), viewId);
+	}
+
+	@Transactional
+	public boolean isPushMuted(String authorization, long roomId) {
+		var access = lockActiveParticipation(authorization, roomId);
+		return notifications.isChatMuted(access.participant().getUserId(), roomId);
+	}
+
+	@Transactional
+	public void changePushMuted(String authorization, long roomId, boolean muted) {
+		// Account withdrawal locks the account before changing group membership.
+		sessions.lockMemberSession(authorization);
+		var access = lockActiveParticipation(authorization, roomId);
+		notifications.changeChatMuted(access.participant().getUserId(), roomId, muted, access.now());
 	}
 
 	@Transactional
@@ -94,7 +124,11 @@ public class ChatMessageService {
 		var access = lockActiveParticipation(authorization, roomId);
 		long participantId = access.participant().getId();
 		var message = messages.findByChatRoomIdAndSenderParticipantIdAndClientMessageId(roomId, participantId, clientMessageId)
-				.orElseGet(() -> messages.save(new ChatMessage(roomId, participantId, clientMessageId, content, access.now())));
+				.orElseGet(() -> {
+					var created = messages.save(new ChatMessage(roomId, participantId, clientMessageId, content, access.now()));
+					notifyNewMessage(access, created);
+					return created;
+				});
 		if (message.isDeleted()) {
 			throw new CustomException(ErrorCode.CHAT_MESSAGE_DELETED);
 		}
@@ -130,8 +164,17 @@ public class ChatMessageService {
 			for (short position = 1; position <= normalized.size(); position++) {
 				images.save(new ChatMessageImage(message.getId(), position, normalized.get(position - 1), access.now()));
 			}
+			notifyNewMessage(access, message);
 		}
 		return new SentPhoto(message.getId(), roomId, clientMessageId, message.getImageCount(), message.getCreatedAt());
+	}
+
+	private void notifyNewMessage(WriteAccess access, ChatMessage message) {
+		long roomId = access.room().getId();
+		var viewing = new java.util.HashSet<>(presence.findViewingUserIds(roomId, access.now()));
+		var recipients = participants.findMessageNotificationRecipients(roomId, access.participant().getUserId(), access.now())
+				.stream().filter(userId -> !viewing.contains(userId)).toList();
+		notifications.recordNewMessage(message.getId(), roomId, recipients, access.now());
 	}
 
 	@Transactional(readOnly = true)
@@ -185,19 +228,32 @@ public class ChatMessageService {
 	}
 
 	@Transactional
-	public void leaveOfficialRoom(String authorization, long roomId) {
+	public boolean wouldCloseOnLeave(String authorization, long roomId) {
+		return wouldCloseOnLeave(lockActiveParticipation(authorization, roomId));
+	}
+
+	@Transactional
+	public void leaveOfficialRoom(String authorization, long roomId, Boolean expectedClosure) {
 		var access = lockActiveParticipation(authorization, roomId);
+		boolean closesRoom = wouldCloseOnLeave(access);
+		if (expectedClosure != null && expectedClosure != closesRoom) {
+			throw new CustomException(ErrorCode.CHAT_ROOM_LEAVE_STATE_CHANGED);
+		}
+		if (closesRoom) {
+			closure.close(access.room(), access.match(), access.now());
+		}
+		access.participant().leave(access.now(), ChatLeaveReason.VOLUNTARY);
+	}
+
+	private boolean wouldCloseOnLeave(WriteAccess access) {
 		var match = access.match();
 		if (match == null) {
 			throw new CustomException(ErrorCode.CHAT_ROOM_LEAVE_UNSUPPORTED);
 		}
-		var participant = access.participant();
-		long userId = participant.getUserId();
-		if (participants.countActiveParticipantsFromGroupExcluding(roomId, match.getRequesterGroupId(), userId) == 0
-				|| participants.countActiveParticipantsFromGroupExcluding(roomId, match.getTargetGroupId(), userId) == 0) {
-			closure.close(access.room(), match, access.now());
-		}
-		participant.leave(access.now(), ChatLeaveReason.VOLUNTARY);
+		long userId = access.participant().getUserId();
+		long roomId = access.room().getId();
+		return participants.countActiveParticipantsFromGroupExcluding(roomId, match.getRequesterGroupId(), userId) == 0
+				|| participants.countActiveParticipantsFromGroupExcluding(roomId, match.getTargetGroupId(), userId) == 0;
 	}
 
 	@Transactional
@@ -284,16 +340,19 @@ public class ChatMessageService {
 
 	@Transactional(readOnly = true)
 	public History listHistory(String authorization, long roomId, String cursor) {
-		long userId = sessions.requireActiveMember(authorization);
+		Instant now = clock.statementTime();
+		long userId = sessions.requireActiveMember(authorization, now);
 		var before = cursor == null ? new HistoryCursor(Instant.EPOCH, 0) : decodeCursor(roomId, cursor);
 		var rows = messages.findVisibleHistory(roomId, userId, GroupStatus.ACTIVE, cursor == null,
 				before.createdAt(), before.id(), PageRequest.of(0, HISTORY_PAGE_SIZE + 1));
-		return historyPage(roomId, rows);
+		Long firstUnreadMessageId = rows.isEmpty() ? null : rows.getFirst().getFirstUnreadMessageId();
+		return historyPage(roomId, rows, now, firstUnreadMessageId);
 	}
 
 	@Transactional(readOnly = true)
 	public History search(String authorization, long roomId, String keyword, String cursor) {
-		long userId = sessions.requireActiveMember(authorization);
+		Instant now = clock.statementTime();
+		long userId = sessions.requireActiveMember(authorization, now);
 		String query = keyword.strip();
 		if (query.isEmpty() || query.codePointCount(0, query.length()) > 100 || query.indexOf(0) >= 0) {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
@@ -301,39 +360,43 @@ public class ChatMessageService {
 		var before = cursor == null ? new HistoryCursor(Instant.EPOCH, 0) : decodeCursor(roomId, cursor);
 		var rows = messages.findSearchResults(roomId, userId, GroupStatus.ACTIVE, query, cursor == null,
 				before.createdAt(), before.id(), PageRequest.of(0, HISTORY_PAGE_SIZE + 1));
-		return historyPage(roomId, rows);
+		return historyPage(roomId, rows, now, null);
 	}
 
 	@Transactional(readOnly = true)
 	public HistoryMessage searchSource(String authorization, long roomId, long messageId) {
-		long userId = sessions.requireActiveMember(authorization);
+		Instant now = clock.statementTime();
+		long userId = sessions.requireActiveMember(authorization, now);
 		var row = messages.findSearchSource(roomId, userId, GroupStatus.ACTIVE, messageId)
 				.orElseThrow(() -> new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND));
 		if (row.getId() == null) {
 			throw new CustomException(ErrorCode.CHAT_MESSAGE_NOT_FOUND);
 		}
-		return historyMessage(row);
+		return historyMessage(row, now);
 	}
 
-	private History historyPage(long roomId, List<ChatMessageRepository.HistoryRow> rows) {
+	private History historyPage(long roomId, List<? extends ChatMessageRepository.HistoryRow> rows, Instant now,
+			Long firstUnreadMessageId) {
 		if (rows.isEmpty()) {
 			throw new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND);
 		}
 		if (rows.getFirst().getId() == null) {
-			return new History(List.of(), null);
+			return new History(List.of(), null, null);
 		}
 		var items = rows.stream().limit(HISTORY_PAGE_SIZE)
-				.map(this::historyMessage)
+				.map(row -> historyMessage(row, now))
 				.toList();
 		var last = items.getLast();
 		String nextCursor = rows.size() > HISTORY_PAGE_SIZE ? encodeCursor(roomId, last.createdAt(), last.id()) : null;
-		return new History(items, nextCursor);
+		return new History(items, nextCursor, firstUnreadMessageId);
 	}
 
 	@Transactional(readOnly = true)
-	public MessageSync syncAfter(String authorization, long roomId, long afterMessageId) {
-		long userId = sessions.requireActiveMember(authorization);
-		if (afterMessageId <= 0) {
+	public MessageSync syncAfter(String authorization, long roomId, long afterMessageId, List<Long> knownMessageIds) {
+		Instant now = clock.statementTime();
+		long userId = sessions.requireActiveMember(authorization, now);
+		if (afterMessageId <= 0 || (knownMessageIds != null && (knownMessageIds.size() > 50
+				|| knownMessageIds.stream().anyMatch(id -> id == null || id <= 0)))) {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
 		var rows = messages.findMessagesAfter(roomId, userId, GroupStatus.ACTIVE, afterMessageId,
@@ -344,18 +407,22 @@ public class ChatMessageService {
 		if (rows.getFirst().getAnchorId() == null) {
 			throw new CustomException(ErrorCode.CHAT_MESSAGE_NOT_FOUND);
 		}
+		List<Long> deletedIds = knownMessageIds == null || knownMessageIds.isEmpty() ? List.of()
+				: messages.findVisibleDeletedIds(roomId, userId, GroupStatus.ACTIVE, knownMessageIds);
 		if (rows.getFirst().getId() == null) {
-			return new MessageSync(List.of(), null);
+			return new MessageSync(List.of(), null, deletedIds);
 		}
-		var items = rows.stream().limit(HISTORY_PAGE_SIZE).map(this::historyMessage).toList();
+		var items = rows.stream().limit(HISTORY_PAGE_SIZE).map(row -> historyMessage(row, now)).toList();
 		Long nextAfterMessageId = rows.size() > HISTORY_PAGE_SIZE ? items.getLast().id() : null;
-		return new MessageSync(items, nextAfterMessageId);
+		return new MessageSync(items, nextAfterMessageId, deletedIds);
 	}
 
-	private HistoryMessage historyMessage(ChatMessageRepository.HistoryRow row) {
+	private HistoryMessage historyMessage(ChatMessageRepository.HistoryRow row, Instant now) {
+		boolean canDelete = row.getOwnMessage() && !row.getDeleted()
+				&& !now.isAfter(row.getCreatedAt().plus(DELETION_WINDOW));
 		return new HistoryMessage(row.getId(), row.getSenderUserId(),
 				row.getContent() == null ? ChatMessage.DELETED_CONTENT : row.getContent(), row.getCreatedAt(),
-				row.getUnreadParticipantCount(), row.getImageCount());
+				row.getUnreadParticipantCount(), row.getImageCount(), row.getDeleted(), canDelete);
 	}
 
 	private HistoryCursor decodeCursor(long roomId, String cursor) {
@@ -388,13 +455,13 @@ public class ChatMessageService {
 	private record HistoryCursor(Instant createdAt, long id) {
 	}
 
-	public record History(List<HistoryMessage> messages, String nextCursor) {
+	public record History(List<HistoryMessage> messages, String nextCursor, Long firstUnreadMessageId) {
 	}
 
-	public record MessageSync(List<HistoryMessage> messages, Long nextAfterMessageId) {
+	public record MessageSync(List<HistoryMessage> messages, Long nextAfterMessageId, List<Long> deletedMessageIds) {
 	}
 
-	public record HistoryMessage(long id, long senderUserId, String content, Instant createdAt, long unreadParticipantCount,
-			int imageCount) {
+	public record HistoryMessage(long id, Long senderUserId, String content, Instant createdAt, long unreadParticipantCount,
+			int imageCount, boolean deleted, boolean canDelete) {
 	}
 }

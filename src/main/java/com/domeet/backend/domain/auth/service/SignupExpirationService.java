@@ -31,7 +31,7 @@ public class SignupExpirationService {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void removeLockedPendingSignup(long userId) {
 		// Clear the expired user's files before deleting the row so failed I/O can be retried.
-		photos.removeExpiredSignupPhotos(userId);
+		photos.removeMemberPhotos(userId);
 		progress.deletePendingProgress(userId);
 		progress.deletePendingSocialAccounts(userId);
 		if (progress.deletePendingUser(userId) != 1) {

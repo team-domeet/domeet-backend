@@ -10,6 +10,23 @@ public final class MatchingResponse {
 	private MatchingResponse() {
 	}
 
+	@Schema(name = "MyActiveMatchVotesResponse")
+	public record ActiveVotes(@Schema(description = "미투표 우선, 마감 임박순의 진행 중 투표") List<ActiveVote> votes) {
+	}
+
+	@Schema(name = "MyActiveMatchVoteItem")
+	public record ActiveVote(
+			@Schema(description = "매칭 요청 ID") long matchRequestId,
+			@Schema(description = "신청 그룹 ID") long requesterGroupId,
+			@Schema(description = "신청 그룹명") String requesterGroupName,
+			@Schema(description = "대상 그룹 ID") long targetGroupId,
+			@Schema(description = "대상 그룹명") String targetGroupName,
+			@Schema(description = "매칭 요청 상태") MatchRequestStatus status,
+			@Schema(description = "본인의 유효 투표 제출 여부") boolean hasVoted,
+			@Schema(description = "마감 시각") Instant expiresAt,
+			@Schema(description = "서버 조회 시 남은 초") long remainingSeconds) {
+	}
+
 	@Schema(name = "MatchRequestCreatedResponse")
 	public record Created(
 			@Schema(description = "생성된 매칭 요청 ID", requiredMode = Schema.RequiredMode.REQUIRED) long matchRequestId,
@@ -29,6 +46,7 @@ public final class MatchingResponse {
 			@Schema(description = "매칭 요청 상태", requiredMode = Schema.RequiredMode.REQUIRED) MatchRequestStatus status,
 			@Schema(description = "현재 로그인 사용자의 유효한 선택. 미투표 또는 자격 무효 시 null", nullable = true,
 					requiredMode = Schema.RequiredMode.REQUIRED) MatchVoteChoice myChoice,
+			@Schema(description = "현재 로그인 사용자의 투표 제출 및 변경 가능 여부", requiredMode = Schema.RequiredMode.REQUIRED) boolean canVote,
 			@Schema(description = "DB 현재 시각 기준 투표 마감까지 남은 초. 종료 또는 마감 후 0", requiredMode = Schema.RequiredMode.REQUIRED) long remainingSeconds,
 			@Schema(description = "그룹별 투표 합계", requiredMode = Schema.RequiredMode.REQUIRED) List<VoteGroupStatus> groups) {
 	}

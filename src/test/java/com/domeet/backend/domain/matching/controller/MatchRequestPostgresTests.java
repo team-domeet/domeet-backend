@@ -6,6 +6,10 @@ import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.group.service.GroupChatCreator;
 import com.domeet.backend.domain.matching.service.MatchExpirationService;
 import com.domeet.backend.domain.matching.service.MatchVoteReminderService;
+import com.domeet.backend.domain.notification.client.FcmPushClient;
+import com.domeet.backend.domain.notification.repository.PushDeliveryRepository;
+import com.domeet.backend.domain.notification.service.PushDeliveryService;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
@@ -28,13 +32,22 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -43,7 +56,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {"spring.datasource.hikari.maximum-pool-size=2", "domeet.matching.expiration.initial-delay-ms=3600000", "domeet.matching.expiration.fixed-delay-ms=3600000", "domeet.group.mock.allowed-user-ids=920000001,920000002,920000003,920000004,920000005,920000006,920000007,920000008,920000009,920000010,920000011,920000012,920000013,920000014,920000015,920000016,920000017,920000018,920000019,920000020"})
+@SpringBootTest(properties = {"spring.datasource.hikari.maximum-pool-size=2", "domeet.matching.expiration.initial-delay-ms=3600000", "domeet.matching.expiration.fixed-delay-ms=3600000", "domeet.notification.fcm-enabled=true", "domeet.notification.fcm-initial-delay-ms=3600000", "domeet.group.mock.allowed-user-ids=920000001,920000002,920000003,920000004,920000005,920000006,920000007,920000008,920000009,920000010,920000011,920000012,920000013,920000014,920000015,920000016,920000017,920000018,920000019,920000020"})
 @AutoConfigureMockMvc
 @ActiveProfiles("group-mock")
 class MatchRequestPostgresTests {
@@ -64,6 +77,93 @@ class MatchRequestPostgresTests {
 	MatchExpirationService expirations;
 	@Autowired
 	MatchVoteReminderService reminders;
+	@Autowired
+	PushDeliveryService pushDelivery;
+	@Autowired
+	PushDeliveryRepository pushDeliveries;
+	@Autowired
+	PlatformTransactionManager transactionManager;
+	@MockitoBean
+	FcmPushClient fcm;
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void pushSettingsSkipQueuedAndNewPushesWhileKeepingInboxAndUnreadCounts(boolean official) throws Exception {
+		long groupId = createGroup(FIRST_USER_ID);
+		addMember(groupId, FIRST_USER_ID);
+		addMember(groupId, FIRST_USER_ID + 1);
+		long roomId;
+		long receiverId;
+		if (official) {
+			long target = createGroup(FIRST_USER_ID + 3);
+			addMember(target, FIRST_USER_ID + 3);
+			addMember(target, FIRST_USER_ID + 4);
+			long matchId = createMatchRequest(target, FIRST_USER_ID);
+			castVote(matchId, FIRST_USER_ID, "APPROVE").andExpect(status().isCreated());
+			castVote(matchId, FIRST_USER_ID + 3, "APPROVE").andExpect(status().isCreated());
+			roomId = jdbc.sql("SELECT id FROM group_chat_rooms WHERE match_request_id=:id")
+					.param("id", matchId).query(Long.class).single();
+			receiverId = FIRST_USER_ID + 3;
+		} else {
+			chats.create(groupId, FIRST_USER_ID);
+			roomId = jdbc.sql("SELECT id FROM group_chat_rooms WHERE group_id=:id")
+					.param("id", groupId).query(Long.class).single();
+			receiverId = FIRST_USER_ID + 1;
+			jdbc.sql("""
+					INSERT INTO group_chat_members (chat_room_id,user_id,joined_at,created_at)
+					VALUES (:room,:user,statement_timestamp(),statement_timestamp())
+					""").param("room", roomId).param("user", receiverId).update();
+		}
+		registerMatchPushDevice(receiverId, "settings-device");
+		String receiver = authorization(receiverId);
+		String otherDevice = authorization(receiverId);
+		String sender = authorization(FIRST_USER_ID);
+		String globalPath = "/api/v1/notifications/push-settings";
+		String roomPath = "/api/v1/chat-rooms/{roomId}/push-settings";
+		mvc.perform(get(globalPath).header("Authorization", receiver)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.pushEnabled").value(true));
+		mvc.perform(get(roomPath, roomId).header("Authorization", receiver)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.pushMuted").value(false));
+		mvc.perform(put(roomPath, roomId).header("Authorization", authorization(FIRST_USER_ID + 2))
+				.contentType("application/json").content("{\"pushMuted\":true}")).andExpect(status().isNotFound());
+		mvc.perform(put(globalPath).header("Authorization", receiver).contentType("application/json").content("{}"))
+				.andExpect(status().isBadRequest());
+
+		sendSettingsMessage(roomId, sender);
+		mvc.perform(put(globalPath).header("Authorization", receiver).contentType("application/json").content("{\"pushEnabled\":false}"))
+				.andExpect(status().isNoContent());
+		mvc.perform(get(globalPath).header("Authorization", otherDevice)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.pushEnabled").value(false));
+		pushDelivery.deliverPending();
+		sendSettingsMessage(roomId, sender);
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM notification_push_deliveries").query(Integer.class).single());
+		mvc.perform(put(globalPath).header("Authorization", receiver).contentType("application/json").content("{\"pushEnabled\":true}"))
+				.andExpect(status().isNoContent());
+		sendSettingsMessage(roomId, sender);
+		mvc.perform(put(roomPath, roomId).header("Authorization", receiver).contentType("application/json").content("{\"pushMuted\":true}"))
+				.andExpect(status().isNoContent());
+		mvc.perform(get(roomPath, roomId).header("Authorization", otherDevice)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.pushMuted").value(true));
+		pushDelivery.deliverPending();
+		sendSettingsMessage(roomId, sender);
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM notification_push_deliveries").query(Integer.class).single());
+		verify(fcm, times(0)).send(eq("settings-device"), anyLong(), anyString(), anyString(), anyLong());
+		mvc.perform(put(roomPath, roomId).header("Authorization", receiver).contentType("application/json").content("{\"pushMuted\":false}"))
+				.andExpect(status().isNoContent());
+		sendSettingsMessage(roomId, sender);
+		pushDelivery.deliverPending();
+		verify(fcm).send(eq("settings-device"), anyLong(), anyString(), anyString(), anyLong());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", receiver)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.notifications.length()").value(official ? 7 : 5));
+		mvc.perform(get("/api/v1/chat-rooms").header("Authorization", receiver)).andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].unreadCount").value(5));
+	}
+
+	private void sendSettingsMessage(long roomId, String sender) throws Exception {
+		mvc.perform(post("/api/v1/chat-rooms/{roomId}/messages", roomId).header("Authorization", sender)
+				.contentType("application/json").content("{\"clientMessageId\":\"" + UUID.randomUUID() + "\",\"content\":\"fixture\"}"))
+				.andExpect(status().isCreated());
+	}
 
 	@Test
 	void temporaryRestrictionInvalidatesVotesAndOnlyFutureVotesAreAvailableAfterRelease() throws Exception {
@@ -119,6 +219,90 @@ class MatchRequestPostgresTests {
 				.param("id", existing).query(String.class).single());
 		long after = createMatchRequest(thirdTarget, FIRST_USER_ID);
 		castVote(after, restrictedUser, "APPROVE").andExpect(status().isCreated());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void deliversChatPushOnlyWhileRecipientCanAccessMessageAndIsNotViewing(boolean official) throws Exception {
+		long requester = createGroup(FIRST_USER_ID);
+		addMember(requester, FIRST_USER_ID);
+		addMember(requester, FIRST_USER_ID + 1);
+		long target = createGroup(FIRST_USER_ID + 2);
+		addMember(target, FIRST_USER_ID + 2);
+		addMember(target, FIRST_USER_ID + 3);
+		long roomId;
+		long recipientId;
+		if (official) {
+			long matchId = createMatchRequest(target, FIRST_USER_ID);
+			castVote(matchId, FIRST_USER_ID, "APPROVE").andExpect(status().isCreated());
+			castVote(matchId, FIRST_USER_ID + 2, "APPROVE").andExpect(status().isCreated());
+			roomId = jdbc.sql("SELECT id FROM group_chat_rooms WHERE match_request_id=:id")
+					.param("id", matchId).query(Long.class).single();
+			recipientId = FIRST_USER_ID + 2;
+		} else {
+			chats.create(requester, FIRST_USER_ID);
+			roomId = jdbc.sql("SELECT id FROM group_chat_rooms WHERE group_id=:id")
+					.param("id", requester).query(Long.class).single();
+			recipientId = FIRST_USER_ID + 1;
+			jdbc.sql("""
+					INSERT INTO group_chat_members (chat_room_id,user_id,joined_at,created_at)
+					VALUES (:room,:user,statement_timestamp(),statement_timestamp())
+					""").param("room", roomId).param("user", recipientId).update();
+		}
+		registerMatchPushDevice(recipientId, "chat-device");
+		String viewer = authorization(recipientId);
+		String sender = authorization(FIRST_USER_ID);
+		String path = "/api/v1/chat-rooms/{roomId}/messages";
+		for (int round = 0; round < 3; round++) {
+			var sent = mvc.perform(post(path, roomId).header("Authorization", sender)
+					.contentType("application/json").content("{\"clientMessageId\":\"" + UUID.randomUUID() + "\",\"content\":\"fixture\"}"))
+					.andExpect(status().isCreated()).andReturn();
+			long messageId = tools.jackson.databind.json.JsonMapper.shared().readTree(sent.getResponse().getContentAsString()).path("id").asLong();
+			if (round == 0) {
+				pushDelivery.deliverPending();
+			} else if (round == 1) {
+				UUID view = UUID.randomUUID();
+				mvc.perform(put("/api/v1/chat-rooms/{roomId}/views/{viewId}", roomId, view).header("Authorization", viewer))
+						.andExpect(status().isNoContent());
+				pushDelivery.deliverPending();
+				mvc.perform(delete("/api/v1/chat-rooms/views/{viewId}", view).header("Authorization", viewer))
+						.andExpect(status().isNoContent());
+			} else {
+				mvc.perform(delete(path + "/{messageId}", roomId, messageId).header("Authorization", sender))
+						.andExpect(status().isNoContent());
+				pushDelivery.deliverPending();
+			}
+		}
+		verify(fcm, times(1)).send(eq("chat-device"), anyLong(), anyString(), anyString(), anyLong());
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM notification_push_deliveries").query(Integer.class).single());
+	}
+
+	@Test
+	void deliversMatchPushAndSkipsReminderAfterVoting() throws Exception {
+		long requester = createGroup(FIRST_USER_ID);
+		addMember(requester, FIRST_USER_ID);
+		addMember(requester, FIRST_USER_ID + 1);
+		long target = createGroup(FIRST_USER_ID + 2);
+		addMember(target, FIRST_USER_ID + 2);
+		addMember(target, FIRST_USER_ID + 3);
+		mvc.perform(put("/api/v1/notifications/push-token").header("Authorization", authorization(FIRST_USER_ID))
+				.contentType("application/json").content("{\"token\":\"match-device\",\"platform\":\"ANDROID\"}"))
+				.andExpect(status().isNoContent());
+		when(fcm.send(eq("match-device"), anyLong(), anyString(), anyString(), anyLong()))
+				.thenReturn(new FcmPushClient.Result(FcmPushClient.Outcome.SENT, Duration.ZERO));
+		long id = createMatchRequest(target, FIRST_USER_ID);
+		pushDelivery.deliverPending();
+		verify(fcm).send(eq("match-device"), anyLong(), anyString(), anyString(), anyLong());
+		jdbc.sql("UPDATE match_requests SET expires_at=statement_timestamp()+interval '3 hours' WHERE id=:id")
+				.param("id", id).update();
+		assertEquals(1, reminders.remindDueVotes());
+		castVote(id, FIRST_USER_ID, "APPROVE").andExpect(status().isCreated());
+		pushDelivery.deliverPending();
+		verify(fcm).send(eq("match-device"), anyLong(), anyString(), anyString(), anyLong());
+		castVote(id, FIRST_USER_ID + 2, "APPROVE").andExpect(status().isCreated());
+		pushDelivery.deliverPending();
+		verify(fcm, times(2)).send(eq("match-device"), anyLong(), anyString(), anyString(), anyLong());
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM notification_push_deliveries").query(Integer.class).single());
 	}
 
 	@Test
@@ -214,6 +398,7 @@ class MatchRequestPostgresTests {
 				.andExpect(jsonPath("$.matchRequestId").value(requestId))
 				.andExpect(jsonPath("$.status").value("VOTING"))
 				.andExpect(jsonPath("$.myChoice").value("APPROVE"))
+				.andExpect(jsonPath("$.canVote").value(true))
 				.andExpect(jsonPath("$.groups.length()").value(2))
 				.andExpect(jsonPath("$.groups[0].groupId").value(requesterGroup))
 				.andExpect(jsonPath("$.groups[0].eligibleVoterCount").value(2))
@@ -231,6 +416,58 @@ class MatchRequestPostgresTests {
 		assertFalse(response.contains("userId"));
 		assertFalse(response.contains("voter"));
 		assertFalse(response.contains("\"REJECT\""));
+	}
+
+	@Test
+	void listsAccessibleActiveVotesWithUnvotedFirstAndEarliestDeadlineNext() throws Exception {
+		long requester = createGroup(FIRST_USER_ID);
+		addMember(requester, FIRST_USER_ID);
+		addMember(requester, FIRST_USER_ID + 1);
+		var requestIds = new java.util.ArrayList<Long>();
+		for (int index = 0; index < 4; index++) {
+			long leader = FIRST_USER_ID + 2L + index * 2;
+			long target = createGroup(leader);
+			addMember(target, leader);
+			addMember(target, leader + 1);
+			requestIds.add(createMatchRequest(target, FIRST_USER_ID));
+		}
+		long voted = requestIds.get(0);
+		long later = requestIds.get(1);
+		long earlier = requestIds.get(2);
+		long expired = requestIds.get(3);
+		jdbc.sql("""
+				UPDATE match_requests SET expires_at = CASE id
+				  WHEN :voted THEN statement_timestamp()+interval '1 hour'
+				  WHEN :earlier THEN statement_timestamp()+interval '2 hours'
+				  WHEN :later THEN statement_timestamp()+interval '3 hours' END
+				WHERE id IN (:voted,:earlier,:later)
+				""").param("voted", voted).param("earlier", earlier).param("later", later).update();
+		jdbc.sql("UPDATE match_requests SET started_at=now()-interval '25 hours', expires_at=now()-interval '1 second' WHERE id=:id")
+				.param("id", expired).update();
+		String authorization = authorization(FIRST_USER_ID);
+		mvc.perform(post(votePath(voted)).header("Authorization", authorization)
+				.contentType("application/json").content("{\"choice\":\"REJECT\"}"))
+				.andExpect(status().isCreated());
+
+		String path = "/api/v1/users/me/active-match-votes";
+		mvc.perform(get(path)).andExpect(status().isUnauthorized());
+		mvc.perform(get(path).header("Authorization", authorization(FIRST_USER_ID + 12)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.votes").isEmpty());
+		mvc.perform(get(path).header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(jsonPath("$.votes.length()").value(3))
+				.andExpect(jsonPath("$.votes[0].matchRequestId").value(earlier))
+				.andExpect(jsonPath("$.votes[1].matchRequestId").value(later))
+				.andExpect(jsonPath("$.votes[2].matchRequestId").value(voted))
+				.andExpect(jsonPath("$.votes[2].hasVoted").value(true))
+				.andExpect(jsonPath("$.votes[0].hasVoted").value(false))
+				.andExpect(jsonPath("$.votes[0].requesterGroupName").isString())
+				.andExpect(jsonPath("$.votes[0].targetGroupName").isString())
+				.andExpect(jsonPath("$.votes[0].myChoice").doesNotExist());
+		jdbc.sql("UPDATE group_members SET left_at=now(), leave_reason='LEFT' WHERE group_id=:group AND user_id=:user AND left_at IS NULL")
+				.param("group", requester).param("user", FIRST_USER_ID + 1).update();
+		mvc.perform(get(path).header("Authorization", authorization(FIRST_USER_ID + 1)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.votes").isEmpty());
 	}
 
 	@Test
@@ -295,6 +532,7 @@ class MatchRequestPostgresTests {
 				.andExpect(status().isOk()).andReturn();
 		var json = tools.jackson.databind.json.JsonMapper.shared().readTree(result.getResponse().getContentAsString());
 		assertTrue(json.get("myChoice").isNull());
+		assertFalse(json.get("canVote").asBoolean());
 	}
 
 	@Test
@@ -336,6 +574,7 @@ class MatchRequestPostgresTests {
 		mvc.perform(get(voteStatusPath(requestId)).header("Authorization", authorization(FIRST_USER_ID)))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("FAILED"))
+				.andExpect(jsonPath("$.canVote").value(false))
 				.andExpect(jsonPath("$.remainingSeconds").value(0))
 				.andExpect(jsonPath("$.groups[0].eligibleVoterCount").value(2))
 				.andExpect(jsonPath("$.groups[0].pendingCount").value(2));
@@ -349,6 +588,7 @@ class MatchRequestPostgresTests {
 		long dueTarget = createGroup(FIRST_USER_ID + 2);
 		addMember(dueTarget, FIRST_USER_ID + 2);
 		addMember(dueTarget, FIRST_USER_ID + 3);
+		registerMatchPushDevice(FIRST_USER_ID + 2, "expired-device");
 		long dueRequest = createMatchRequest(dueTarget, FIRST_USER_ID);
 		castVote(dueRequest, FIRST_USER_ID + 1, "APPROVE").andExpect(status().isCreated());
 		jdbc.sql("UPDATE match_requests SET expires_at=statement_timestamp() WHERE id=:id")
@@ -367,6 +607,10 @@ class MatchRequestPostgresTests {
 				.param("id", dueRequest).query(Integer.class).single());
 		assertEquals("VOTING", matchRequestStatus(futureRequest));
 		assertEquals(0, expirations.expireDueRequests());
+		pushDelivery.deliverPending();
+		verify(fcm).send(eq("expired-device"), anyLong(),
+				eq(com.domeet.backend.domain.notification.entity.NotificationType.MATCH_EXPIRED.title()), anyString(), anyLong());
+		verify(fcm, times(1)).send(eq("expired-device"), anyLong(), anyString(), anyString(), anyLong());
 		assertEquals(4, jdbc.sql("""
 				SELECT count(*) FROM notifications n JOIN notification_events e ON e.id=n.event_id
 				WHERE e.event_key='MATCH_EXPIRED:' || :id AND n.target_id IS NULL
@@ -442,7 +686,8 @@ class MatchRequestPostgresTests {
 				.param("id", requestId).update();
 
 		MvcResult futureExpiry = mvc.perform(get(voteStatusPath(requestId)).header("Authorization", authorization(FIRST_USER_ID)))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("VOTING")).andReturn();
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("VOTING"))
+				.andExpect(jsonPath("$.canVote").value(true)).andReturn();
 		long remainingSeconds = tools.jackson.databind.json.JsonMapper.shared()
 				.readTree(futureExpiry.getResponse().getContentAsString()).path("remainingSeconds").asLong();
 		assertTrue(remainingSeconds > 0 && remainingSeconds <= 30);
@@ -451,6 +696,7 @@ class MatchRequestPostgresTests {
 				.param("id", requestId).update();
 		mvc.perform(get(voteStatusPath(requestId)).header("Authorization", authorization(FIRST_USER_ID)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("VOTING"))
+				.andExpect(jsonPath("$.canVote").value(false))
 				.andExpect(jsonPath("$.remainingSeconds").value(0));
 		assertEquals("VOTING", jdbc.sql("SELECT status FROM match_requests WHERE id=:id")
 				.param("id", requestId).query(String.class).single());
@@ -654,6 +900,9 @@ class MatchRequestPostgresTests {
 		String sender = authorization(FIRST_USER_ID);
 		String departing = authorization(FIRST_USER_ID + 4);
 		String path = "/api/v1/chat-rooms/{roomId}/participants/me";
+		String previewPath = path + "/leave-preview";
+		mvc.perform(get(previewPath, roomId).header("Authorization", departing))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.closesRoom").value(false));
 
 		mvc.perform(post("/api/v1/chat-rooms/{roomId}/messages", roomId).header("Authorization", sender)
 						.contentType("application/json")
@@ -700,6 +949,16 @@ class MatchRequestPostgresTests {
 
 		String invitePath = "/api/v1/chat-rooms/{roomId}/participants/{userId}";
 		long targetUserId = FIRST_USER_ID + 4;
+		mvc.perform(put("/api/v1/notifications/push-token").header("Authorization", departing)
+				.contentType("application/json").content("{\"token\":\"reinvite-device\",\"platform\":\"ANDROID\"}"))
+				.andExpect(status().isNoContent());
+		String secondDevice = authorization(targetUserId);
+		mvc.perform(put("/api/v1/notifications/push-token").header("Authorization", secondDevice)
+				.contentType("application/json").content("{\"token\":\"reinvite-revoked-device\",\"platform\":\"ANDROID\"}"))
+				.andExpect(status().isNoContent());
+		mvc.perform(put("/api/v1/notifications/push-token").header("Authorization", authorization(targetUserId))
+				.contentType("application/json").content("{\"token\":\"reinvite-delayed-device\",\"platform\":\"ANDROID\"}"))
+				.andExpect(status().isNoContent());
 		mvc.perform(put(invitePath, roomId, targetUserId).header("Authorization", sender))
 				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CHAT_REINVITE_FORBIDDEN"));
 		String sameGroupParticipant = authorization(FIRST_USER_ID + 3);
@@ -729,6 +988,27 @@ class MatchRequestPostgresTests {
 				.param("room", roomId).param("user", targetUserId).query(Integer.class).single());
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM notifications WHERE type='CHAT_REINVITED' AND target_id=:room AND user_id=:user")
 				.param("room", roomId).param("user", targetUserId).query(Integer.class).single());
+		assertEquals(3, jdbc.sql("SELECT count(*) FROM notification_push_deliveries").query(Integer.class).single());
+		verifyReinviteDeliveryLeaseExpiry();
+		mvc.perform(post("/api/v1/auth/logouts").header("Authorization", secondDevice)).andExpect(status().isNoContent());
+		when(fcm.send(eq("reinvite-device"), anyLong(), anyString(), anyString(), anyLong())).thenReturn(
+				new FcmPushClient.Result(FcmPushClient.Outcome.RETRY, Duration.ofMinutes(2)),
+				new FcmPushClient.Result(FcmPushClient.Outcome.UNREGISTERED, Duration.ZERO));
+		when(fcm.send(eq("reinvite-delayed-device"), anyLong(), anyString(), anyString(), anyLong())).thenReturn(
+				new FcmPushClient.Result(FcmPushClient.Outcome.RETRY, Duration.ofMinutes(15)));
+		pushDelivery.deliverPending();
+		verify(fcm).send(eq("reinvite-delayed-device"), anyLong(), anyString(), anyString(), anyLong());
+		assertEquals("reinvite-device", jdbc.sql("""
+				SELECT t.push_token FROM notification_push_deliveries d
+				JOIN user_push_tokens t ON t.id = d.push_token_id
+				WHERE d.available_at > now() + interval '1 minute'
+				""").query(String.class).single());
+		jdbc.sql("UPDATE notification_push_deliveries SET available_at=now()").update();
+		pushDelivery.deliverPending();
+		verify(fcm, times(2)).send(eq("reinvite-device"), anyLong(), anyString(), anyString(), anyLong());
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM notification_push_deliveries").query(Integer.class).single());
+		assertFalse(jdbc.sql("SELECT is_active FROM user_push_tokens WHERE push_token='reinvite-device'")
+				.query(Boolean.class).single());
 		mvc.perform(get("/api/v1/notifications").header("Authorization", departing))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.notifications[0].type").value("CHAT_REINVITED"))
@@ -739,7 +1019,13 @@ class MatchRequestPostgresTests {
 				.andExpect(status().isOk()).andExpect(jsonPath("$.messages").isEmpty());
 		mvc.perform(get(sourcePath, roomId, messageId).header("Authorization", departing)).andExpect(status().isNotFound());
 		mvc.perform(delete(path, roomId).header("Authorization", departing)).andExpect(status().isNoContent());
-		mvc.perform(delete(path, roomId).header("Authorization", authorization(FIRST_USER_ID + 3)))
+		String lastParticipant = authorization(FIRST_USER_ID + 3);
+		mvc.perform(delete(path, roomId).header("Authorization", lastParticipant).param("expectedClosure", "false"))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHAT_ROOM_LEAVE_STATE_CHANGED"));
+		mvc.perform(get(previewPath, roomId).header("Authorization", lastParticipant))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.closesRoom").value(true));
+		assertEquals("MATCHED", matchRequestStatus(requestId));
+		mvc.perform(delete(path, roomId).header("Authorization", lastParticipant).param("expectedClosure", "true"))
 				.andExpect(status().isNoContent());
 		assertEquals("ENDED", matchRequestStatus(requestId));
 		assertEquals(2, jdbc.sql("SELECT count(*) FROM group_members WHERE group_id=:id AND left_at IS NULL")
@@ -764,6 +1050,38 @@ class MatchRequestPostgresTests {
 				SELECT n.user_id FROM notifications n JOIN notification_events e ON e.id=n.event_id
 				WHERE e.event_key='CHAT_ROOM_CLOSED:' || :id ORDER BY n.user_id
 				""").param("id", requestId).query(Long.class).list());
+	}
+
+	private void verifyReinviteDeliveryLeaseExpiry() {
+		var transactions = new TransactionTemplate(transactionManager);
+		var now = jdbc.sql("SELECT date_trunc('second', now()) + interval '1 second'").query(Instant.class).single();
+		var deadline = now.plusSeconds(180);
+		var leaseId = UUID.randomUUID();
+		var nextLeaseId = UUID.randomUUID();
+		transactions.executeWithoutResult(status -> {
+			long deliveryId = pushDeliveries.claim(now, deadline, leaseId).orElseThrow().getId();
+			assertTrue(pushDeliveries.findDeliverable(deliveryId, leaseId, deadline.minusSeconds(1)).isPresent());
+			assertTrue(pushDeliveries.findDeliverable(deliveryId, leaseId, deadline).isEmpty());
+			assertEquals(0, pushDeliveries.complete(deliveryId, leaseId, deadline));
+			pushDeliveries.retry(deliveryId, leaseId, deadline, deadline.plusSeconds(600));
+			// The other device must remain pending while this expired claim is reclaimed.
+			jdbc.sql("UPDATE notification_push_deliveries SET available_at = :deadline WHERE id <> :id")
+					.param("deadline", java.sql.Timestamp.from(deadline.plusSeconds(1))).param("id", deliveryId).update();
+			assertEquals(deliveryId, pushDeliveries.claim(deadline, deadline.plusSeconds(180), nextLeaseId).orElseThrow().getId());
+			assertTrue(pushDeliveries.findDeliverable(deliveryId, nextLeaseId, deadline).isPresent());
+			assertEquals(0, pushDeliveries.complete(deliveryId, leaseId, deadline));
+			jdbc.sql("""
+					UPDATE notifications SET expires_at = :expiresAt
+					WHERE id = (SELECT notification_id FROM notification_push_deliveries WHERE id = :id)
+					""").param("expiresAt", java.sql.Timestamp.from(deadline.plusSeconds(12).plusMillis(500)))
+					.param("id", deliveryId).update();
+			assertEquals(12, pushDeliveries.findDeliverable(deliveryId, nextLeaseId, deadline)
+					.orElseThrow().getRemainingSeconds());
+			assertEquals(0, pushDeliveries.findDeliverable(deliveryId, nextLeaseId, deadline.plusSeconds(12))
+					.orElseThrow().getRemainingSeconds());
+			assertTrue(pushDeliveries.findDeliverable(deliveryId, nextLeaseId, deadline.plusSeconds(13)).isEmpty());
+			status.setRollbackOnly();
+		});
 	}
 
 	@Test
@@ -939,6 +1257,8 @@ class MatchRequestPostgresTests {
 		long targetGroup = createGroup(FIRST_USER_ID + 2);
 		addMember(targetGroup, FIRST_USER_ID + 2);
 		addMember(targetGroup, FIRST_USER_ID + 3);
+		registerMatchPushDevice(FIRST_USER_ID + 2, "failed-device");
+		registerMatchPushDevice(FIRST_USER_ID + 1, "departed-device");
 		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
 		mvc.perform(post(votePath(requestId)).header("Authorization", authorization(FIRST_USER_ID + 1))
 				.contentType("application/json").content("{\"choice\":\"APPROVE\"}"))
@@ -959,6 +1279,11 @@ class MatchRequestPostgresTests {
 				SELECT count(*) FROM notifications n JOIN notification_events e ON e.id=n.event_id
 				WHERE e.event_key='MATCH_FAILED:' || :id AND n.target_id IS NULL
 				""").param("id", requestId).query(Integer.class).single());
+		pushDelivery.deliverPending();
+		verify(fcm).send(eq("failed-device"), anyLong(),
+				eq(com.domeet.backend.domain.notification.entity.NotificationType.MATCH_FAILED.title()), anyString(), anyLong());
+		verify(fcm, times(1)).send(eq("failed-device"), anyLong(), anyString(), anyString(), anyLong());
+		verify(fcm, times(0)).send(eq("departed-device"), anyLong(), anyString(), anyString(), anyLong());
 		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID + 2)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications.length()").value(2))
 				.andExpect(jsonPath("$.notifications[0].type").value("MATCH_FAILED"))
@@ -972,6 +1297,14 @@ class MatchRequestPostgresTests {
 		addMember(requesterGroup, FIRST_USER_ID + 4);
 		mvc.perform(post(requestPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID)))
 				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_REAPPLICATION_COOLDOWN"));
+	}
+
+	private void registerMatchPushDevice(long userId, String token) throws Exception {
+		mvc.perform(put("/api/v1/notifications/push-token").header("Authorization", authorization(userId))
+				.contentType("application/json").content("{\"token\":\"" + token + "\",\"platform\":\"ANDROID\"}"))
+				.andExpect(status().isNoContent());
+		when(fcm.send(eq(token), anyLong(), anyString(), anyString(), anyLong()))
+				.thenReturn(new FcmPushClient.Result(FcmPushClient.Outcome.SENT, Duration.ZERO));
 	}
 
 	@Test
@@ -996,6 +1329,30 @@ class MatchRequestPostgresTests {
 		assertEquals("MATCHED", matchRequestStatus(requestId));
 		mvc.perform(get(voteStatusPath(requestId)).header("Authorization", authorization(FIRST_USER_ID)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("MATCHED"));
+	}
+
+	@Test
+	void withdrawalRemovesTheMembersVoteAndRecalculatesTheRemainingThreshold() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		addMember(requesterGroup, FIRST_USER_ID + 2);
+		long targetGroup = createGroup(FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		addMember(targetGroup, FIRST_USER_ID + 4);
+		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		long departingUser = FIRST_USER_ID + 2;
+		castVote(requestId, departingUser, "REJECT").andExpect(status().isCreated());
+
+		mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/users/me")
+				.header("Authorization", authorization(departingUser)))
+				.andExpect(status().isNoContent());
+
+		assertEquals(0L, jdbc.sql("SELECT count(*) FROM match_votes WHERE user_id=:user")
+				.param("user", departingUser).query(Long.class).single());
+		castVote(requestId, FIRST_USER_ID + 1, "APPROVE").andExpect(status().isCreated());
+		castVote(requestId, FIRST_USER_ID + 3, "APPROVE").andExpect(status().isCreated());
+		assertEquals("MATCHED", matchRequestStatus(requestId));
 	}
 
 	@Test
@@ -1756,6 +2113,15 @@ class MatchRequestPostgresTests {
 				.param("first", FIRST_USER_ID).param("last", FIRST_USER_ID + 19).update();
 		jdbc.sql("DELETE FROM notifications WHERE user_id BETWEEN :first AND :last")
 				.param("first", FIRST_USER_ID).param("last", FIRST_USER_ID + 19).update();
+		jdbc.sql("""
+				DELETE FROM notification_events WHERE reference_type='CHAT_MESSAGE' AND reference_id IN (
+					SELECT message.id FROM chat_messages message JOIN group_chat_rooms room ON room.id=message.chat_room_id
+					LEFT JOIN match_requests r ON r.id=room.match_request_id
+					JOIN groups g ON g.id IN (room.group_id, r.requester_group_id, r.target_group_id)
+					WHERE g.region_code=:region)
+				""").param("region", REGION_CODE).update();
+		jdbc.sql("DELETE FROM chat_messages WHERE chat_room_id IN (SELECT id FROM group_chat_rooms WHERE group_id IN (SELECT id FROM groups WHERE region_code=:region))")
+				.param("region", REGION_CODE).update();
 		jdbc.sql("""
 				DELETE FROM notification_events WHERE reference_type='CHAT_PARTICIPATION' AND reference_id IN (
 					SELECT p.id FROM group_chat_members p JOIN group_chat_rooms room ON room.id=p.chat_room_id
