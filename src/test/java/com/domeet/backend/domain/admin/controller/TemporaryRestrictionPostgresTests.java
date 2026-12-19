@@ -77,6 +77,16 @@ class TemporaryRestrictionPostgresTests {
 	}
 
 	@Test
+	void servesOperatorConsoleWithSecurityHeadersAndNoPrivateData() throws Exception {
+		mvc.perform(get("/operator/index.html")).andExpect(status().isOk())
+				.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Cache-Control", "no-store"))
+				.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("X-Frame-Options", "DENY"))
+				.andExpect(content().string(org.hamcrest.Matchers.containsString("운영자 로그인")));
+		mvc.perform(get("/operator/config")).andExpect(status().isOk()).andExpect(jsonPath("$.googleClientId").exists());
+		mvc.perform(get("/api/v1/admin/session")).andExpect(status().isUnauthorized());
+	}
+
+	@Test
 	void verifiesAppealIdentityAndSeparatesReviewersBeforeReducingAnActiveSuspension() throws Exception {
 		String issuer = operatorAuthorization();
 		String reviewer = operatorAuthorization();
@@ -115,6 +125,20 @@ class TemporaryRestrictionPostgresTests {
 		mvc.perform(get(APPEALS, sanction).header("Authorization", otherAuth)).andExpect(status().isNotFound());
 
 		String root = "/api/v1/admin/sanction-appeals/{id}";
+		mvc.perform(get("/api/v1/admin/session").header("Authorization", userAuth)).andExpect(status().isForbidden());
+		mvc.perform(get("/api/v1/admin/session").header("Authorization", reviewer)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.role").value("ADMIN"));
+		mvc.perform(get(root, appeal).header("Authorization", userAuth)).andExpect(status().isForbidden());
+		mvc.perform(get(root, appeal).header("Authorization", reviewer)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.sanction.type").value("SUSPEND_30D"))
+				.andExpect(jsonPath("$.userId").value(user))
+				.andExpect(jsonPath("$.review.hasAttachment").value(true));
+		assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_logs WHERE action='VIEW_SANCTION_APPEAL' AND target_id=:id")
+				.param("id", appeal).query(Integer.class).single()).isEqualTo(1);
+		mvc.perform(get(FORMAL, user).header("Authorization", userAuth)).andExpect(status().isForbidden());
+		mvc.perform(get(FORMAL, user).header("Authorization", reviewer)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.activeRestriction.id").value(sanction))
+				.andExpect(jsonPath("$.history[0].type").value("SUSPEND_30D"));
 		mvc.perform(get(root + "/attachment", appeal).header("Authorization", userAuth)).andExpect(status().isForbidden());
 		mvc.perform(get(root + "/attachment", appeal).header("Authorization", reviewer))
 				.andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_JPEG));

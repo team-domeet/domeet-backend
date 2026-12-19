@@ -1,0 +1,114 @@
+openapi: 3.1.0
+info:
+  title: 두밋 운영자 관리 조회
+  version: v1
+paths:
+  /api/v1/admin/session:
+    get:
+      operationId: readOperatorSession
+      description: 현재 활성 운영자의 ID와 역할을 조회한다.
+      security: [{accessBearer: []}]
+      responses:
+        '200':
+          description: 활성 운영자 인증 완료
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OperatorSession'}
+        '401': {description: 유효하지 않은 세션}
+        '403': {description: 운영자 권한 없음 또는 이용 제한}
+  /api/v1/admin/users/{userId}/sanctions:
+    get:
+      operationId: readUserSanctions
+      description: 현재 활성 이용 제한과 최근 제재 20건을 조회하고 운영자 접근 이력을 기록한다.
+      security: [{accessBearer: []}]
+      parameters:
+        - {in: path, name: userId, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200':
+          description: 회원 상태 및 현재 활성 제한과 최근 제재 이력
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserSanctions'}
+        '401': {description: 유효하지 않은 세션}
+        '403': {description: 운영자 권한 없음 또는 이용 제한}
+        '404': {description: 조회할 수 없는 회원}
+  /api/v1/admin/sanction-appeals/{appealId}:
+    get:
+      operationId: readAdminAppeal
+      description: 이의제기의 상세, 원제재 정보와 담당자 정보를 제공하고 운영자 접근 이력을 기록한다.
+      security: [{accessBearer: []}]
+      parameters:
+        - {in: path, name: appealId, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200':
+          description: 이의제기 및 원제재 상세
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppealDetail'}
+        '401': {description: 유효하지 않은 세션}
+        '403': {description: 운영자 권한 없음 또는 이용 제한}
+        '404': {description: 조회할 수 없는 이의제기}
+components:
+  securitySchemes:
+    accessBearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  schemas:
+    OperatorSession:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        role: {type: string, enum: [ADMIN, SUPER_ADMIN]}
+    Sanction:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        type: {type: string}
+        reason: {type: string}
+        startsAt: {type: string, format: date-time}
+        endsAt: {type: [string, 'null'], format: date-time}
+    SanctionHistoryItem:
+      allOf:
+        - {$ref: '#/components/schemas/Sanction'}
+        - type: object
+          properties:
+            status: {type: string}
+            reportId: {type: [integer, 'null'], format: int64}
+    UserSanctions:
+      type: object
+      properties:
+        userId: {type: integer, format: int64}
+        accountStatus: {type: string}
+        activeRestriction:
+          anyOf:
+            - {$ref: '#/components/schemas/Sanction'}
+            - {type: 'null'}
+        history:
+          type: array
+          maxItems: 20
+          items: {$ref: '#/components/schemas/SanctionHistoryItem'}
+    OwnAppeal:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        sanctionId: {type: integer, format: int64}
+        status: {type: string}
+        dueAt: {type: string, format: date-time}
+        result: {type: [string, 'null']}
+        decisionReason: {type: [string, 'null']}
+        createdAt: {type: string, format: date-time}
+    AppealReview:
+      type: object
+      properties:
+        appeal: {$ref: '#/components/schemas/OwnAppeal'}
+        reason: {type: string}
+        reviewerAdminId: {type: [integer, 'null'], format: int64}
+        hasAttachment: {type: boolean}
+    AppealDetail:
+      type: object
+      properties:
+        review: {$ref: '#/components/schemas/AppealReview'}
+        userId: {type: integer, format: int64}
+        originalAdminId: {type: integer, format: int64}
+        sanction: {$ref: '#/components/schemas/Sanction'}
+        sanctionStatus: {type: string}
+        reportId: {type: [integer, 'null'], format: int64}
+        extended: {type: boolean}

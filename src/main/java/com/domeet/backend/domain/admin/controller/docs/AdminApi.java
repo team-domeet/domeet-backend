@@ -22,6 +22,23 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.multipart.MultipartFile;
 
 public interface AdminApi {
+	@GetMapping("/api/v1/admin/session")
+	@Operation(summary = "현재 운영자 권한 조회", security = @SecurityRequirement(name = "accessBearer"))
+	ResponseEntity<AdminResponse.OperatorSession> readOperatorSession(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
+
+	@GetMapping("/api/v1/admin/users/{userId}/sanctions")
+	@Operation(summary = "운영자 회원 제재 상태 및 최근 이력 조회", security = @SecurityRequirement(name = "accessBearer"))
+	ResponseEntity<AdminResponse.UserSanctions> readUserSanctions(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable @Positive long userId);
+
+	@GetMapping("/api/v1/admin/sanction-appeals/{appealId}")
+	@Operation(summary = "운영자 이의제기와 원래 제재 상세 조회", security = @SecurityRequirement(name = "accessBearer"))
+	ResponseEntity<AdminResponse.AppealDetail> readAdminAppeal(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable @Positive long appealId);
+
 	@PostMapping("/api/v1/users/me/sanctions/{sanctionId}/appeal-identity-verifications")
 	@Operation(summary = "이의제기 본인확인 시작", security = @SecurityRequirement(name = "accessBearer"))
 	ResponseEntity<AdminResponse.IdentityAttempt> startAppealIdentity(

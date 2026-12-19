@@ -24,6 +24,30 @@ public interface UserSanctionRepository extends JpaRepository<UserSanction, Long
 	@Query(value = "SELECT * FROM user_sanctions WHERE user_id = :userId AND status = 'ACTIVE'", nativeQuery = true)
 	Optional<UserSanction> findUnreleasedRestriction(long userId);
 
+	@Query(value = """
+			SELECT id, type, reason, CASE WHEN status = 'ACTIVE' AND ends_at <= :now THEN 'EXPIRED' ELSE status END AS status,
+			    starts_at AS "startsAt", ends_at AS "endsAt", report_id AS "reportId"
+			FROM user_sanctions WHERE user_id = :userId ORDER BY id DESC LIMIT 20
+			""", nativeQuery = true)
+	List<HistoryRow> findRecentHistory(long userId, Instant now);
+
+	@Modifying
+	@Query(value = """
+			INSERT INTO admin_audit_logs (admin_id, action, target_type, target_id, created_at)
+			VALUES (:adminId, 'VIEW_USER_SANCTIONS', 'USER', :userId, :now)
+			""", nativeQuery = true)
+	void auditHistoryRead(long adminId, long userId, Instant now);
+
+	interface HistoryRow {
+		long getId();
+		String getType();
+		String getReason();
+		String getStatus();
+		Instant getStartsAt();
+		Instant getEndsAt();
+		Long getReportId();
+	}
+
 	@Modifying
 	@Query(value = """
 			UPDATE user_sanctions SET status = 'EXPIRED', released_at = ends_at

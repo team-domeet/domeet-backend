@@ -15,6 +15,9 @@ public interface SanctionAppealRepository extends JpaRepository<SanctionAppeal, 
 				CASE WHEN a.status <> 'COMPLETED' AND a.due_at <= statement_timestamp()
 					THEN 'DELAYED' ELSE a.status END AS status,
 				a.due_at AS "dueAt", a.reviewer_admin_id AS "reviewerId", s.admin_id AS "originalAdminId",
+				s.type AS "sanctionType", s.reason AS "sanctionReason", s.status AS "sanctionStatus",
+				s.starts_at AS "sanctionStartsAt", s.ends_at AS "sanctionEndsAt", s.report_id AS "reportId",
+				a.extended_at IS NOT NULL AS extended,
 				a.result, a.decision_reason AS "decisionReason", a.created_at AS "createdAt",
 				EXISTS (SELECT 1 FROM appeal_attachments file WHERE file.appeal_id = a.id
 					AND file.expires_at > statement_timestamp()) AS "hasAttachment"
@@ -99,6 +102,9 @@ public interface SanctionAppealRepository extends JpaRepository<SanctionAppeal, 
 	@Query(value = APPEAL_FIELDS + " WHERE a.id < :beforeId ORDER BY a.id DESC LIMIT 21", nativeQuery = true)
 	List<AppealRow> listAppeals(long beforeId);
 
+	@Query(value = APPEAL_FIELDS + " WHERE a.id = :appealId", nativeQuery = true)
+	Optional<AppealRow> findAdminAppeal(long appealId);
+
 	@Query(value = APPEAL_FIELDS + " WHERE a.id = :appealId FOR UPDATE OF a", nativeQuery = true)
 	Optional<AppealRow> lockAppeal(long appealId);
 
@@ -135,6 +141,13 @@ public interface SanctionAppealRepository extends JpaRepository<SanctionAppeal, 
 		Instant getDueAt();
 		Long getReviewerId();
 		long getOriginalAdminId();
+		String getSanctionType();
+		String getSanctionReason();
+		String getSanctionStatus();
+		Instant getSanctionStartsAt();
+		Instant getSanctionEndsAt();
+		Long getReportId();
+		boolean getExtended();
 		String getResult();
 		String getDecisionReason();
 		Instant getCreatedAt();

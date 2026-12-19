@@ -143,6 +143,15 @@ public class SanctionAppealService {
 	}
 
 	@Transactional
+	public SanctionAppealRepository.AppealRow readAdminAppeal(String authorization, long appealId) {
+		long adminId = requireOperator(authorization);
+		var appeal = appeals.findAdminAppeal(appealId)
+				.orElseThrow(() -> new CustomException(ErrorCode.SANCTION_APPEAL_NOT_FOUND));
+		appeals.audit(adminId, "VIEW_SANCTION_APPEAL", appealId);
+		return appeal;
+	}
+
+	@Transactional
 	public void extend(String authorization, long appealId, int days, String reason) {
 		long adminId = requireOperator(authorization);
 		lockForReview(appealId, adminId);
