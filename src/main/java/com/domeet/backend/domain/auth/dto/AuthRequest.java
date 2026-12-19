@@ -82,7 +82,7 @@ public final class AuthRequest {
 	@Schema(name = "Consent")
 	public record Item(
 			@Schema(description = "필수 약관 ID", example = "service") @NotBlank String id,
-			@Schema(description = "개발용 초안 약관 버전", example = "draft-1") @NotBlank String version
+			@Schema(description = "약관 조회에서 받은 문서 버전", example = "draft-1") @NotBlank String version
 	) {
 	}
 }

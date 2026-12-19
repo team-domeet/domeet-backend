@@ -1,23 +1,23 @@
 openapi: 3.1.0
 info:
-  title: 두밋 필수 초안 약관 조회 API
-  version: common-005-draft
+  title: 두밋 필수 약관 조회 API
+  version: common-005
   description: |
-    기존 개발 검증용 service@draft-1·privacy@draft-1의 목록을 제공한다.
-    DOMEET_DRAFT_TERMS_ENABLED=true에서만 활성화하며 기본값은 비활성이다.
-    정식 약관 본문·문서 URL·시행일·재동의·철회·독립 동의 이력은 이 계약에 포함하지 않는다.
+    필수 문서의 제목, 본문 및 버전을 제공한다.
+    정식 문서 디렉터리 또는 개발용 초안 설정에서 활성화한다.
+    정식 문서 버전은 UTF-8 본문의 SHA-256 해시다.
     가입 동의는 기존 POST /api/v1/auth/signup/terms-consents 계약을 유지한다.
 paths:
   /api/v1/terms:
     get:
       operationId: getRequiredTerms
       tags: [약관]
-      summary: 필수 초안 약관 목록 조회
+      summary: 필수 약관 목록 조회
       description: 가입 토큰 없이 조회한다. 조회 자체는 회원이나 가입 진행을 생성하지 않는다.
       security: []
       responses:
         '200':
-          description: 필수 초안 약관 목록
+          description: 필수 약관 목록
           headers:
             Cache-Control:
               schema:
@@ -33,9 +33,13 @@ paths:
                   - id: service
                     version: draft-1
                     required: true
+                    title: 약관
+                    body: 개발 검증용 초안입니다.
                   - id: privacy
                     version: draft-1
                     required: true
+                    title: 약관
+                    body: 개발 검증용 초안입니다.
         '503':
           description: 개발용 초안 약관 비활성화
           content:
@@ -54,6 +58,18 @@ paths:
               example:
                 code: INTERNAL_SERVER_ERROR
                 message: 서버 내부 오류입니다.
+  /api/v1/terms/privacy-policy:
+    get:
+      summary: 정식 개인정보처리방침 공개 조회
+      security: []
+      responses:
+        '200':
+          description: UTF-8 본문
+          content:
+            text/plain:
+              schema: {type: string}
+        '503':
+          description: 정식 문서 미설정
 components:
   schemas:
     TermsCatalogResponse:
@@ -70,7 +86,7 @@ components:
             $ref: '#/components/schemas/TermsItemResponse'
     TermsItemResponse:
       type: object
-      required: [id, version, required]
+      required: [id, version, required, title, body]
       properties:
         id:
           type: string
@@ -81,6 +97,10 @@ components:
         required:
           type: boolean
           example: true
+        title:
+          type: string
+        body:
+          type: string
     ErrorResponse:
       type: object
       required: [code, message]

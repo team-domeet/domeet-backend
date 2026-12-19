@@ -160,7 +160,14 @@ public class AuthService implements ProfileAccess {
 			var consents = request.consents().stream()
 					.map(item -> new Term(item.id(), item.version())).toList();
 			return switch (signup.consent(token.provider(), token.subject(), consents)) {
-				case ACCEPTED -> new SignupProgress("IDENTITY_VERIFICATION");
+				case ACCEPTED -> {
+					if (terms.isDraft()) {
+						yield new SignupProgress("IDENTITY_VERIFICATION");
+					}
+					var linked = users.findUser(token.provider(), token.subject());
+					var step = signup.resumeStep(linked.userId()).orElseThrow(() -> new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT));
+					yield new SignupProgress(step.name());
+				}
 				case INVALID_CONSENTS -> throw new CustomException(ErrorCode.INVALID_TERMS_CONSENTS);
 				case CONFLICT -> throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
 			};

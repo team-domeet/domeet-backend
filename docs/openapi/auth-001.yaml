@@ -11,7 +11,7 @@ paths:
       operationId: consentToSignupTerms
       summary: 필수 약관 동의
       description: |
-        개발 검증에서는 service@draft-1과 privacy@draft-1을 각각 한 번 제출한다.
+        약관 조회에서 반환된 service와 privacy 버전을 각각 한 번 제출한다.
         최초 제출은 PENDING 사용자, Google 계정 연결, 가입 진행을 함께 저장한다.
         같은 동의를 다시 제출하면 최초 동의 시각을 유지한다.
       security:
@@ -34,7 +34,7 @@ paths:
                     required: [id, version]
                     properties:
                       id: {type: string, enum: [service, privacy]}
-                      version: {type: string, enum: [draft-1]}
+                      version: {type: string, description: 약관 목록에서 받은 버전}
             example:
               consents:
                 - {id: service, version: draft-1}
@@ -48,7 +48,7 @@ paths:
                 type: object
                 required: [nextStep]
                 properties:
-                  nextStep: {type: string, enum: [IDENTITY_VERIFICATION]}
+                  nextStep: {type: string, enum: [IDENTITY_VERIFICATION, PROFILE, INTERESTS]}
         '400':
           $ref: '#/components/responses/InvalidTermsConsents'
         '401':

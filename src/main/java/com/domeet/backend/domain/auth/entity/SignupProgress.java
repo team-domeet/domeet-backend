@@ -94,8 +94,14 @@ public class SignupProgress {
 	}
 
 	public boolean hasRecordedConsent(Map<String, String> versions, Instant now) {
-		return canVerifyIdentity(now)
+		return !isExpired(now) && step != SignupStep.COMPLETED
 				&& draftData.get("terms") instanceof Map<?, ?> terms
 				&& versions.entrySet().stream().allMatch(entry -> entry.getValue().equals(terms.get(entry.getKey())));
+	}
+	public void renewConsent(Map<String, String> versions, Instant now) {
+		draftData = new HashMap<>(draftData);
+		draftData.put("terms", Map.copyOf(versions));
+		draftData.put("termsAcceptedAt", now.toString());
+		updatedAt = now;
 	}
 }

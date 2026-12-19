@@ -5,6 +5,8 @@ import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerifiedFie
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationConfirm;
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationStart;
 import com.domeet.backend.domain.auth.entity.IdentityVerification;
+import com.domeet.backend.domain.auth.entity.SignupProgress;
+import com.domeet.backend.domain.terms.service.TermsService;
 import com.domeet.backend.domain.auth.repository.IdentityVerificationRepository;
 import com.domeet.backend.domain.auth.repository.SignupProgressRepository;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedSignupToken;
@@ -34,6 +36,7 @@ public class IdentityVerificationService {
 	private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
 
 	private final UserRepository users;
+	private final TermsService terms;
 	private final String hmacSecret;
 	private final IdentityVerificationRepository verifications;
 	private final PortOneClient portOne;
@@ -43,8 +46,9 @@ public class IdentityVerificationService {
 
 	public IdentityVerificationService(IdentityVerificationRepository verifications, SignupProgressRepository progress,
 			PortOneClient portOne, DatabaseClock clock, PlatformTransactionManager transactionManager,
-			UserRepository users, @Value("${DOMEET_IDENTITY_HMAC_SECRET:}") String hmacSecret) {
+			UserRepository users, TermsService terms, @Value("${DOMEET_IDENTITY_HMAC_SECRET:}") String hmacSecret) {
 		this.users = users;
+		this.terms = terms;
 		this.hmacSecret = hmacSecret;
 		this.verifications = verifications;
 		this.portOne = portOne;
@@ -60,6 +64,7 @@ public class IdentityVerificationService {
 		var progress = this.progress.lockEligibleProgress(token.provider().name(), token.subject())
 				.orElseThrow(() -> new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT));
 		Instant now = clock.statementTime();
+		requireCurrentConsent(progress, now);
 		if (!progress.canVerifyIdentity(now) || !token.expiresAt().isAfter(now)) {
 			throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
 		}
@@ -94,6 +99,7 @@ public class IdentityVerificationService {
 			throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
 		}
 		getActiveAttempt(token, id);
+		requireCurrentConsent(signup, now);
 		long userId = signup.getUserId();
 		users.releaseExpiredSignupIdentity(key);
 		if (users.existsByVerifiedIdentityKeyAndIdNot(key, userId)) {
@@ -107,6 +113,12 @@ public class IdentityVerificationService {
 		users.findById(userId).orElseThrow().recordSignupIdentity(year, key, confirmedAt);
 		progress.findById(userId).orElseThrow().advanceToProfile(confirmedAt);
 		return new IdentityVerificationConfirm("VERIFIED", true, true, "PROFILE");
+	}
+
+	private void requireCurrentConsent(SignupProgress signup, Instant now) {
+		if (!terms.isDraft() && !signup.hasRecordedConsent(terms.validateConsents(terms.getRequiredTerms()).orElseThrow(), now)) {
+			throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
+		}
 	}
 
 	private boolean isEligibilityRecorded(IdentityVerification attempt) {
