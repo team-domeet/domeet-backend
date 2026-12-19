@@ -46,9 +46,9 @@ public interface PushDeliveryRepository extends JpaRepository<PushDelivery, Long
 			JOIN user_sessions s ON s.id = t.session_id AND s.user_id = t.user_id
 			JOIN users u ON u.id = n.user_id
 			LEFT JOIN group_chat_rooms room ON room.id = n.target_id AND n.target_type = 'CHAT_ROOM'
-			JOIN match_requests request ON request.id = CASE
+			LEFT JOIN match_requests request ON request.id = CASE
 			    WHEN event.reference_type = 'MATCH_REQUEST' THEN event.reference_id
-			    WHEN event.reference_type = 'CHAT_PARTICIPATION' THEN room.match_request_id END
+			    WHEN event.reference_type IN ('CHAT_PARTICIPATION', 'CHAT_MESSAGE') THEN room.match_request_id END
 			CROSS JOIN LATERAL (
 			    SELECT LEAST(n.created_at + interval '15 minutes', n.expires_at,
 			        CASE WHEN n.type IN ('MATCH_VOTING_STARTED', 'MATCH_VOTING_REMINDER')
@@ -67,6 +67,18 @@ public interface PushDeliveryRepository extends JpaRepository<PushDelivery, Long
 			      AND EXISTS (SELECT 1 FROM group_chat_members m
 			          WHERE m.chat_room_id = room.id AND m.user_id = u.id AND m.left_at IS NULL
 			            AND (n.type = 'MATCH_SUCCEEDED' OR m.id = event.reference_id)))
+			    OR (n.type = 'CHAT_NEW_MESSAGE' AND event.reference_type = 'CHAT_MESSAGE' AND room.closed_at IS NULL
+			      AND EXISTS (SELECT 1 FROM chat_messages message JOIN group_chat_members m ON m.chat_room_id = message.chat_room_id
+			          WHERE message.id = event.reference_id AND message.chat_room_id = room.id AND NOT message.is_deleted
+			            AND m.user_id = u.id AND m.left_at IS NULL AND m.joined_at <= message.created_at
+			            AND NOT EXISTS (SELECT 1 FROM chat_view_presence presence JOIN user_sessions viewer ON viewer.id = presence.session_id
+			                WHERE presence.participant_id = m.id AND presence.expires_at > :now
+			                  AND viewer.user_id = u.id AND viewer.revoked_at IS NULL AND viewer.expires_at > :now))
+			      AND EXISTS (SELECT 1 FROM group_members member JOIN groups g ON g.id = member.group_id
+			          WHERE member.user_id = u.id AND member.left_at IS NULL AND g.status = 'ACTIVE'
+			            AND ((room.room_type = 'GROUP' AND g.id = room.group_id)
+			              OR (room.room_type = 'OFFICIAL' AND request.status = 'MATCHED'
+			                AND g.id IN (request.requester_group_id, request.target_group_id)))))
 			    OR (n.type = 'MATCH_VOTING_STARTED' AND request.status = 'VOTING'
 			      AND EXISTS (SELECT 1 FROM group_members member JOIN groups g ON g.id = member.group_id
 			          WHERE member.user_id = u.id AND member.left_at IS NULL AND g.status = 'ACTIVE'

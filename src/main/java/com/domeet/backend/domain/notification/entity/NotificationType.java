@@ -6,6 +6,7 @@ public enum NotificationType {
 	SANCTION_APPEAL_RESOLVED("이의제기 결과 안내", "이의제기 결과를 확인해 주세요."),
 	CHAT_ROOM_CLOSED("매칭 채팅방이 종료됐어요", "공식 매칭 채팅방이 종료됐어요."),
 	CHAT_REINVITED("채팅방에 다시 초대됐어요", "공식 매칭 채팅방에서 대화를 이어가 보세요."),
+	CHAT_NEW_MESSAGE("새 메시지가 도착했어요", "채팅방에서 새 메시지를 확인해 보세요."),
 	MATCH_VOTING_STARTED("매칭 투표가 시작됐어요", "참여 신청이 접수됐어요. 투표 내용을 확인해 보세요."),
 	MATCH_VOTING_REMINDER("매칭 투표 마감이 다가와요", "아직 투표하지 않았다면 마감 전에 참여해 보세요."),
 	MATCH_SUCCEEDED("매칭이 성사됐어요", "공식 매칭 채팅방에서 대화를 시작해 보세요."),

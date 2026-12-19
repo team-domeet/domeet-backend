@@ -69,6 +69,19 @@ public class NotificationService {
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
+	public void recordNewMessage(long messageId, long roomId, List<Long> recipients, Instant at) {
+		if (recipients.isEmpty()) return;
+		var type = NotificationType.CHAT_NEW_MESSAGE;
+		var event = events.save(NotificationEvent.create(type, "CHAT_MESSAGE", messageId, at));
+		for (long userId : recipients) {
+			var notice = inbox.save(InboxNotification.create(userId, event.getId(), type, "CHAT_ROOM", roomId, at));
+			if (pushEnabled) {
+				pushDeliveries.enqueue(notice.getId(), userId, at);
+			}
+		}
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean recordVoteReminder(long matchId, List<Long> recipients, Instant now) {
 		var type = NotificationType.MATCH_VOTING_REMINDER;
 		// The caller holds the match lock. Recheck after acquiring it in a fresh statement.
