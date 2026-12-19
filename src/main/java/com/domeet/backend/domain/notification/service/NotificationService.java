@@ -103,8 +103,12 @@ public class NotificationService {
 	private void recordMatchNotification(long matchId, NotificationType type, String targetType,
 			Long targetId, List<Long> recipients, Instant occurredAt) {
 		var event = events.save(NotificationEvent.forMatch(matchId, type, occurredAt));
-		inbox.saveAll(recipients.stream()
-				.map(userId -> InboxNotification.create(userId, event.getId(), type, targetType, targetId, occurredAt)).toList());
+		for (long userId : recipients) {
+			var notice = inbox.save(InboxNotification.create(userId, event.getId(), type, targetType, targetId, occurredAt));
+			if (pushEnabled && type != NotificationType.CHAT_ROOM_CLOSED) {
+				pushDeliveries.enqueue(notice.getId(), userId, occurredAt);
+			}
+		}
 	}
 
 	@Transactional(readOnly = true)
