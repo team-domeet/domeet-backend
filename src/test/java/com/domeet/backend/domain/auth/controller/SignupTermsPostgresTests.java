@@ -137,7 +137,7 @@ class SignupTermsPostgresTests {
 	@BeforeEach
 	void setUp() {
 		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class),
-				mock(SocialLoginUserLookup.class), issuer, service, mock(IdentityVerificationService.class), new TermsService(true), mock(LoginSessionService.class), mock(SocialLoginAttemptService.class), mock(PlatformTransactionManager.class)), mock(SocialLoginAttemptService.class)))
+				mock(SocialLoginUserLookup.class), issuer, service, mock(IdentityVerificationService.class), new TermsService(true), mock(LoginSessionService.class), mock(SocialLoginAttemptService.class), mock(PlatformTransactionManager.class), mock(com.domeet.backend.domain.auth.service.AppleAuthorizationService.class)), mock(SocialLoginAttemptService.class)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 

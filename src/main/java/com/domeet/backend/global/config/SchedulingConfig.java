@@ -9,6 +9,13 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 @EnableScheduling
 public class SchedulingConfig {
 	@Bean(defaultCandidate = false)
+	ThreadPoolTaskScheduler appleRevocationScheduler() {
+		var scheduler = new ThreadPoolTaskScheduler();
+		scheduler.setThreadNamePrefix("apple-revocation-");
+		return scheduler;
+	}
+
+	@Bean(defaultCandidate = false)
 	ThreadPoolTaskScheduler pushDeliveryScheduler() {
 		var scheduler = new ThreadPoolTaskScheduler();
 		scheduler.setThreadNamePrefix("push-delivery-");

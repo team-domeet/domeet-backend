@@ -68,7 +68,7 @@ class SignupIdentityVerificationPostgresTests {
 	void setUp() {
 		when(portOne.testChannel()).thenReturn(Optional.of(new TestChannel("test-store", "test-channel")));
 		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class),
-				mock(SocialLoginUserLookup.class), tokens, mock(SignupService.class), service, new TermsService(false), mock(LoginSessionService.class), mock(SocialLoginAttemptService.class), mock(PlatformTransactionManager.class)), mock(SocialLoginAttemptService.class)))
+				mock(SocialLoginUserLookup.class), tokens, mock(SignupService.class), service, new TermsService(false), mock(LoginSessionService.class), mock(SocialLoginAttemptService.class), mock(PlatformTransactionManager.class), mock(com.domeet.backend.domain.auth.service.AppleAuthorizationService.class)), mock(SocialLoginAttemptService.class)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 

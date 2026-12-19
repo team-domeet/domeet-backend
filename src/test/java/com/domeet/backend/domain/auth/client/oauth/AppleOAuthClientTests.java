@@ -57,17 +57,17 @@ class AppleOAuthClientTests {
 		server.expect(requestTo(ISSUER + "/auth/token")).andExpect(method(HttpMethod.POST))
 				.andExpect(content().string("grant_type=authorization_code&client_id=app.domeet.fixture"
 						+ "&client_secret=fixture-client-secret&code=fixture-code"))
-				.andRespond(withSuccess("{\"id_token\":\"" + token("member", CLIENT_ID, null) + "\"}", MediaType.APPLICATION_JSON));
+				.andRespond(withSuccess("{\"id_token\":\"" + token("member", CLIENT_ID, null) + "\",\"refresh_token\":\"fixture-refresh\"}", MediaType.APPLICATION_JSON));
 
 		var verified = client.authenticate(token("member", CLIENT_ID, NONCE), "fixture-code");
-		assertEquals(new OAuthUserInfo(SocialProvider.APPLE, "member", NONCE), verified);
+		assertEquals(new OAuthUserInfo(SocialProvider.APPLE, "member", NONCE, "fixture-refresh"), verified);
 		server.verify();
 	}
 
 	@Test
 	void rejectsAnotherSubjectFromTheExchange() throws Exception {
 		server.expect(requestTo(ISSUER + "/auth/token"))
-				.andRespond(withSuccess("{\"id_token\":\"" + token("other-member", CLIENT_ID, NONCE) + "\"}", MediaType.APPLICATION_JSON));
+				.andRespond(withSuccess("{\"id_token\":\"" + token("other-member", CLIENT_ID, NONCE) + "\",\"refresh_token\":\"fixture-refresh\"}", MediaType.APPLICATION_JSON));
 		assertError(ErrorCode.INVALID_SOCIAL_TOKEN, token("member", CLIENT_ID, NONCE));
 		server.verify();
 	}
@@ -75,7 +75,7 @@ class AppleOAuthClientTests {
 	@Test
 	void rejectsAnotherNonceFromTheExchangeForTheSameSubject() throws Exception {
 		server.expect(requestTo(ISSUER + "/auth/token"))
-				.andRespond(withSuccess("{\"id_token\":\"" + token("member", CLIENT_ID, "y".repeat(43)) + "\"}",
+				.andRespond(withSuccess("{\"id_token\":\"" + token("member", CLIENT_ID, "y".repeat(43)) + "\",\"refresh_token\":\"fixture-refresh\"}",
 						MediaType.APPLICATION_JSON));
 		assertError(ErrorCode.INVALID_SOCIAL_TOKEN, token("member", CLIENT_ID, NONCE));
 		server.verify();
@@ -104,6 +104,18 @@ class AppleOAuthClientTests {
 	void rejectsAnIdTokenSignedWithAnUntrustedKeyBeforeExchange() throws Exception {
 		var untrustedKeys = KeyPairGenerator.getInstance("RSA").generateKeyPair();
 		assertError(ErrorCode.INVALID_SOCIAL_TOKEN, token("member", CLIENT_ID, NONCE, untrustedKeys));
+		server.verify();
+	}
+
+	@Test
+	void revokesRefreshTokenAndRejectsProviderFailureWithoutExposingCredentials() {
+		server.expect(requestTo(ISSUER + "/auth/revoke")).andExpect(method(HttpMethod.POST))
+				.andExpect(content().string("client_id=app.domeet.fixture&client_secret=fixture-client-secret&token=fixture-refresh&token_type_hint=refresh_token"))
+				.andRespond(withSuccess());
+		server.expect(requestTo(ISSUER + "/auth/revoke")).andRespond(withBadRequest());
+		client.revoke("fixture-refresh");
+		assertEquals(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE,
+				assertThrows(CustomException.class, () -> client.revoke("fixture-refresh")).getErrorCode());
 		server.verify();
 	}
 

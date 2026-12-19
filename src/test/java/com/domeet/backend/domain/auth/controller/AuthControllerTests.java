@@ -204,7 +204,7 @@ class AuthControllerTests {
 		when(factory.getClient(SocialProvider.GOOGLE)).thenReturn(verifier);
 		return MockMvcBuilders.standaloneSetup(
 				new AuthController(new AuthService(factory, userLookup, new SignupTokenIssuer(signingKey),
-						signup, mock(IdentityVerificationService.class), new TermsService(false), sessions, mock(SocialLoginAttemptService.class), mock(PlatformTransactionManager.class)), mock(SocialLoginAttemptService.class)))
+						signup, mock(IdentityVerificationService.class), new TermsService(false), sessions, mock(SocialLoginAttemptService.class), mock(PlatformTransactionManager.class), mock(com.domeet.backend.domain.auth.service.AppleAuthorizationService.class)), mock(SocialLoginAttemptService.class)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 
