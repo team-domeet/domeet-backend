@@ -1,0 +1,75 @@
+openapi: 3.1.0
+info:
+  title: 알림 수신 설정
+  version: v1
+paths:
+  /api/v1/notifications/push-settings:
+    get:
+      operationId: getPushSettings
+      security: [{accessBearer: []}]
+      responses:
+        '200':
+          description: 계정의 전체 푸시 설정
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PushSettings'}
+        '401': {description: 유효하지 않은 세션}
+        '403': {description: 이용 제한 계정}
+    put:
+      operationId: updatePushSettings
+      description: 모든 기기에서 적용되는 푸시 수신 여부를 변경한다. 앱 내 알림은 유지한다.
+      security: [{accessBearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PushSettings'}
+      responses:
+        '204': {description: 변경 완료}
+        '400': {description: 잘못된 입력}
+        '401': {description: 유효하지 않은 세션}
+        '403': {description: 이용 제한 계정}
+  /api/v1/chat-rooms/{roomId}/push-settings:
+    parameters:
+      - {in: path, name: roomId, required: true, schema: {type: integer, format: int64}}
+    get:
+      operationId: getChatPushSettings
+      security: [{accessBearer: []}]
+      responses:
+        '200':
+          description: 현재 참여 중인 채팅방의 음소거 설정
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChatPushSettings'}
+        '401': {description: 유효하지 않은 세션}
+        '403': {description: 이용 제한 계정}
+        '404': {description: 접근할 수 없는 채팅방}
+    put:
+      operationId: updateChatPushSettings
+      description: 채팅방 푸시만 음소거한다. 앱 내 알림과 미읽음 수는 유지한다.
+      security: [{accessBearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChatPushSettings'}
+      responses:
+        '204': {description: 변경 완료}
+        '400': {description: 잘못된 입력}
+        '401': {description: 유효하지 않은 세션}
+        '403': {description: 이용 제한 계정}
+        '404': {description: 접근할 수 없는 채팅방}
+components:
+  securitySchemes:
+    accessBearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  schemas:
+    PushSettings:
+      type: object
+      required: [pushEnabled]
+      properties:
+        pushEnabled: {type: boolean, default: true}
+    ChatPushSettings:
+      type: object
+      required: [pushMuted]
+      properties:
+        pushMuted: {type: boolean, default: false}

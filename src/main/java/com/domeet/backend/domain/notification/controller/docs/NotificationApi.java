@@ -22,6 +22,24 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
 public interface NotificationApi {
+	@Operation(operationId = "getPushSettings", summary = "전체 푸시 수신 설정 조회", security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "200", description = "조회 완료")
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 세션")
+	@ApiResponse(responseCode = "403", description = "이용 제한 계정")
+	@GetMapping("/api/v1/notifications/push-settings")
+	ResponseEntity<NotificationResponse.PushSettings> getPushSettings(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
+
+	@Operation(operationId = "updatePushSettings", summary = "전체 푸시 수신 설정 변경", security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "204", description = "변경 완료")
+	@ApiResponse(responseCode = "400", description = "잘못된 입력")
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 세션")
+	@ApiResponse(responseCode = "403", description = "이용 제한 계정")
+	@PutMapping(path = "/api/v1/notifications/push-settings", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<Void> updatePushSettings(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Valid @RequestBody NotificationRequest.PushSettings request);
+
 	@Operation(operationId = "registerMyPushToken", summary = "현재 기기의 푸시 토큰 등록 또는 교체",
 			security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "204", description = "등록 완료")

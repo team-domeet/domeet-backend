@@ -51,6 +51,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 			     recent AS (DELETE FROM recent_group_views WHERE user_id = :userId),
 			     favorites AS (DELETE FROM favorite_groups WHERE user_id = :userId),
 			     contexts AS (DELETE FROM user_group_contexts WHERE user_id = :userId),
+			     notification_settings AS (DELETE FROM chat_notification_settings WHERE user_id = :userId),
 			     votes AS (DELETE FROM match_votes WHERE user_id = :userId),
 			     operators AS (UPDATE admin_accounts SET is_active = false, updated_at = statement_timestamp()
 			                   WHERE user_id = :userId AND is_active)

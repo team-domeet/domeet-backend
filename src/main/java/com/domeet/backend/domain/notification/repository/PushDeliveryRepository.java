@@ -15,8 +15,13 @@ public interface PushDeliveryRepository extends JpaRepository<PushDelivery, Long
 			SELECT :notificationId, token.id, :now
 			FROM user_push_tokens token
 			JOIN user_sessions session ON session.id = token.session_id AND session.user_id = token.user_id
+			JOIN users u ON u.id = token.user_id AND u.push_enabled
+			JOIN notifications n ON n.id = :notificationId AND n.user_id = token.user_id
 			WHERE token.user_id = :userId AND token.platform = 'ANDROID' AND token.is_active
 			  AND session.revoked_at IS NULL AND session.expires_at > :now
+			  AND NOT EXISTS (SELECT 1 FROM chat_notification_settings setting WHERE setting.user_id = token.user_id
+			      AND setting.chat_room_id = n.target_id AND n.target_type = 'CHAT_ROOM' AND setting.push_muted
+			      AND n.type IN ('CHAT_NEW_MESSAGE', 'CHAT_REINVITED'))
 			ON CONFLICT (notification_id, push_token_id) DO NOTHING
 			""", nativeQuery = true)
 	void enqueue(long notificationId, long userId, Instant now);
@@ -57,7 +62,10 @@ public interface PushDeliveryRepository extends JpaRepository<PushDelivery, Long
 			WHERE d.id = :id AND d.lease_id = :leaseId AND d.available_at > :now
 			  AND lifetime.deadline > :now
 			  AND t.is_active AND t.platform = 'ANDROID' AND s.revoked_at IS NULL AND s.expires_at > :now
-			  AND u.status = 'ACTIVE'
+			  AND u.status = 'ACTIVE' AND u.push_enabled
+			  AND NOT EXISTS (SELECT 1 FROM chat_notification_settings setting WHERE setting.user_id = u.id
+			      AND setting.chat_room_id = n.target_id AND n.target_type = 'CHAT_ROOM' AND setting.push_muted
+			      AND n.type IN ('CHAT_NEW_MESSAGE', 'CHAT_REINVITED'))
 			  AND (
 			    (n.type IN ('CHAT_REINVITED', 'MATCH_SUCCEEDED') AND room.closed_at IS NULL
 			      AND room.match_request_id = request.id AND request.status = 'MATCHED'

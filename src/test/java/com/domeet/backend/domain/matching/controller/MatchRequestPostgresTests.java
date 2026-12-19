@@ -86,6 +86,85 @@ class MatchRequestPostgresTests {
 	@MockitoBean
 	FcmPushClient fcm;
 
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void pushSettingsSkipQueuedAndNewPushesWhileKeepingInboxAndUnreadCounts(boolean official) throws Exception {
+		long groupId = createGroup(FIRST_USER_ID);
+		addMember(groupId, FIRST_USER_ID);
+		addMember(groupId, FIRST_USER_ID + 1);
+		long roomId;
+		long receiverId;
+		if (official) {
+			long target = createGroup(FIRST_USER_ID + 3);
+			addMember(target, FIRST_USER_ID + 3);
+			addMember(target, FIRST_USER_ID + 4);
+			long matchId = createMatchRequest(target, FIRST_USER_ID);
+			castVote(matchId, FIRST_USER_ID, "APPROVE").andExpect(status().isCreated());
+			castVote(matchId, FIRST_USER_ID + 3, "APPROVE").andExpect(status().isCreated());
+			roomId = jdbc.sql("SELECT id FROM group_chat_rooms WHERE match_request_id=:id")
+					.param("id", matchId).query(Long.class).single();
+			receiverId = FIRST_USER_ID + 3;
+		} else {
+			chats.create(groupId, FIRST_USER_ID);
+			roomId = jdbc.sql("SELECT id FROM group_chat_rooms WHERE group_id=:id")
+					.param("id", groupId).query(Long.class).single();
+			receiverId = FIRST_USER_ID + 1;
+			jdbc.sql("""
+					INSERT INTO group_chat_members (chat_room_id,user_id,joined_at,created_at)
+					VALUES (:room,:user,statement_timestamp(),statement_timestamp())
+					""").param("room", roomId).param("user", receiverId).update();
+		}
+		registerMatchPushDevice(receiverId, "settings-device");
+		String receiver = authorization(receiverId);
+		String otherDevice = authorization(receiverId);
+		String sender = authorization(FIRST_USER_ID);
+		String globalPath = "/api/v1/notifications/push-settings";
+		String roomPath = "/api/v1/chat-rooms/{roomId}/push-settings";
+		mvc.perform(get(globalPath).header("Authorization", receiver)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.pushEnabled").value(true));
+		mvc.perform(get(roomPath, roomId).header("Authorization", receiver)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.pushMuted").value(false));
+		mvc.perform(put(roomPath, roomId).header("Authorization", authorization(FIRST_USER_ID + 2))
+				.contentType("application/json").content("{\"pushMuted\":true}")).andExpect(status().isNotFound());
+		mvc.perform(put(globalPath).header("Authorization", receiver).contentType("application/json").content("{}"))
+				.andExpect(status().isBadRequest());
+
+		sendSettingsMessage(roomId, sender);
+		mvc.perform(put(globalPath).header("Authorization", receiver).contentType("application/json").content("{\"pushEnabled\":false}"))
+				.andExpect(status().isNoContent());
+		mvc.perform(get(globalPath).header("Authorization", otherDevice)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.pushEnabled").value(false));
+		pushDelivery.deliverPending();
+		sendSettingsMessage(roomId, sender);
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM notification_push_deliveries").query(Integer.class).single());
+		mvc.perform(put(globalPath).header("Authorization", receiver).contentType("application/json").content("{\"pushEnabled\":true}"))
+				.andExpect(status().isNoContent());
+		sendSettingsMessage(roomId, sender);
+		mvc.perform(put(roomPath, roomId).header("Authorization", receiver).contentType("application/json").content("{\"pushMuted\":true}"))
+				.andExpect(status().isNoContent());
+		mvc.perform(get(roomPath, roomId).header("Authorization", otherDevice)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.pushMuted").value(true));
+		pushDelivery.deliverPending();
+		sendSettingsMessage(roomId, sender);
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM notification_push_deliveries").query(Integer.class).single());
+		verify(fcm, times(0)).send(eq("settings-device"), anyLong(), anyString(), anyString(), anyLong());
+		mvc.perform(put(roomPath, roomId).header("Authorization", receiver).contentType("application/json").content("{\"pushMuted\":false}"))
+				.andExpect(status().isNoContent());
+		sendSettingsMessage(roomId, sender);
+		pushDelivery.deliverPending();
+		verify(fcm).send(eq("settings-device"), anyLong(), anyString(), anyString(), anyLong());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", receiver)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.notifications.length()").value(official ? 7 : 5));
+		mvc.perform(get("/api/v1/chat-rooms").header("Authorization", receiver)).andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].unreadCount").value(5));
+	}
+
+	private void sendSettingsMessage(long roomId, String sender) throws Exception {
+		mvc.perform(post("/api/v1/chat-rooms/{roomId}/messages", roomId).header("Authorization", sender)
+				.contentType("application/json").content("{\"clientMessageId\":\"" + UUID.randomUUID() + "\",\"content\":\"fixture\"}"))
+				.andExpect(status().isCreated());
+	}
+
 	@Test
 	void temporaryRestrictionInvalidatesVotesAndOnlyFutureVotesAreAvailableAfterRelease() throws Exception {
 		long restrictedUser = FIRST_USER_ID + 1;
