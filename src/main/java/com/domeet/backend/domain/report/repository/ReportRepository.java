@@ -83,6 +83,14 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 	@Query(value = "SELECT id FROM admin_accounts WHERE user_id = :userId AND is_active FOR SHARE", nativeQuery = true)
 	Optional<Long> lockActiveAdmin(long userId);
 
+	@Query(value = "SELECT id, role FROM admin_accounts WHERE user_id = :userId AND is_active FOR SHARE", nativeQuery = true)
+	Optional<OperatorAccount> lockOperatorAccount(long userId);
+
+	interface OperatorAccount {
+		long getId();
+		String getRole();
+	}
+
 	@Query(value = """
 			SELECT id, target_type AS "targetType", target_id AS "targetId", reason, status,
 				created_at AS "createdAt", expires_at AS "expiresAt"

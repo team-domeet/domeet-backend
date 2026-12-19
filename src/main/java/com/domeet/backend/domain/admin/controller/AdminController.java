@@ -6,6 +6,7 @@ import com.domeet.backend.domain.admin.dto.AdminResponse;
 import com.domeet.backend.domain.admin.repository.SanctionAppealRepository;
 import com.domeet.backend.domain.admin.service.SanctionAppealService;
 import com.domeet.backend.domain.admin.service.TemporaryRestrictionService;
+import com.domeet.backend.domain.admin.service.OperatorConsoleService;
 import com.domeet.backend.domain.report.dto.ReportRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -18,10 +19,39 @@ import org.springframework.web.multipart.MultipartFile;
 public class AdminController implements AdminApi {
 	private final TemporaryRestrictionService restrictions;
 	private final SanctionAppealService appeals;
+	private final OperatorConsoleService operators;
 
-	public AdminController(TemporaryRestrictionService restrictions, SanctionAppealService appeals) {
+	public AdminController(TemporaryRestrictionService restrictions, SanctionAppealService appeals, OperatorConsoleService operators) {
 		this.restrictions = restrictions;
 		this.appeals = appeals;
+		this.operators = operators;
+	}
+
+	@Override
+	public ResponseEntity<AdminResponse.OperatorSession> readOperatorSession(String authorization) {
+		var session = operators.session(authorization);
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new AdminResponse.OperatorSession(session.id(), session.role()));
+	}
+
+	@Override
+	public ResponseEntity<AdminResponse.UserSanctions> readUserSanctions(String authorization, long userId) {
+		var result = operators.readSanctions(authorization, userId);
+		var active = result.activeRestriction();
+		var restriction = active == null ? null : new AdminResponse.Sanction(active.id(), active.type(), active.reason(), active.startsAt(), active.endsAt());
+		var history = result.history().stream().map(row -> new AdminResponse.SanctionHistoryItem(row.id(), row.type(), row.reason(),
+				row.status(), row.startsAt(), row.endsAt(), row.reportId())).toList();
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new AdminResponse.UserSanctions(result.userId(), result.accountStatus(), restriction, history));
+	}
+
+	@Override
+	public ResponseEntity<AdminResponse.AppealDetail> readAdminAppeal(String authorization, long appealId) {
+		var row = appeals.readAdminAppeal(authorization, appealId);
+		var review = new AdminResponse.AppealReview(ownAppeal(row), row.getReason(), row.getReviewerId(), row.getHasAttachment());
+		var sanction = new AdminResponse.Sanction(row.getSanctionId(), row.getSanctionType(), row.getSanctionReason(),
+				row.getSanctionStartsAt(), row.getSanctionEndsAt());
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new AdminResponse.AppealDetail(review, row.getUserId(),
+				row.getOriginalAdminId(), sanction, row.getSanctionStatus(), row.getReportId(), row.getExtended()));
 	}
 
 	@Override

@@ -41,4 +41,22 @@ public final class AdminResponse {
 	@Schema(name = "AdminSanctionAppeal")
 	public record AppealReview(OwnAppeal appeal, String reason, Long reviewerAdminId, boolean hasAttachment) {
 	}
+
+	@Schema(name = "AdminOperatorSession")
+	public record OperatorSession(long id, String role) {
+	}
+
+	@Schema(name = "AdminSanctionHistoryItem")
+	public record SanctionHistoryItem(long id, String type, String reason, String status,
+			Instant startsAt, Instant endsAt, Long reportId) {
+	}
+
+	@Schema(name = "AdminUserSanctions")
+	public record UserSanctions(long userId, String accountStatus, Sanction activeRestriction, List<SanctionHistoryItem> history) {
+	}
+
+	@Schema(name = "AdminAppealDetail")
+	public record AppealDetail(AppealReview review, long userId, long originalAdminId, Sanction sanction,
+			String sanctionStatus, Long reportId, boolean extended) {
+	}
 }
