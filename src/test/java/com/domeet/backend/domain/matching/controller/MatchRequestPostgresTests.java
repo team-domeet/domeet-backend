@@ -143,6 +143,34 @@ class MatchRequestPostgresTests {
 	}
 
 	@Test
+	void deliversMatchPushAndSkipsReminderAfterVoting() throws Exception {
+		long requester = createGroup(FIRST_USER_ID);
+		addMember(requester, FIRST_USER_ID);
+		addMember(requester, FIRST_USER_ID + 1);
+		long target = createGroup(FIRST_USER_ID + 2);
+		addMember(target, FIRST_USER_ID + 2);
+		addMember(target, FIRST_USER_ID + 3);
+		mvc.perform(put("/api/v1/notifications/push-token").header("Authorization", authorization(FIRST_USER_ID))
+				.contentType("application/json").content("{\"token\":\"match-device\",\"platform\":\"ANDROID\"}"))
+				.andExpect(status().isNoContent());
+		when(fcm.send(eq("match-device"), anyLong(), anyString(), anyString(), anyLong()))
+				.thenReturn(new FcmPushClient.Result(FcmPushClient.Outcome.SENT, Duration.ZERO));
+		long id = createMatchRequest(target, FIRST_USER_ID);
+		pushDelivery.deliverPending();
+		verify(fcm).send(eq("match-device"), anyLong(), anyString(), anyString(), anyLong());
+		jdbc.sql("UPDATE match_requests SET expires_at=statement_timestamp()+interval '3 hours' WHERE id=:id")
+				.param("id", id).update();
+		assertEquals(1, reminders.remindDueVotes());
+		castVote(id, FIRST_USER_ID, "APPROVE").andExpect(status().isCreated());
+		pushDelivery.deliverPending();
+		verify(fcm).send(eq("match-device"), anyLong(), anyString(), anyString(), anyLong());
+		castVote(id, FIRST_USER_ID + 2, "APPROVE").andExpect(status().isCreated());
+		pushDelivery.deliverPending();
+		verify(fcm, times(2)).send(eq("match-device"), anyLong(), anyString(), anyString(), anyLong());
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM notification_push_deliveries").query(Integer.class).single());
+	}
+
+	@Test
 	void remindsOnlyPendingVotersInTheFinalThreeHoursOnce() throws Exception {
 		long requesterGroup = createGroup(FIRST_USER_ID);
 		addMember(requesterGroup, FIRST_USER_ID);
@@ -425,6 +453,7 @@ class MatchRequestPostgresTests {
 		long dueTarget = createGroup(FIRST_USER_ID + 2);
 		addMember(dueTarget, FIRST_USER_ID + 2);
 		addMember(dueTarget, FIRST_USER_ID + 3);
+		registerMatchPushDevice(FIRST_USER_ID + 2, "expired-device");
 		long dueRequest = createMatchRequest(dueTarget, FIRST_USER_ID);
 		castVote(dueRequest, FIRST_USER_ID + 1, "APPROVE").andExpect(status().isCreated());
 		jdbc.sql("UPDATE match_requests SET expires_at=statement_timestamp() WHERE id=:id")
@@ -443,6 +472,10 @@ class MatchRequestPostgresTests {
 				.param("id", dueRequest).query(Integer.class).single());
 		assertEquals("VOTING", matchRequestStatus(futureRequest));
 		assertEquals(0, expirations.expireDueRequests());
+		pushDelivery.deliverPending();
+		verify(fcm).send(eq("expired-device"), anyLong(),
+				eq(com.domeet.backend.domain.notification.entity.NotificationType.MATCH_EXPIRED.title()), anyString(), anyLong());
+		verify(fcm, times(1)).send(eq("expired-device"), anyLong(), anyString(), anyString(), anyLong());
 		assertEquals(4, jdbc.sql("""
 				SELECT count(*) FROM notifications n JOIN notification_events e ON e.id=n.event_id
 				WHERE e.event_key='MATCH_EXPIRED:' || :id AND n.target_id IS NULL
@@ -1089,6 +1122,8 @@ class MatchRequestPostgresTests {
 		long targetGroup = createGroup(FIRST_USER_ID + 2);
 		addMember(targetGroup, FIRST_USER_ID + 2);
 		addMember(targetGroup, FIRST_USER_ID + 3);
+		registerMatchPushDevice(FIRST_USER_ID + 2, "failed-device");
+		registerMatchPushDevice(FIRST_USER_ID + 1, "departed-device");
 		long requestId = createMatchRequest(targetGroup, FIRST_USER_ID);
 		mvc.perform(post(votePath(requestId)).header("Authorization", authorization(FIRST_USER_ID + 1))
 				.contentType("application/json").content("{\"choice\":\"APPROVE\"}"))
@@ -1109,6 +1144,11 @@ class MatchRequestPostgresTests {
 				SELECT count(*) FROM notifications n JOIN notification_events e ON e.id=n.event_id
 				WHERE e.event_key='MATCH_FAILED:' || :id AND n.target_id IS NULL
 				""").param("id", requestId).query(Integer.class).single());
+		pushDelivery.deliverPending();
+		verify(fcm).send(eq("failed-device"), anyLong(),
+				eq(com.domeet.backend.domain.notification.entity.NotificationType.MATCH_FAILED.title()), anyString(), anyLong());
+		verify(fcm, times(1)).send(eq("failed-device"), anyLong(), anyString(), anyString(), anyLong());
+		verify(fcm, times(0)).send(eq("departed-device"), anyLong(), anyString(), anyString(), anyLong());
 		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(FIRST_USER_ID + 2)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications.length()").value(2))
 				.andExpect(jsonPath("$.notifications[0].type").value("MATCH_FAILED"))
@@ -1122,6 +1162,14 @@ class MatchRequestPostgresTests {
 		addMember(requesterGroup, FIRST_USER_ID + 4);
 		mvc.perform(post(requestPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID)))
 				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_REAPPLICATION_COOLDOWN"));
+	}
+
+	private void registerMatchPushDevice(long userId, String token) throws Exception {
+		mvc.perform(put("/api/v1/notifications/push-token").header("Authorization", authorization(userId))
+				.contentType("application/json").content("{\"token\":\"" + token + "\",\"platform\":\"ANDROID\"}"))
+				.andExpect(status().isNoContent());
+		when(fcm.send(eq(token), anyLong(), anyString(), anyString(), anyLong()))
+				.thenReturn(new FcmPushClient.Result(FcmPushClient.Outcome.SENT, Duration.ZERO));
 	}
 
 	@Test

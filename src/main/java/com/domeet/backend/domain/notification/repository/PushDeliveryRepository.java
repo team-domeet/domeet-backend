@@ -41,21 +41,48 @@ public interface PushDeliveryRepository extends JpaRepository<PushDelivery, Long
 			           AS "remainingSeconds"
 			FROM notification_push_deliveries d
 			JOIN notifications n ON n.id = d.notification_id
-			JOIN notification_events event ON event.id = n.event_id AND event.reference_type = 'CHAT_PARTICIPATION'
+			JOIN notification_events event ON event.id = n.event_id
 			JOIN user_push_tokens t ON t.id = d.push_token_id AND t.user_id = n.user_id
 			JOIN user_sessions s ON s.id = t.session_id AND s.user_id = t.user_id
 			JOIN users u ON u.id = n.user_id
-			JOIN group_chat_rooms room ON room.id = n.target_id AND n.target_type = 'CHAT_ROOM'
-			JOIN match_requests request ON request.id = room.match_request_id
+			LEFT JOIN group_chat_rooms room ON room.id = n.target_id AND n.target_type = 'CHAT_ROOM'
+			JOIN match_requests request ON request.id = CASE
+			    WHEN event.reference_type = 'MATCH_REQUEST' THEN event.reference_id
+			    WHEN event.reference_type = 'CHAT_PARTICIPATION' THEN room.match_request_id END
 			CROSS JOIN LATERAL (
-			    SELECT LEAST(n.created_at + interval '15 minutes', n.expires_at) AS deadline
+			    SELECT LEAST(n.created_at + interval '15 minutes', n.expires_at,
+			        CASE WHEN n.type IN ('MATCH_VOTING_STARTED', 'MATCH_VOTING_REMINDER')
+			             THEN request.expires_at END) AS deadline
 			) lifetime
-			WHERE d.id = :id AND d.lease_id = :leaseId AND d.available_at > :now AND n.type = 'CHAT_REINVITED'
+			WHERE d.id = :id AND d.lease_id = :leaseId AND d.available_at > :now
 			  AND lifetime.deadline > :now
 			  AND t.is_active AND t.platform = 'ANDROID' AND s.revoked_at IS NULL AND s.expires_at > :now
-			  AND u.status = 'ACTIVE' AND room.closed_at IS NULL AND request.status = 'MATCHED'
-			  AND EXISTS (SELECT 1 FROM group_chat_members m WHERE m.id = event.reference_id
-			              AND m.chat_room_id = room.id AND m.user_id = u.id AND m.left_at IS NULL)
+			  AND u.status = 'ACTIVE'
+			  AND (
+			    (n.type IN ('CHAT_REINVITED', 'MATCH_SUCCEEDED') AND room.closed_at IS NULL
+			      AND room.match_request_id = request.id AND request.status = 'MATCHED'
+			      AND EXISTS (SELECT 1 FROM group_chat_members m
+			          WHERE m.chat_room_id = room.id AND m.user_id = u.id AND m.left_at IS NULL
+			            AND (n.type = 'MATCH_SUCCEEDED' OR m.id = event.reference_id)))
+			    OR (n.type = 'MATCH_VOTING_STARTED' AND request.status = 'VOTING'
+			      AND EXISTS (SELECT 1 FROM group_members member JOIN groups g ON g.id = member.group_id
+			          WHERE member.user_id = u.id AND member.left_at IS NULL AND g.status = 'ACTIVE'
+			            AND g.id IN (request.requester_group_id, request.target_group_id)))
+			    OR ((n.type = 'MATCH_VOTING_REMINDER' AND request.status = 'VOTING'
+			          OR n.type = 'MATCH_FAILED' AND request.status = 'FAILED' AND request.failure_reason = 'INSUFFICIENT_VOTERS'
+			          OR n.type = 'MATCH_EXPIRED' AND request.status = 'FAILED' AND request.failure_reason = 'EXPIRED')
+			      AND EXISTS (SELECT 1 FROM match_vote_eligibilities e
+			          JOIN match_vote_groups vg ON vg.id = e.match_vote_group_id
+			          JOIN group_members member ON member.id = e.group_member_id
+			          JOIN groups g ON g.id = member.group_id
+			          WHERE vg.match_request_id = request.id AND e.user_id = u.id AND e.is_eligible
+			            AND member.left_at IS NULL AND g.status = 'ACTIVE'
+			            AND NOT EXISTS (SELECT 1 FROM group_members other WHERE other.user_id = u.id
+			                AND other.left_at IS NULL AND other.group_id <> member.group_id
+			                AND other.group_id IN (request.requester_group_id, request.target_group_id))
+			            AND (n.type <> 'MATCH_VOTING_REMINDER' OR NOT EXISTS (
+			                SELECT 1 FROM match_votes v WHERE v.match_vote_group_id = vg.id AND v.user_id = u.id))))
+			  )
 			  AND NOT EXISTS (SELECT 1 FROM user_sanctions restriction
 			                  WHERE restriction.user_id = u.id AND restriction.status = 'ACTIVE'
 			                    AND restriction.starts_at <= :now
