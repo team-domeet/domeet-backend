@@ -7,6 +7,9 @@ import com.domeet.backend.domain.notification.entity.NotificationEvent;
 import com.domeet.backend.domain.notification.repository.InboxNotificationRepository;
 import com.domeet.backend.domain.notification.repository.NotificationEventRepository;
 import com.domeet.backend.domain.notification.repository.PushDeliveryRepository;
+import com.domeet.backend.domain.notification.entity.ChatNotificationSetting;
+import com.domeet.backend.domain.notification.repository.ChatNotificationSettingRepository;
+import com.domeet.backend.domain.user.repository.UserRepository;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
@@ -27,9 +30,12 @@ public class NotificationService {
 	private final DatabaseClock clock;
 	private final PushDeliveryRepository pushDeliveries;
 	private final boolean pushEnabled;
+	private final UserRepository users;
+	private final ChatNotificationSettingRepository settings;
 
 	public NotificationService(NotificationEventRepository events, InboxNotificationRepository inbox,
 			LoginSessionService sessions, DatabaseClock clock, PushDeliveryRepository pushDeliveries,
+			UserRepository users, ChatNotificationSettingRepository settings,
 			@Value("${domeet.notification.fcm-enabled:false}") boolean pushEnabled) {
 		this.events = events;
 		this.inbox = inbox;
@@ -37,6 +43,33 @@ public class NotificationService {
 		this.clock = clock;
 		this.pushDeliveries = pushDeliveries;
 		this.pushEnabled = pushEnabled;
+		this.users = users;
+		this.settings = settings;
+	}
+
+	@Transactional(readOnly = true)
+	public boolean isPushEnabled(String authorization) {
+		long userId = sessions.requireActiveMember(authorization);
+		return users.findById(userId).orElseThrow(() -> new CustomException(ErrorCode.INVALID_ACCESS_TOKEN)).isPushEnabled();
+	}
+
+	@Transactional
+	public void changePushEnabled(String authorization, boolean enabled) {
+		var session = sessions.lockMemberSession(authorization);
+		sessions.requireActiveMember(authorization);
+		users.findById(session.userId()).orElseThrow(() -> new CustomException(ErrorCode.INVALID_ACCESS_TOKEN))
+				.changePushEnabled(enabled);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean isChatMuted(long userId, long roomId) {
+		return settings.findById(new ChatNotificationSetting.Key(userId, roomId))
+				.map(ChatNotificationSetting::isPushMuted).orElse(false);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void changeChatMuted(long userId, long roomId, boolean muted, Instant now) {
+		settings.setMuted(userId, roomId, muted, now);
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)

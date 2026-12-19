@@ -5,6 +5,10 @@ import java.time.Instant;
 import java.util.List;
 
 public final class NotificationResponse {
+	@Schema(name = "PushSettingsResponse")
+	public record PushSettings(@Schema(description = "전체 푸시 수신 여부") boolean pushEnabled) {
+	}
+
 	private NotificationResponse() {
 	}
 

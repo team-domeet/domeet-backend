@@ -96,6 +96,20 @@ public class ChatMessageService {
 	}
 
 	@Transactional
+	public boolean isPushMuted(String authorization, long roomId) {
+		var access = lockActiveParticipation(authorization, roomId);
+		return notifications.isChatMuted(access.participant().getUserId(), roomId);
+	}
+
+	@Transactional
+	public void changePushMuted(String authorization, long roomId, boolean muted) {
+		// Account withdrawal locks the account before changing group membership.
+		sessions.lockMemberSession(authorization);
+		var access = lockActiveParticipation(authorization, roomId);
+		notifications.changeChatMuted(access.participant().getUserId(), roomId, muted, access.now());
+	}
+
+	@Transactional
 	public long reportMessage(String authorization, long roomId, long messageId, String reason, String description) {
 		var access = lockActiveParticipation(authorization, roomId);
 		var message = messages.findByIdAndChatRoomIdAndCreatedAtGreaterThanEqual(messageId, roomId,

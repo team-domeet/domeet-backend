@@ -38,12 +38,19 @@ class ChatMessageHistoryPostgresTests extends GroupTestSupport {
 		String member = authorization(MEMBER);
 		join(groupId, leader, member);
 		long message = send(roomId, leader, "withdrawn author message");
+		mvc.perform(put("/api/v1/chat-rooms/{roomId}/push-settings", roomId).header("Authorization", leader)
+				.contentType("application/json").content("{\"pushMuted\":true}")).andExpect(status().isNoContent());
+		mvc.perform(put("/api/v1/notifications/push-settings").header("Authorization", leader)
+				.contentType("application/json").content("{\"pushEnabled\":false}")).andExpect(status().isNoContent());
 
 		mvc.perform(delete("/api/v1/users/me").header("Authorization", leader))
 				.andExpect(status().isNoContent());
 
 		assertEquals(MEMBER, jdbc.sql("SELECT leader_user_id FROM groups WHERE id=:id")
 				.param("id", groupId).query(Long.class).single());
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM chat_notification_settings WHERE user_id=:id")
+				.param("id", LEADER).query(Integer.class).single());
+		assertTrue(jdbc.sql("SELECT push_enabled FROM users WHERE id=:id").param("id", LEADER).query(Boolean.class).single());
 		var entry = body(history(roomId, member, null)).path("messages").get(0);
 		assertEquals(message, entry.path("id").asLong());
 		assertTrue(entry.path("senderUserId").isNull());

@@ -20,6 +20,18 @@ public class NotificationController implements NotificationApi {
 	}
 
 	@Override
+	public ResponseEntity<NotificationResponse.PushSettings> getPushSettings(String authorization) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new NotificationResponse.PushSettings(notifications.isPushEnabled(authorization)));
+	}
+
+	@Override
+	public ResponseEntity<Void> updatePushSettings(String authorization, NotificationRequest.PushSettings request) {
+		notifications.changePushEnabled(authorization, request.pushEnabled());
+		return ResponseEntity.noContent().build();
+	}
+
+	@Override
 	public ResponseEntity<Void> registerPushToken(String authorization, NotificationRequest.RegisterPushToken request) {
 		pushTokens.register(authorization, request.token(), request.platform().name());
 		return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();

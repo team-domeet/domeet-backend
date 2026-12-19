@@ -6,6 +6,10 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public final class NotificationRequest {
+	@Schema(name = "PushSettingsRequest")
+	public record PushSettings(@NotNull @Schema(description = "전체 푸시 수신 여부") Boolean pushEnabled) {
+	}
+
 	private NotificationRequest() {
 	}
 

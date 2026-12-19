@@ -25,6 +25,18 @@ public class ChatController implements ChatApi {
 	}
 
 	@Override
+	public ResponseEntity<ChatResponse.PushSettings> getPushSettings(String authorization, long roomId) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new ChatResponse.PushSettings(messages.isPushMuted(authorization, roomId)));
+	}
+
+	@Override
+	public ResponseEntity<Void> updatePushSettings(String authorization, long roomId, ChatRequest.PushSettings request) {
+		messages.changePushMuted(authorization, roomId, request.pushMuted());
+		return ResponseEntity.noContent().build();
+	}
+
+	@Override
 	public ResponseEntity<Void> refreshView(String authorization, long roomId, UUID viewId) {
 		messages.refreshView(authorization, roomId, viewId);
 		return ResponseEntity.noContent().build();

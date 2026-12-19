@@ -11,6 +11,10 @@ import jakarta.validation.constraints.Size;
 import java.util.UUID;
 
 public final class ChatRequest {
+	@Schema(name = "ChatPushSettingsRequest")
+	public record PushSettings(@NotNull @Schema(description = "채팅방 푸시 음소거 여부") Boolean pushMuted) {
+	}
+
 	@Schema(name = "ChatMessageReportRequest")
 	public record MessageReport(@NotNull ReportReason reason,
 			@Size(max = 1000) @Pattern(regexp = "[^\\x00]*") String description) {
