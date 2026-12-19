@@ -31,6 +31,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
 		"domeet.auth.social-login-attempts-enabled=true", "DOMEET_KAKAO_CLIENT_ID=kakao-fixture",
 		"DOMEET_APPLE_CLIENT_ID=apple-fixture", "DOMEET_APPLE_CLIENT_SECRET=apple-fixture-secret",
+		"DOMEET_APPLE_TOKEN_ENCRYPTION_KEY=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+		"domeet.auth.apple-revocation.initial-delay-ms=3600000",
 		"DOMEET_SIGNUP_TOKEN_SECRET=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
 })
 @AutoConfigureMockMvc
@@ -51,7 +53,7 @@ class SocialLoginAttemptPostgresTests {
 				.andExpect(status().isCreated()).andReturn().getResponse();
 		var attempt = JsonMapper.shared().readTree(issued.getContentAsString());
 		String subject = UUID.randomUUID().toString();
-		doReturn(new OAuthUserInfo(SocialProvider.APPLE, subject, attempt.path("nonce").asString()))
+		doReturn(new OAuthUserInfo(SocialProvider.APPLE, subject, attempt.path("nonce").asString(), "fixture-refresh"))
 				.when(apple).authenticate("verified-apple", "valid-code");
 		String body = JsonMapper.shared().writeValueAsString(java.util.Map.of("provider", "APPLE",
 				"idToken", "verified-apple", "authorizationCode", "valid-code",
@@ -63,6 +65,8 @@ class SocialLoginAttemptPostgresTests {
 		var claims = com.nimbusds.jwt.SignedJWT.parse(token).getJWTClaimsSet();
 		assertEquals("APPLE", claims.getStringClaim("provider"));
 		assertEquals(subject, claims.getSubject());
+		assertTrue(jdbc.sql("SELECT EXISTS (SELECT 1 FROM apple_authorizations WHERE subject_key=encode(sha256(convert_to(:subject,'UTF8')),'hex') AND encrypted_token IS NOT NULL)")
+				.param("subject", subject).query(Boolean.class).single());
 		mvc.perform(post("/api/v1/auth/social-logins").contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_SOCIAL_TOKEN"));
 	}

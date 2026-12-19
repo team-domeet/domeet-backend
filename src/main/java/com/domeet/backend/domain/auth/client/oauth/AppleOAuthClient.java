@@ -92,13 +92,14 @@ public class AppleOAuthClient implements OAuthClient {
 			if (nonce == null || !nonce.matches("[A-Za-z0-9_-]{43}")) {
 				throw new CustomException(ErrorCode.INVALID_SOCIAL_TOKEN);
 			}
-			Jwt exchanged = decoder.decode(exchange(authorizationCode));
+			var tokens = exchange(authorizationCode);
+			Jwt exchanged = decoder.decode(tokens.idToken());
 			String exchangedNonce = exchanged.getClaimAsString("nonce");
 			if (!incoming.getSubject().equals(exchanged.getSubject())
 					|| (exchangedNonce != null && !nonce.equals(exchangedNonce))) {
 				throw new CustomException(ErrorCode.INVALID_SOCIAL_TOKEN);
 			}
-			return new OAuthUserInfo(getProvider(), incoming.getSubject(), nonce);
+			return new OAuthUserInfo(getProvider(), incoming.getSubject(), nonce, tokens.refreshToken());
 		} catch (BadJwtException exception) {
 			throw new CustomException(ErrorCode.INVALID_SOCIAL_TOKEN);
 		} catch (JwtException exception) {
@@ -106,7 +107,7 @@ public class AppleOAuthClient implements OAuthClient {
 		}
 	}
 
-	private String exchange(String code) {
+	private TokenExchange exchange(String code) {
 		var form = new LinkedMultiValueMap<String, String>();
 		form.add("grant_type", "authorization_code");
 		form.add("client_id", clientId);
@@ -116,15 +117,39 @@ public class AppleOAuthClient implements OAuthClient {
 			JsonNode result = client.post().uri("/auth/token").contentType(MediaType.APPLICATION_FORM_URLENCODED)
 					.body(form).retrieve().body(JsonNode.class);
 			String token = result == null ? null : result.path("id_token").asString(null);
-			if (!StringUtils.hasText(token)) {
+			String refreshToken = result == null ? null : result.path("refresh_token").asString(null);
+			if (!StringUtils.hasText(token) || !StringUtils.hasText(refreshToken)) {
 				throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
 			}
-			return token;
+			return new TokenExchange(token, refreshToken);
 		} catch (RestClientResponseException exception) {
 			throw new CustomException(isInvalidGrant(exception)
 					? ErrorCode.INVALID_SOCIAL_TOKEN : ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
 		} catch (RestClientException exception) {
 			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
+		}
+	}
+
+	public void revoke(String refreshToken) {
+		if (!isConfigured()) throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
+		var form = new LinkedMultiValueMap<String, String>();
+		form.add("client_id", clientId);
+		form.add("client_secret", clientSecret);
+		form.add("token", refreshToken);
+		form.add("token_type_hint", "refresh_token");
+		try {
+			var response = client.post().uri("/auth/revoke").contentType(MediaType.APPLICATION_FORM_URLENCODED)
+					.body(form).retrieve().toBodilessEntity();
+			if (response.getStatusCode().value() != 200) throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
+		} catch (RestClientException exception) {
+			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
+		}
+	}
+
+	private record TokenExchange(String idToken, String refreshToken) {
+		@Override
+		public String toString() {
+			return "TokenExchange[redacted]";
 		}
 	}
 
