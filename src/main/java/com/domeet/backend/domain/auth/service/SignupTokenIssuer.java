@@ -27,7 +27,7 @@ public class SignupTokenIssuer {
 	private static final Duration LIFETIME = Duration.ofMinutes(15);
 	private static final String ISSUER = "domeet";
 	private static final String AUDIENCE = "domeet-signup";
-	private static final List<String> PROVIDERS = List.of("GOOGLE", "KAKAO");
+	private static final List<String> PROVIDERS = List.of("GOOGLE", "KAKAO", "APPLE");
 	private static final JWSHeader HEADER = new JWSHeader.Builder(JWSAlgorithm.HS256)
 			.type(new JOSEObjectType("signup+jwt"))
 			.build();

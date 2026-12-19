@@ -41,10 +41,12 @@ public class SignupService {
 	private final UserProfileRepository profiles;
 	private final ProfilePhotoStorage photos;
 	private final SignupExpirationService expiration;
+	private final AppleAuthorizationService appleAuthorizations;
 
 	public SignupService(TermsService terms, UserService users, SocialAccountRepository socialAccounts,
 			SignupProgressRepository progress, DatabaseClock clock, UserRepository userRepository,
-			UserProfileRepository profiles, ProfilePhotoStorage photos, SignupExpirationService expiration) {
+			UserProfileRepository profiles, ProfilePhotoStorage photos, SignupExpirationService expiration,
+			AppleAuthorizationService appleAuthorizations) {
 		this.terms = terms;
 		this.users = users;
 		this.socialAccounts = socialAccounts;
@@ -54,6 +56,7 @@ public class SignupService {
 		this.profiles = profiles;
 		this.photos = photos;
 		this.expiration = expiration;
+		this.appleAuthorizations = appleAuthorizations;
 	}
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
@@ -71,7 +74,7 @@ public class SignupService {
 			var user = linkedUser.get();
 			if (user.status() == UserStatus.PENDING && previous.filter(saved -> saved.getStep() != SignupStep.COMPLETED
 					&& saved.isExpired(now)).isPresent()) {
-				expiration.removeLockedPendingSignup(user.id());
+				expiration.removeLockedPendingSignupForRestart(user.id());
 			} else {
 				boolean alreadyRecorded = user.status() == UserStatus.PENDING
 						&& previous.map(saved -> saved.hasRecordedConsent(versions, now)).orElse(false);
@@ -79,6 +82,7 @@ public class SignupService {
 			}
 		}
 
+		if (provider == SocialProvider.APPLE) appleAuthorizations.requireUsable(subject);
 		long userId = users.createPending();
 		socialAccounts.save(SocialAccount.link(userId, provider, subject));
 		progress.saveAndFlush(SignupProgress.beginIdentityVerification(userId, versions, now));

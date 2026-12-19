@@ -1,6 +1,7 @@
 package com.domeet.backend.domain.user.service;
 
 import com.domeet.backend.domain.auth.service.LoginSessionService;
+import com.domeet.backend.domain.auth.service.AppleAuthorizationService;
 import com.domeet.backend.domain.group.service.GroupDepartureService;
 import com.domeet.backend.domain.matching.service.MatchRequestService;
 import com.domeet.backend.domain.user.enums.UserStatus;
@@ -23,15 +24,18 @@ public class AccountWithdrawalService {
 	private final MatchRequestService matches;
 	private final ProfilePhotoStorage photos;
 	private final DatabaseClock clock;
+	private final AppleAuthorizationService appleAuthorizations;
 
 	public AccountWithdrawalService(LoginSessionService sessions, UserRepository users,
-			GroupDepartureService groups, MatchRequestService matches, ProfilePhotoStorage photos, DatabaseClock clock) {
+			GroupDepartureService groups, MatchRequestService matches, ProfilePhotoStorage photos, DatabaseClock clock,
+			AppleAuthorizationService appleAuthorizations) {
 		this.sessions = sessions;
 		this.users = users;
 		this.groups = groups;
 		this.matches = matches;
 		this.photos = photos;
 		this.clock = clock;
+		this.appleAuthorizations = appleAuthorizations;
 	}
 
 	@Transactional
@@ -45,6 +49,7 @@ public class AccountWithdrawalService {
 		var remainingGroups = groups.removeWithdrawnMember(userId, now);
 		matches.restrictVotingEligibility(remainingGroups, userId, now);
 		user.withdraw();
+		appleAuthorizations.requestRevocation(userId, now);
 		users.deleteWithdrawalPersonalData(userId);
 	}
 

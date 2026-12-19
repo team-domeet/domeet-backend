@@ -40,11 +40,12 @@ public class AuthService implements ProfileAccess {
 	private final LoginSessionService sessions;
 	private final SocialLoginAttemptService loginAttempts;
 	private final TransactionTemplate loginTransaction;
+	private final AppleAuthorizationService appleAuthorizations;
 
 	public AuthService(OAuthClientFactory oauthClients, SocialLoginUserLookup users, SignupTokenIssuer tokens,
 			SignupService signup, IdentityVerificationService identity,
 			TermsService terms, LoginSessionService sessions, SocialLoginAttemptService loginAttempts,
-			PlatformTransactionManager transactionManager) {
+			PlatformTransactionManager transactionManager, AppleAuthorizationService appleAuthorizations) {
 		this.oauthClients = oauthClients;
 		this.users = users;
 		this.tokens = tokens;
@@ -54,6 +55,7 @@ public class AuthService implements ProfileAccess {
 		this.sessions = sessions;
 		this.loginAttempts = loginAttempts;
 		this.loginTransaction = new TransactionTemplate(transactionManager);
+		this.appleAuthorizations = appleAuthorizations;
 	}
 
 	public LoginResult login(SocialLogin request) {
@@ -62,15 +64,26 @@ public class AuthService implements ProfileAccess {
 			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
 		}
 		var provider = request.provider();
-		if (provider == SocialProvider.KAKAO && request.attemptId() == null) {
+		boolean requiresAttempt = provider == SocialProvider.KAKAO || provider == SocialProvider.APPLE;
+		if (requiresAttempt && request.attemptId() == null) {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
-		var verified = client.authenticate(request.idToken());
+		if (requiresAttempt) {
+			loginAttempts.requireEnabled();
+		}
+		var appleLoginStartedAt = provider == SocialProvider.APPLE ? appleAuthorizations.beginLogin() : null;
+		var verified = provider == SocialProvider.APPLE
+				? client.authenticate(request.idToken(), request.authorizationCode())
+				: client.authenticate(request.idToken());
 		try {
-			if (provider == SocialProvider.KAKAO) {
+			if (requiresAttempt) {
 				return loginTransaction.execute(status -> {
 					loginAttempts.consume(request.attemptId(), provider, verified.nonce());
-					return completeLogin(provider, verified.providerUserId());
+					var result = completeLogin(provider, verified.providerUserId());
+					if (provider == SocialProvider.APPLE) {
+						appleAuthorizations.store(verified.providerUserId(), verified.refreshToken(), appleLoginStartedAt);
+					}
+					return result;
 				});
 			}
 			return completeLogin(provider, verified.providerUserId());

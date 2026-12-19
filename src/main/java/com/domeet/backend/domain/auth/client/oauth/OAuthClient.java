@@ -9,4 +9,8 @@ public interface OAuthClient {
 	boolean isConfigured();
 
 	OAuthUserInfo authenticate(String idToken);
+
+	default OAuthUserInfo authenticate(String idToken, String authorizationCode) {
+		return authenticate(idToken);
+	}
 }

@@ -13,11 +13,14 @@ public class SignupExpirationService {
 	private final SignupProgressRepository progress;
 	private final ProfilePhotoStorage photos;
 	private final DatabaseClock clock;
+	private final AppleAuthorizationService appleAuthorizations;
 
-	public SignupExpirationService(SignupProgressRepository progress, ProfilePhotoStorage photos, DatabaseClock clock) {
+	public SignupExpirationService(SignupProgressRepository progress, ProfilePhotoStorage photos, DatabaseClock clock,
+			AppleAuthorizationService appleAuthorizations) {
 		this.progress = progress;
 		this.photos = photos;
 		this.clock = clock;
+		this.appleAuthorizations = appleAuthorizations;
 	}
 
 	@Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
@@ -30,6 +33,12 @@ public class SignupExpirationService {
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void removeLockedPendingSignup(long userId) {
+		appleAuthorizations.requestRevocation(userId, clock.statementTime());
+		removeLockedPendingSignupForRestart(userId);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void removeLockedPendingSignupForRestart(long userId) {
 		// Clear the expired user's files before deleting the row so failed I/O can be retried.
 		photos.removeMemberPhotos(userId);
 		progress.deletePendingProgress(userId);

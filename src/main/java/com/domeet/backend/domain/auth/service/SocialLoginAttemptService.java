@@ -37,9 +37,7 @@ public class SocialLoginAttemptService {
 		if (provider != SocialProvider.KAKAO && provider != SocialProvider.APPLE) {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
-		if (!enabled) {
-			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
-		}
+		requireEnabled();
 		byte[] bytes = new byte[32];
 		random.nextBytes(bytes);
 		String nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -51,12 +49,16 @@ public class SocialLoginAttemptService {
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void consume(UUID id, SocialProvider provider, String verifiedNonce) {
-		if (!enabled) {
-			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
-		}
+		requireEnabled();
 		var attempt = attempts.lockById(id).orElseThrow(() -> new CustomException(ErrorCode.INVALID_SOCIAL_TOKEN));
 		if (!attempt.consume(provider, hash(verifiedNonce), clock.statementTime())) {
 			throw new CustomException(ErrorCode.INVALID_SOCIAL_TOKEN);
+		}
+	}
+
+	public void requireEnabled() {
+		if (!enabled) {
+			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
 		}
 	}
 
