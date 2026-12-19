@@ -63,7 +63,7 @@ global/
 | `auth/SignupProgressRepository` | 가입 진행 조회, 계정별 가입 직렬화와 자격 잠금 |
 | `auth/IdentityVerificationService` | 본인인증 시작·확인, 외부 조회 후 자격 재검사와 재시도 |
 | `auth/client/oauth` | 제공자 선택과 Google ID Token 검증. 외부 오류를 공통 업무 예외로 변환 |
-| `auth/client/portone` | 포트원 테스트 채널 확인과 결과 조회 |
+| `auth/client/portone` | 포트원 본인인증 채널 확인과 결과 조회 |
 | `auth/SocialAccountRepository` | 소셜 계정 연결·조회. 사용자 상태는 user의 UserStatus 재사용 |
 
 관련 API는 Controller·Api 각 하나로 시작한다. 현재 auth는 로그인·약관 동의·본인인증 시작·결과 확인을 AuthController·AuthApi로 통합한다. Controller는 AuthService 호출과 HTTP 응답만 담당한다. Service는 가입·사용자·약관·본인인증의 업무 책임을 유지하며, 외부 인증 호출 전체에 긴 DB 트랜잭션을 걸지 않는다.
@@ -80,7 +80,7 @@ global/
 - 입력 검증·필드 설명·예시는 내부 record에 둔다. 단순 파일 통합 때문에 JSON 필드나 API 경로를 바꾸지 않는다.
 - 기존 공개 OpenAPI 이름은 `@Schema(name = "SocialLoginRequest")` 등으로 유지한다. 내부 record의 간단한 이름이 다른 도메인과 같아도 공개 스키마 이름은 구별한다.
 - 응답 생성의 from()은 필요한 경우에 사용한다. 요청의 toEntity()를 의무화하지 않고 사용자 생성 등 규칙이 필요한 변경은 Service와 엔티티 생성 메서드를 거친다.
-- 외부 연동 DTO는 해당 연동 패키지에서 관리한다. 현재 포트원 반환 모델은 `PortOneResponse.TestChannel`·`VerifiedFields`로 묶는다. Google ID Token 검증은 client/oauth/GoogleOAuthClient에 두고 기존 issuer·audience·서명·만료 검증을 유지한다.
+- 외부 연동 DTO는 해당 연동 패키지에서 관리한다. 현재 포트원 반환 모델은 `PortOneResponse.VerificationChannel`·`VerifiedFields`로 묶는다. Google ID Token 검증은 client/oauth/GoogleOAuthClient에 두고 기존 issuer·audience·서명·만료 검증을 유지한다.
 - OAuthClient와 OAuthClientFactory는 실제 GoogleOAuthClient를 연결한다. 현재 지원하지 않는 카카오·Apple 요청은 기존 501 오류를 유지한다. Google 로그인은 사용자와 연결된 세션을 저장하고 Refresh Token은 해시로 보관한다. 추후 제공자를 추가할 때 해당 제공자의 검증 방식과 가입 토큰·회원 조회 계약도 함께 구현한다.
 - 토큰이 있는 record는 toString()에 토큰을 포함하지 않는다. Service 전용 결과는 실제 경계에서 필요할 때만 추가한다. 약관 서비스 전용 ID·버전은 TermsService.Term 내부 record로 전달한다. 검증 결과는 불변 버전 Map으로 반환한다. 별도 model 폴더·결과 래퍼를 만들지 않는다. AuthService가 요청 DTO를 서비스 값으로 변환하며 HTTP DTO는 다른 도메인·Service를 참조하지 않는다. TermsController가 서비스 결과를 TermsResponse로 변환하고 auth Repository는 terms를 참조하지 않는다.
 

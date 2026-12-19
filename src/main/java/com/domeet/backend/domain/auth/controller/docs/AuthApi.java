@@ -191,7 +191,7 @@ public interface AuthApi {
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ErrorResponse.class),
 					examples = @ExampleObject(value = "{\"code\":\"SIGNUP_STATE_CONFLICT\",\"message\":\"현재 가입 단계에서 처리할 수 없습니다.\"}")))
-	@ApiResponse(responseCode = "503", description = "포트원 테스트 채널·조회 또는 저장소 사용 불가",
+	@ApiResponse(responseCode = "503", description = "포트원 본인인증 채널·조회 또는 저장소 사용 불가",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ErrorResponse.class),
 					examples = @ExampleObject(value = "{\"code\":\"IDENTITY_VERIFICATION_UNAVAILABLE\",\"message\":\"본인인증을 처리할 수 없습니다.\"}")))
@@ -227,7 +227,7 @@ public interface AuthApi {
 						@ExampleObject(name = "가입 상태 충돌", value = "{\"code\":\"SIGNUP_STATE_CONFLICT\",\"message\":\"현재 가입 단계에서 처리할 수 없습니다.\"}"),
 						@ExampleObject(name = "인증 미완료", value = "{\"code\":\"IDENTITY_VERIFICATION_NOT_COMPLETED\",\"message\":\"본인인증이 완료되지 않았습니다.\"}")
 					}))
-	@ApiResponse(responseCode = "503", description = "포트원 테스트 채널·조회 또는 저장소 사용 불가",
+	@ApiResponse(responseCode = "503", description = "포트원 본인인증 채널·조회 또는 저장소 사용 불가",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ErrorResponse.class),
 					examples = @ExampleObject(value = "{\"code\":\"IDENTITY_VERIFICATION_UNAVAILABLE\",\"message\":\"본인인증을 처리할 수 없습니다.\"}")))

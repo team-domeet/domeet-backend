@@ -59,7 +59,7 @@ public class IdentityVerificationService {
 
 	@Transactional
 	public IdentityVerificationStart start(VerifiedSignupToken token) {
-		var channel = portOne.testChannel()
+		var channel = portOne.verificationChannel()
 				.orElseThrow(() -> new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE));
 		var progress = this.progress.lockEligibleProgress(token.provider().name(), token.subject())
 				.orElseThrow(() -> new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT));
@@ -78,7 +78,7 @@ public class IdentityVerificationService {
 		if (attempt.isConfirmed() && isEligibilityRecorded(attempt)) {
 			return confirmedResponse(attempt);
 		}
-		portOne.testChannel()
+		portOne.verificationChannel()
 				.orElseThrow(() -> new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE));
 		var fields = portOne.findVerifiedFields(id)
 				.orElseThrow(() -> new CustomException(ErrorCode.IDENTITY_VERIFICATION_NOT_COMPLETED));
@@ -161,7 +161,7 @@ public class IdentityVerificationService {
 
 	// Called outside a transaction after an appeal-specific attempt has been checked.
 	public String verifiedIdentityKey(UUID attemptId) {
-		portOne.testChannel().orElseThrow(() -> new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE));
+		portOne.verificationChannel().orElseThrow(() -> new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE));
 		var fields = portOne.findVerifiedFields(attemptId)
 				.orElseThrow(() -> new CustomException(ErrorCode.IDENTITY_VERIFICATION_NOT_COMPLETED));
 		return identityKey(fields.ci());

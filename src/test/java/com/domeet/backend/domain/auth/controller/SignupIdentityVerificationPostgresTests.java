@@ -4,7 +4,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.client.oauth.OAuthClientFactory;
 import com.domeet.backend.domain.auth.client.portone.PortOneClient;
-import com.domeet.backend.domain.auth.client.portone.PortOneResponse.TestChannel;
+import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerificationChannel;
 import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerifiedFields;
 import com.domeet.backend.domain.auth.service.AuthService;
 import com.domeet.backend.domain.auth.service.SocialLoginAttemptService;
@@ -66,7 +66,7 @@ class SignupIdentityVerificationPostgresTests {
 
 	@BeforeEach
 	void setUp() {
-		when(portOne.testChannel()).thenReturn(Optional.of(new TestChannel("test-store", "test-channel")));
+		when(portOne.verificationChannel()).thenReturn(Optional.of(new VerificationChannel("test-store", "test-channel")));
 		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class),
 				mock(SocialLoginUserLookup.class), tokens, mock(SignupService.class), service, new TermsService(false), mock(LoginSessionService.class), mock(SocialLoginAttemptService.class), mock(PlatformTransactionManager.class)), mock(SocialLoginAttemptService.class)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();

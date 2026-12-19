@@ -2,7 +2,7 @@ package com.domeet.backend.domain.auth.service;
 
 import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.client.portone.PortOneClient;
-import com.domeet.backend.domain.auth.client.portone.PortOneResponse.TestChannel;
+import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerificationChannel;
 import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerifiedFields;
 import com.domeet.backend.domain.auth.dto.AuthResponse.IdentityVerificationConfirm;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedSignupToken;
@@ -65,7 +65,7 @@ class IdentityVerificationConcurrencyPostgresTests {
 		} else {
 			additionalUserId = id;
 		}
-		when(portOne.testChannel()).thenReturn(Optional.of(new TestChannel("store", "channel")));
+		when(portOne.verificationChannel()).thenReturn(Optional.of(new VerificationChannel("store", "channel")));
 		return new VerifiedSignupToken(SocialProvider.GOOGLE, subject, Instant.now().plusSeconds(3600));
 	}
 

@@ -1,6 +1,6 @@
 package com.domeet.backend.domain.auth.client.portone;
 
-import com.domeet.backend.domain.auth.client.portone.PortOneResponse.TestChannel;
+import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerificationChannel;
 import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerifiedFields;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
@@ -25,17 +25,24 @@ public class PortOneClient {
 	private final String storeId;
 	private final String channelKey;
 	private final String apiSecret;
+	private final ChannelType channelType;
 	private final RestClient client;
 
 	@Autowired
 	public PortOneClient(
 			@Value("${PORTONE_STORE_ID:}") String storeId,
 			@Value("${PORTONE_IDENTITY_VERIFICATION_CHANNEL_KEY:}") String channelKey,
-			@Value("${PORTONE_API_SECRET:}") String apiSecret) {
-		this(storeId, channelKey, apiSecret, defaultClientBuilder());
+			@Value("${PORTONE_API_SECRET:}") String apiSecret,
+			@Value("${PORTONE_IDENTITY_VERIFICATION_CHANNEL_TYPE:TEST}") ChannelType channelType) {
+		this(storeId, channelKey, apiSecret, channelType, defaultClientBuilder());
 	}
 
 	PortOneClient(String storeId, String channelKey, String apiSecret, RestClient.Builder builder) {
+		this(storeId, channelKey, apiSecret, ChannelType.TEST, builder);
+	}
+
+	PortOneClient(String storeId, String channelKey, String apiSecret, ChannelType channelType, RestClient.Builder builder) {
+		this.channelType = channelType;
 		this.storeId = storeId.trim();
 		this.channelKey = channelKey.trim();
 		this.apiSecret = apiSecret.trim();
@@ -49,11 +56,11 @@ public class PortOneClient {
 		return RestClient.builder().requestFactory(factory);
 	}
 
-	public Optional<TestChannel> testChannel() {
+	public Optional<VerificationChannel> verificationChannel() {
 		if (!StringUtils.hasText(storeId) || !StringUtils.hasText(channelKey) || !StringUtils.hasText(apiSecret)) {
 			return Optional.empty();
 		}
-		return Optional.of(new TestChannel(storeId, channelKey));
+		return Optional.of(new VerificationChannel(storeId, channelKey));
 	}
 
 	public Optional<VerifiedFields> findVerifiedFields(UUID id) {
@@ -67,7 +74,7 @@ public class PortOneClient {
 				throw new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE);
 			}
 			JsonNode channel = result.path("channel");
-			if (!"TEST".equals(channel.path("type").asString(null))
+			if (!channelType.name().equals(channel.path("type").asString(null))
 					|| !channelKey.equals(channel.path("key").asString(null))
 					|| !"VERIFIED".equals(result.path("status").asString(null))) {
 				return Optional.empty();
@@ -88,4 +95,7 @@ public class PortOneClient {
 		return value.isString() && StringUtils.hasText(value.asString()) ? value.asString() : null;
 	}
 
+	public enum ChannelType {
+		TEST, LIVE
+	}
 }

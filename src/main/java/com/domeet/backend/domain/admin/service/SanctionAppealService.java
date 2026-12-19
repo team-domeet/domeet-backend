@@ -55,7 +55,7 @@ public class SanctionAppealService {
 		var now = clock.statementTime();
 		long userId = sessions.requireMemberSession(authorization, now);
 		requireEligible(userId, sanctionId);
-		var channel = portOne.testChannel()
+		var channel = portOne.verificationChannel()
 				.orElseThrow(() -> new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE));
 		var id = UUID.randomUUID();
 		var expiresAt = now.plus(15, ChronoUnit.MINUTES);
