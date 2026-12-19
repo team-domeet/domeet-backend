@@ -19,6 +19,7 @@ import com.domeet.backend.domain.user.service.UserService;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
@@ -75,7 +76,15 @@ public class SignupService {
 			} else {
 				boolean alreadyRecorded = user.status() == UserStatus.PENDING
 						&& previous.map(saved -> saved.hasRecordedConsent(versions, now)).orElse(false);
-				return alreadyRecorded ? Outcome.ACCEPTED : Outcome.CONFLICT;
+				if (!terms.isDraft() && user.status() == UserStatus.PENDING && previous.isPresent()
+						&& !previous.get().isExpired(now) && previous.get().getStep() != SignupStep.COMPLETED) {
+					if (!alreadyRecorded) {
+						previous.get().renewConsent(versions, now);
+					}
+					return Outcome.ACCEPTED;
+				}
+				return alreadyRecorded && previous.get().getStep() == SignupStep.IDENTITY_VERIFICATION
+						? Outcome.ACCEPTED : Outcome.CONFLICT;
 			}
 		}
 
@@ -89,7 +98,7 @@ public class SignupService {
 	public Optional<SignupStep> resumeStep(long userId) {
 		return progress.findById(userId)
 				.filter(saved -> !saved.isExpired(clock.statementTime()))
-				.map(SignupProgress::getStep);
+				.map(saved -> requiresConsent(saved, clock.statementTime()) ? SignupStep.TERMS : saved.getStep());
 	}
 
 	@Transactional(readOnly = true)
@@ -172,10 +181,15 @@ public class SignupService {
 		if (!token.expiresAt().isAfter(now)) {
 			throw new CustomException(ErrorCode.INVALID_SIGNUP_TOKEN);
 		}
-		if (saved.isExpired(now)) {
+		if (saved.isExpired(now) || requiresConsent(saved, now)) {
 			throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
 		}
 		return saved;
+	}
+
+	private boolean requiresConsent(SignupProgress saved, Instant now) {
+		return !terms.isDraft() && saved.getStep() != SignupStep.COMPLETED
+				&& !saved.hasRecordedConsent(terms.validateConsents(terms.getRequiredTerms()).orElseThrow(), now);
 	}
 
 	private User verifiedUser(SignupProgress saved) {

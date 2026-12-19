@@ -52,11 +52,11 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | `POST /api/v1/groups/{groupId}/invitations` | 정식 또는 임시 그룹장의 7일 일회용 링크 발급. 32-byte base64url 토큰은 한 번만 반환하고 DB에는 SHA-256 해시만 저장 |
 | `GET /api/v1/group-invitations/{token}` | 로그인 전 공개 미리보기. 그룹 기본 정보만 반환하고 가입·정원 예약은 하지 않음 |
 | `POST /api/v1/group-invitations/{token}/accept` | 명시적 가입 수락. 최대 6명·회원당 활성 그룹 5개와 이용 자격을 재검증하고 초대 소모·가입 이력을 트랜잭션으로 기록 |
-| `GET /api/v1/terms` | 필수 개발용 초안의 ID·버전·필수 여부와 draft=true. 본문 제공 없음 |
+| `GET /api/v1/terms` | 필수 약관 ID·버전·필수 여부·제목·본문 및 draft 여부 |
 | `POST /api/v1/auth/social-logins` | 활성 Google 회원의 세션 발급과 신규·가입 중 계정의 가입 진입 및 재개 |
 | `POST /api/v1/auth/token-refreshes` | 동일 세션 토큰 갱신 및 리프레시 토큰 교체 |
 | `POST /api/v1/auth/logouts` | Access Token을 사용한 현재 세션 폐기 |
-| `POST /api/v1/auth/signup/terms-consents` | 개발용 필수 약관 동의와 가입 진행 저장 |
+| `POST /api/v1/auth/signup/terms-consents` | 필수 약관 동의와 가입 진행 저장 |
 | `POST /api/v1/auth/signup/identity-verifications` | 포트원 테스트 시도 발급 |
 | `POST /api/v1/auth/signup/identity-verifications/{id}/confirm` | 포트원 결과 확인. 가입 완료와 세션 발급은 포함하지 않음 |
 | `POST /api/v1/auth/signup/profile-photos` | 가입 프로필 사진 업로드 |
@@ -81,7 +81,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - [group-004.yaml](group-004.yaml)은 초대 발급·공개 미리보기·명시적 수락의 실제 구현 계약이다. 초대 토큰은 URL에서 자격 증명처럼 보호하고 접근 로그에 남기지 않는다. 실제 제재 연동은 아직이며 group-mock 프로필에서만 allowlist를 제공하고 일반 프로필은 503으로 실패 처리한다. 그룹 생성 시 방·최초 참여 저장은 실제 DB를 사용한다.
 - [auth-002.yaml](auth-002.yaml)은 Google·카카오 로그인과 카카오·Apple 로그인 시도 발급 계약을 포함한다. 카카오는 `DOMEET_KAKAO_CLIENT_ID`와 `domeet.auth.social-login-attempts-enabled=true` 설정이 필요하다. Apple 로그인 완료 연동은 후속 작업이다.
 - [auth-001.yaml](auth-001.yaml)은 현재 가입 검증 API의 계약이다. 관심사 제출 성공 시 회원을 활성화한다. 세션 발급은 기존 회원의 AUTH-002 로그인에서 수행한다.
-- [terms.yaml](terms.yaml)은 COMMON-005에서 추가한 초안 목록 조회 계약이다. 정식 약관 본문·상세 조회·독립 동의 이력 계약은 후속 협의 범위다. 기존 Notion API 명세의 가입 네 API 경로·응답은 변경하지 않는다.
+- [terms.yaml](terms.yaml)은 COMMON-005에서 추가한 초안 목록 조회 계약이다. 정식 문서 설정 시 본문과 내용 기반 버전을 제공한다. 기존 Notion API 명세의 가입 네 API 경로·응답은 변경하지 않는다.
 - API 변경 시 `*Api`·DTO·해당 YAML을 대조한다. 예정 계약을 구현 응답으로 오인하게 표시하지 않는다. HTTP 상태·오류 코드·본문·헤더 변경은 앱과 합의한다.
 
 문서 작성 위치와 예시는 [백엔드 컨벤션](../backend-conventions.md#api-인터페이스와-swagger)을 따른다.
@@ -143,7 +143,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 
 ## 약관 조회와 가입 동의 경계
 
-- `GET /api/v1/terms`는 TermsController·TermsApi에서 제공하며 가입 토큰을 요구하지 않는다. 개발용 초안 활성 상태에서만 목록을 반환하고 비활성 시 503 TERMS_UNAVAILABLE을 반환한다.
+- `GET /api/v1/terms`는 TermsController·TermsApi에서 제공하며 가입 토큰을 요구하지 않는다. 정식 문서 또는 개발용 초안 활성 상태에서 목록을 반환하고 비활성 시 503 TERMS_UNAVAILABLE을 반환한다.
 - 조회·검증에 사용하는 약관 ID와 버전은 TermsService 한 곳에 정의한다. AuthService는 약관 활성 여부를 이 서비스에 확인하고 기존 가입 API의 비활성 오류 SIGNUP_TERMS_UNAVAILABLE을 유지한다.
 - AuthService가 `AuthRequest.Consent`를 TermsService.Term으로 변환한다. SignupService가 TermsService를 호출해 검증된 버전 Map을 얻은 뒤 사용자·소셜 계정·가입 진행을 저장한다. terms는 auth를 호출하지 않는다.
 - 현 단계는 service@draft-1·privacy@draft-1이라는 개발 검증 정보만 제공한다. 정식 본문·문서 URL·시행일·재동의·철회 정책을 임의로 만들지 않는다. 본문을 제공하는 상세 조회 및 정식 동의 이력은 후속 명세 확정이 필요하다.

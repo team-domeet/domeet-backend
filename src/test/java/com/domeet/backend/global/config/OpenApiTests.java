@@ -36,7 +36,7 @@ class OpenApiTests {
 	@Test
 	void documentsOnlyImplementedOperationsWithTheirActualResponses() throws Exception {
 		JsonNode document = document();
-		assertEquals(Set.of(LOGIN, "/api/v1/auth/social-login-attempts", "/api/v1/auth/token-refreshes", "/api/v1/auth/logouts", TERMS, IDENTITY, IDENTITY + "/{id}/confirm", "/api/v1/terms",
+		assertEquals(Set.of(LOGIN, "/api/v1/auth/social-login-attempts", "/api/v1/auth/token-refreshes", "/api/v1/auth/logouts", TERMS, IDENTITY, IDENTITY + "/{id}/confirm", "/api/v1/terms", "/api/v1/terms/privacy-policy",
 				"/api/v1/auth/all-device-logouts",
 				"/api/v1/users/me",
 				"/api/v1/admin/reports", "/api/v1/admin/reports/{reportId}",
@@ -299,7 +299,7 @@ class OpenApiTests {
 				document.at("/components/schemas/TermsCatalogResponse/properties").propertyNames());
 		assertEquals(Set.of("draft", "terms"),
 				strings(document.at("/components/schemas/TermsCatalogResponse/required")));
-		assertEquals(Set.of("id", "version", "required"),
+		assertEquals(Set.of("id", "version", "required", "title", "body"),
 				strings(document.at("/components/schemas/TermsItemResponse/required")));
 	}
 

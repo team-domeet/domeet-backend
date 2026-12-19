@@ -110,7 +110,7 @@ public final class AuthResponse {
 
 	@Schema(name = "SignupTermsResponse")
 	public record SignupProgress(
-			@Schema(description = "다음 가입 단계", allowableValues = "IDENTITY_VERIFICATION", requiredMode = Schema.RequiredMode.REQUIRED)
+			@Schema(description = "다음 가입 단계", allowableValues = {"IDENTITY_VERIFICATION", "PROFILE", "INTERESTS"}, requiredMode = Schema.RequiredMode.REQUIRED)
 			String nextStep
 	) {
 	}
