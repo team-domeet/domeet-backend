@@ -142,6 +142,62 @@ class MatchRequestPostgresTests {
 		castVote(after, restrictedUser, "APPROVE").andExpect(status().isCreated());
 	}
 
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void deliversChatPushOnlyWhileRecipientCanAccessMessageAndIsNotViewing(boolean official) throws Exception {
+		long requester = createGroup(FIRST_USER_ID);
+		addMember(requester, FIRST_USER_ID);
+		addMember(requester, FIRST_USER_ID + 1);
+		long target = createGroup(FIRST_USER_ID + 2);
+		addMember(target, FIRST_USER_ID + 2);
+		addMember(target, FIRST_USER_ID + 3);
+		long roomId;
+		long recipientId;
+		if (official) {
+			long matchId = createMatchRequest(target, FIRST_USER_ID);
+			castVote(matchId, FIRST_USER_ID, "APPROVE").andExpect(status().isCreated());
+			castVote(matchId, FIRST_USER_ID + 2, "APPROVE").andExpect(status().isCreated());
+			roomId = jdbc.sql("SELECT id FROM group_chat_rooms WHERE match_request_id=:id")
+					.param("id", matchId).query(Long.class).single();
+			recipientId = FIRST_USER_ID + 2;
+		} else {
+			chats.create(requester, FIRST_USER_ID);
+			roomId = jdbc.sql("SELECT id FROM group_chat_rooms WHERE group_id=:id")
+					.param("id", requester).query(Long.class).single();
+			recipientId = FIRST_USER_ID + 1;
+			jdbc.sql("""
+					INSERT INTO group_chat_members (chat_room_id,user_id,joined_at,created_at)
+					VALUES (:room,:user,statement_timestamp(),statement_timestamp())
+					""").param("room", roomId).param("user", recipientId).update();
+		}
+		registerMatchPushDevice(recipientId, "chat-device");
+		String viewer = authorization(recipientId);
+		String sender = authorization(FIRST_USER_ID);
+		String path = "/api/v1/chat-rooms/{roomId}/messages";
+		for (int round = 0; round < 3; round++) {
+			var sent = mvc.perform(post(path, roomId).header("Authorization", sender)
+					.contentType("application/json").content("{\"clientMessageId\":\"" + UUID.randomUUID() + "\",\"content\":\"fixture\"}"))
+					.andExpect(status().isCreated()).andReturn();
+			long messageId = tools.jackson.databind.json.JsonMapper.shared().readTree(sent.getResponse().getContentAsString()).path("id").asLong();
+			if (round == 0) {
+				pushDelivery.deliverPending();
+			} else if (round == 1) {
+				UUID view = UUID.randomUUID();
+				mvc.perform(put("/api/v1/chat-rooms/{roomId}/views/{viewId}", roomId, view).header("Authorization", viewer))
+						.andExpect(status().isNoContent());
+				pushDelivery.deliverPending();
+				mvc.perform(delete("/api/v1/chat-rooms/views/{viewId}", view).header("Authorization", viewer))
+						.andExpect(status().isNoContent());
+			} else {
+				mvc.perform(delete(path + "/{messageId}", roomId, messageId).header("Authorization", sender))
+						.andExpect(status().isNoContent());
+				pushDelivery.deliverPending();
+			}
+		}
+		verify(fcm, times(1)).send(eq("chat-device"), anyLong(), anyString(), anyString(), anyLong());
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM notification_push_deliveries").query(Integer.class).single());
+	}
+
 	@Test
 	void deliversMatchPushAndSkipsReminderAfterVoting() throws Exception {
 		long requester = createGroup(FIRST_USER_ID);
@@ -1978,6 +2034,15 @@ class MatchRequestPostgresTests {
 				.param("first", FIRST_USER_ID).param("last", FIRST_USER_ID + 19).update();
 		jdbc.sql("DELETE FROM notifications WHERE user_id BETWEEN :first AND :last")
 				.param("first", FIRST_USER_ID).param("last", FIRST_USER_ID + 19).update();
+		jdbc.sql("""
+				DELETE FROM notification_events WHERE reference_type='CHAT_MESSAGE' AND reference_id IN (
+					SELECT message.id FROM chat_messages message JOIN group_chat_rooms room ON room.id=message.chat_room_id
+					LEFT JOIN match_requests r ON r.id=room.match_request_id
+					JOIN groups g ON g.id IN (room.group_id, r.requester_group_id, r.target_group_id)
+					WHERE g.region_code=:region)
+				""").param("region", REGION_CODE).update();
+		jdbc.sql("DELETE FROM chat_messages WHERE chat_room_id IN (SELECT id FROM group_chat_rooms WHERE group_id IN (SELECT id FROM groups WHERE region_code=:region))")
+				.param("region", REGION_CODE).update();
 		jdbc.sql("""
 				DELETE FROM notification_events WHERE reference_type='CHAT_PARTICIPATION' AND reference_id IN (
 					SELECT p.id FROM group_chat_members p JOIN group_chat_rooms room ON room.id=p.chat_room_id

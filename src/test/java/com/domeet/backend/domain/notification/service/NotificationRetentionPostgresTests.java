@@ -51,6 +51,23 @@ class NotificationRetentionPostgresTests {
 	}
 
 	@Test
+	@Transactional
+	void removesExpiredMessageEventsAfterTheirLastNotificationExpires() {
+		long userId = createUser();
+		long eventId = jdbc.sql("""
+				INSERT INTO notification_events (event_key,type,created_at)
+				VALUES (:key,'CHAT_NEW_MESSAGE',statement_timestamp()-interval '30 days') RETURNING id
+				""").param("key", UUID.randomUUID().toString()).query(Long.class).single();
+		long noticeId = createActiveNotification(userId, eventId);
+		retention.deleteExpiredNotifications();
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM notification_events WHERE id=:id").param("id", eventId).query(Integer.class).single());
+		jdbc.sql("UPDATE notifications SET created_at=statement_timestamp()-interval '30 days', expires_at=statement_timestamp() WHERE id=:id")
+				.param("id", noticeId).update();
+		retention.deleteExpiredNotifications();
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM notification_events WHERE id=:id").param("id", eventId).query(Integer.class).single());
+	}
+
+	@Test
 	void skipsRowsLockedByAnotherTransaction() throws Exception {
 		long userId = createUser();
 		long eventId = createEvent(UUID.randomUUID().toString());

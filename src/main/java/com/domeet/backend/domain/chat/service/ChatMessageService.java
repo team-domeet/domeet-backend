@@ -110,7 +110,11 @@ public class ChatMessageService {
 		var access = lockActiveParticipation(authorization, roomId);
 		long participantId = access.participant().getId();
 		var message = messages.findByChatRoomIdAndSenderParticipantIdAndClientMessageId(roomId, participantId, clientMessageId)
-				.orElseGet(() -> messages.save(new ChatMessage(roomId, participantId, clientMessageId, content, access.now())));
+				.orElseGet(() -> {
+					var created = messages.save(new ChatMessage(roomId, participantId, clientMessageId, content, access.now()));
+					notifyNewMessage(access, created);
+					return created;
+				});
 		if (message.isDeleted()) {
 			throw new CustomException(ErrorCode.CHAT_MESSAGE_DELETED);
 		}
@@ -146,8 +150,17 @@ public class ChatMessageService {
 			for (short position = 1; position <= normalized.size(); position++) {
 				images.save(new ChatMessageImage(message.getId(), position, normalized.get(position - 1), access.now()));
 			}
+			notifyNewMessage(access, message);
 		}
 		return new SentPhoto(message.getId(), roomId, clientMessageId, message.getImageCount(), message.getCreatedAt());
+	}
+
+	private void notifyNewMessage(WriteAccess access, ChatMessage message) {
+		long roomId = access.room().getId();
+		var viewing = new java.util.HashSet<>(presence.findViewingUserIds(roomId, access.now()));
+		var recipients = participants.findMessageNotificationRecipients(roomId, access.participant().getUserId(), access.now())
+				.stream().filter(userId -> !viewing.contains(userId)).toList();
+		notifications.recordNewMessage(message.getId(), roomId, recipients, access.now());
 	}
 
 	@Transactional(readOnly = true)

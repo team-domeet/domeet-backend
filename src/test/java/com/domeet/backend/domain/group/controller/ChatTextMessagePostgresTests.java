@@ -34,6 +34,40 @@ class ChatTextMessagePostgresTests extends GroupTestSupport {
 	com.domeet.backend.domain.chat.repository.ChatViewPresenceRepository presence;
 
 	@Test
+	void notifiesOnlyNonViewingGroupMembersOnceForTextAndPhotos() throws Exception {
+		long groupId = seedGroupWithChat(900000001);
+		long roomId = roomId(groupId);
+		for (long userId : new long[] {900000002, 900000003}) {
+			addMember(groupId, userId);
+			jdbc.sql("""
+					INSERT INTO group_chat_members (chat_room_id,user_id,joined_at,created_at)
+					VALUES (:room,:user,statement_timestamp(),statement_timestamp())
+					""").param("room", roomId).param("user", userId).update();
+		}
+		mvc.perform(put("/api/v1/chat-rooms/{roomId}/views/{viewId}", roomId, UUID.randomUUID())
+				.header("Authorization", authorization(900000002))).andExpect(status().isNoContent());
+		String sender = authorization(900000001);
+		UUID clientId = UUID.randomUUID();
+		for (int attempt = 0; attempt < 2; attempt++) {
+			send(roomId, sender, clientId, "private content").andExpect(status().isCreated());
+		}
+		var png = new ByteArrayOutputStream();
+		ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "PNG", png);
+		var photo = new MockMultipartFile("photos", "fixture.png", "image/png", png.toByteArray());
+		String photoId = UUID.randomUUID().toString();
+		for (int attempt = 0; attempt < 2; attempt++) {
+			mvc.perform(multipart("/api/v1/chat-rooms/{roomId}/photo-messages", roomId).file(photo)
+					.param("clientMessageId", photoId).header("Authorization", sender)).andExpect(status().isCreated());
+		}
+		assertEquals(java.util.List.of(900000003L, 900000003L), jdbc.sql("""
+				SELECT user_id FROM notifications WHERE type='CHAT_NEW_MESSAGE' AND target_id=:room ORDER BY id
+				""").param("room", roomId).query(Long.class).list());
+		mvc.perform(get("/api/v1/notifications").header("Authorization", authorization(900000003)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.notifications.length()").value(2))
+				.andExpect(jsonPath("$.notifications[0].chatRoomId").value(roomId));
+	}
+
+	@Test
 	void tracksActiveViewsPerDeviceAndExpiresOrClearsOnlyMatchingView() throws Exception {
 		long userId = 900000001;
 		long roomId = roomId(seedGroupWithChat(userId));
