@@ -97,6 +97,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - [notify-003.yaml](notify-003.yaml)은 매칭 신청·투표 시작 및 성공·실패·만료 알림과 본인 알림 조회·읽음 처리 계약이다.
 
 - [chat-read-position.yaml](chat-read-position.yaml)은 현재 참여 중인 우리 그룹 채팅방의 읽음 위치 갱신 계약이다.
+- [chat-view-presence.yaml](chat-view-presence.yaml)은 기기별 열람 상태 갱신과 해제 계약이다.
 
 - [profile-001.yaml](profile-001.yaml)은 가입을 완료한 회원의 본인 프로필 조회 계약이다.
 - [profile-002.yaml](profile-002.yaml)은 본인 프로필 수정 화면의 초기값 조회, 사진 업로드 및 저장 계약이다.

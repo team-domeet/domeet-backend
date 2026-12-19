@@ -22,6 +22,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -29,6 +30,36 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 class ChatTextMessagePostgresTests extends GroupTestSupport {
+	@org.springframework.beans.factory.annotation.Autowired
+	com.domeet.backend.domain.chat.repository.ChatViewPresenceRepository presence;
+
+	@Test
+	void tracksActiveViewsPerDeviceAndExpiresOrClearsOnlyMatchingView() throws Exception {
+		long userId = 900000001;
+		long roomId = roomId(seedGroupWithChat(userId));
+		String firstDevice = authorization(userId);
+		String secondDevice = authorization(userId);
+		UUID firstView = UUID.randomUUID();
+		UUID secondView = UUID.randomUUID();
+		String refresh = "/api/v1/chat-rooms/{roomId}/views/{viewId}";
+		String clear = "/api/v1/chat-rooms/views/{viewId}";
+		mvc.perform(put(refresh, roomId, firstView).header("Authorization", authorization(900000002)))
+				.andExpect(status().isNotFound());
+		mvc.perform(put(refresh, roomId, firstView).header("Authorization", firstDevice)).andExpect(status().isNoContent());
+		mvc.perform(put(refresh, roomId, secondView).header("Authorization", secondDevice)).andExpect(status().isNoContent());
+		assertEquals(java.util.List.of(userId), presence.findViewingUserIds(roomId, java.time.Instant.now()));
+		mvc.perform(delete(clear, secondView).header("Authorization", firstDevice)).andExpect(status().isNoContent());
+		assertEquals(2, jdbc.sql("SELECT count(*) FROM chat_view_presence WHERE view_id IN (:first,:second)")
+				.param("first", firstView).param("second", secondView).query(Integer.class).single());
+		mvc.perform(delete(clear, firstView).header("Authorization", firstDevice)).andExpect(status().isNoContent());
+		assertEquals(java.util.List.of(userId), presence.findViewingUserIds(roomId, java.time.Instant.now()));
+		var expiresAt = jdbc.sql("SELECT expires_at FROM chat_view_presence WHERE view_id=:view")
+				.param("view", secondView).query(java.time.Instant.class).single();
+		assertEquals(java.util.List.of(), presence.findViewingUserIds(roomId, expiresAt));
+		mvc.perform(post("/api/v1/auth/logouts").header("Authorization", secondDevice)).andExpect(status().isNoContent());
+		assertEquals(java.util.List.of(), presence.findViewingUserIds(roomId, java.time.Instant.now()));
+	}
+
 	@Test
 	void notificationRoomTargetRequiresCurrentGroupAndChatParticipation() throws Exception {
 		long userId = 900000001;

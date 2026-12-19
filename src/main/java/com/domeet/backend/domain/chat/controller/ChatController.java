@@ -25,6 +25,18 @@ public class ChatController implements ChatApi {
 	}
 
 	@Override
+	public ResponseEntity<Void> refreshView(String authorization, long roomId, UUID viewId) {
+		messages.refreshView(authorization, roomId, viewId);
+		return ResponseEntity.noContent().build();
+	}
+
+	@Override
+	public ResponseEntity<Void> clearView(String authorization, UUID viewId) {
+		messages.clearView(authorization, viewId);
+		return ResponseEntity.noContent().build();
+	}
+
+	@Override
 	public ResponseEntity<ChatResponse.ReportReceipt> reportMessage(String authorization, long roomId, long messageId,
 			ChatRequest.MessageReport request) {
 		long id = messages.reportMessage(authorization, roomId, messageId, request.reason().name(), request.description());

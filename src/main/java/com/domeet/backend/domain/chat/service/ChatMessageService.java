@@ -11,6 +11,7 @@ import com.domeet.backend.domain.chat.entity.ChatRoomType;
 import com.domeet.backend.domain.chat.repository.ChatMessageRepository;
 import com.domeet.backend.domain.chat.repository.ChatMessageImageRepository;
 import com.domeet.backend.domain.chat.repository.ChatReadPositionRepository;
+import com.domeet.backend.domain.chat.repository.ChatViewPresenceRepository;
 import com.domeet.backend.domain.chat.repository.GroupChatMemberRepository;
 import com.domeet.backend.domain.chat.repository.GroupChatRoomRepository;
 import com.domeet.backend.domain.group.enums.GroupStatus;
@@ -58,12 +59,13 @@ public class ChatMessageService {
 	private final OfficialChatClosureService closure;
 	private final ChatMessageImageRepository images;
 	private final ReportService reports;
+	private final ChatViewPresenceRepository presence;
 
 	public ChatMessageService(LoginSessionService sessions, GroupChatRoomRepository rooms, GroupRepository groups,
 			GroupMemberRepository groupMembers, GroupChatMemberRepository participants, ChatMessageRepository messages,
 			ChatReadPositionRepository readPositions, DatabaseClock clock, MatchRequestRepository matchRequests,
 			NotificationService notifications, OfficialChatClosureService closure, ChatMessageImageRepository images,
-			ReportService reports) {
+			ReportService reports, ChatViewPresenceRepository presence) {
 		this.sessions = sessions;
 		this.rooms = rooms;
 		this.groups = groups;
@@ -77,6 +79,20 @@ public class ChatMessageService {
 		this.closure = closure;
 		this.images = images;
 		this.reports = reports;
+		this.presence = presence;
+	}
+
+	@Transactional
+	public void refreshView(String authorization, long roomId, UUID viewId) {
+		var access = lockActiveParticipation(authorization, roomId);
+		var session = sessions.requireDeviceSession(authorization, access.now());
+		presence.refresh(session.sessionId(), access.participant().getId(), viewId, access.now().plusSeconds(30));
+	}
+
+	@Transactional
+	public void clearView(String authorization, UUID viewId) {
+		var session = sessions.requireDeviceSession(authorization, clock.statementTime());
+		presence.clear(session.sessionId(), viewId);
 	}
 
 	@Transactional
