@@ -16,7 +16,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - 문서는 기본 활성화된다. 외부에 공개하지 않을 실행 환경에서는 `DOMEET_API_DOCS_ENABLED=false`를 설정하면 JSON·UI를 함께 비활성화한다. 이 설정은 API 인증·접근 제어를 대신하지 않는다.
 - 가입 API 테스트 시 Authorize에 `signupToken` 값만 넣는다. 헤더에는 `Bearer`가 자동으로 붙는다. 실제 토큰을 문서 예시나 Git에 저장하지 않는다.
 - 브라우저의 인증값 영구 저장과 외부 Swagger 검증기 호출은 비활성화한다.
-- 본인인증은 포트원 V2 테스트 채널 설정이 필요하다. 약관 API는 `DOMEET_DRAFT_TERMS_ENABLED=true`에서만 개발용 초안 목록 조회·동의를 처리한다.
+- 본인인증은 포트원 V2 채널 설정이 필요하다. `PORTONE_IDENTITY_VERIFICATION_CHANNEL_TYPE`은 기본 TEST이며 운영 채널에서는 LIVE로 설정한다. 약관 API는 `DOMEET_DRAFT_TERMS_ENABLED=true`에서만 개발용 초안 목록 조회·동의를 처리한다.
 
 ## 구현 문서와 계약 초안
 
@@ -57,7 +57,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | `POST /api/v1/auth/token-refreshes` | 동일 세션 토큰 갱신 및 리프레시 토큰 교체 |
 | `POST /api/v1/auth/logouts` | Access Token을 사용한 현재 세션 폐기 |
 | `POST /api/v1/auth/signup/terms-consents` | 필수 약관 동의와 가입 진행 저장 |
-| `POST /api/v1/auth/signup/identity-verifications` | 포트원 테스트 시도 발급 |
+| `POST /api/v1/auth/signup/identity-verifications` | 포트원 본인인증 시도 발급 |
 | `POST /api/v1/auth/signup/identity-verifications/{id}/confirm` | 포트원 결과 확인. 가입 완료와 세션 발급은 포함하지 않음 |
 | `POST /api/v1/auth/signup/profile-photos` | 가입 프로필 사진 업로드 |
 | `PUT /api/v1/auth/signup/profile` | 프로필 초안 저장 및 관심사 단계 이동 |

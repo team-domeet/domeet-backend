@@ -1,0 +1,39 @@
+# 운영 배포 설정 준비
+
+## 백엔드 설정
+
+운영 환경의 설정 또는 비밀 저장소에서 다음 값을 주입한다. 개발용 DB와 운영 DB, 인증 자격을 분리한다.
+
+| 설정 | 용도 |
+| --- | --- |
+| `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `DOMEET_DB_PASSWORD` | 운영 PostgreSQL 연결 |
+| `DOMEET_GOOGLE_CLIENT_ID`, `DOMEET_KAKAO_CLIENT_ID` | 모바일 공개 OAuth 식별자와 서버 검증 대상 일치 |
+| `domeet.auth.social-login-attempts-enabled=true` | 카카오 로그인 시도 발급 |
+| `DOMEET_SIGNUP_TOKEN_SECRET`, `DOMEET_ACCESS_TOKEN_SECRET`, `DOMEET_IDENTITY_HMAC_SECRET` | 각각 별도로 생성한 32바이트 이상 표준 Base64 키, 동일 환경의 인스턴스 간 유지 |
+| `PORTONE_STORE_ID`, `PORTONE_IDENTITY_VERIFICATION_CHANNEL_KEY`, `PORTONE_API_SECRET` | 운영 본인인증 채널 자격 |
+| `PORTONE_IDENTITY_VERIFICATION_CHANNEL_TYPE=LIVE` | 운영 결과만 수용. 개발 기본값은 TEST |
+| `DOMEET_TERMS_DIRECTORY`, `DOMEET_DRAFT_TERMS_ENABLED=false` | 확정 이용약관·개인정보 문서 등록 |
+| `DOMEET_SIGNUP_PHOTO_DIRECTORY` | 영속 볼륨에 프로필 사진 저장 |
+| `DOMEET_FCM_ENABLED=true`, `DOMEET_FCM_PROJECT_ID` | Android 푸시 발송 설정 |
+| Google Application Default Credentials | FCM HTTP v1 메시지 발송 권한 |
+| `DOMEET_API_DOCS_ENABLED=false` | 공개 운영 환경의 API 문서 비활성화 |
+
+포트원 조회는 인증 ID, 지정 채널 유형과 키, 완료 상태를 검증한다. 운영 채널을 개설한 뒤 신규 가입 및 제재 이의제기 본인인증을 각각 실기기로 확인한다. [포트원 V2 본인인증 응답](https://developers.portone.io/api/rest-v2/identityVerification)
+
+약관 문서 준비 방법은 [운영 약관 문서 설정](production-terms.md), Android 푸시는 [푸시 연동](integration/android-push-delivery.md)을 참고한다.
+
+## 배포 검증 순서
+
+1. 운영 DB 백업과 Flyway 적용 및 Hibernate 매핑 검증을 확인한다.
+2. HTTPS 주소에서 상태 확인 API, `GET /api/v1/terms`의 `draft=false`, 공개 개인정보처리방침 조회를 확인한다.
+3. 실제 운영 OAuth 서명으로 Google·카카오 로그인과 신규 가입을 확인한다.
+4. 운영 채널 본인인증, 프로필 사진 및 가입 완료, 로그아웃과 토큰 갱신을 확인한다.
+5. 내부 테스트 트랙에서 채팅, 알림, 푸시 수신 및 신고·제재·이의제기 흐름을 확인한다.
+6. 운영자 계정의 역할 부여 및 접근 제어를 확인한다.
+
+## 출시 전 남은 연동 확인
+
+- 그룹 도메인은 `group-mock` 프로필의 개발용 연동과 기본 프로필의 `Unavailable*` 구현을 포함한다. 운영 환경에서 실제 자격·사진·탐색·인접 지역·소속 연동이 제공되는지 별도 확인한다.
+- 가입 지역·관심사 데이터 및 운영자 계정을 준비한다.
+- 확정 약관, 운영 OAuth·포트원·Firebase 자격, HTTPS 배포 주소, Android 업로드 키 및 스토어 심사 준비를 완료한다.
+- Apple 로그인 및 iOS 푸시는 별도 출시 검증 범위다.

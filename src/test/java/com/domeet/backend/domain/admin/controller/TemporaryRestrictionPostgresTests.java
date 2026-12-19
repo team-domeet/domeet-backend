@@ -3,7 +3,7 @@ package com.domeet.backend.domain.admin.controller;
 import com.domeet.backend.domain.admin.service.TemporaryRestrictionExpiration;
 import com.domeet.backend.domain.admin.service.SanctionAppealService;
 import com.domeet.backend.domain.auth.client.portone.PortOneClient;
-import com.domeet.backend.domain.auth.client.portone.PortOneResponse.TestChannel;
+import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerificationChannel;
 import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerifiedFields;
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import jakarta.persistence.EntityManager;
@@ -102,7 +102,7 @@ class TemporaryRestrictionPostgresTests {
 		entityManager.flush();
 		entityManager.clear();
 		long sanction = issueFormal(issuer, user, "SUSPEND_30D");
-		when(portOne.testChannel()).thenReturn(Optional.of(new TestChannel("test-store", "test-channel")));
+		when(portOne.verificationChannel()).thenReturn(Optional.of(new VerificationChannel("test-store", "test-channel")));
 		mvc.perform(post(IDENTITY, sanction).header("Authorization", otherAuth)).andExpect(status().isConflict());
 		var started = mvc.perform(post(IDENTITY, sanction).header("Authorization", userAuth))
 				.andExpect(status().isCreated()).andReturn();
@@ -292,7 +292,7 @@ class TemporaryRestrictionPostgresTests {
 		mvc.perform(get(OWN_SUSPENSION).header("Authorization", auth)).andExpect(status().isOk())
 				.andExpect(jsonPath("$.type").value("PERMANENT"))
 				.andExpect(jsonPath("$.endsAt").doesNotExist());
-		when(portOne.testChannel()).thenReturn(Optional.of(new TestChannel("test-store", "test-channel")));
+		when(portOne.verificationChannel()).thenReturn(Optional.of(new VerificationChannel("test-store", "test-channel")));
 		mvc.perform(post(IDENTITY, sanctionId).header("Authorization", auth)).andExpect(status().isCreated());
 		long appeal = jdbc.sql("""
 				INSERT INTO sanction_appeals (sanction_id, user_id, reason, status, due_at, created_at)

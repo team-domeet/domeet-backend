@@ -3,7 +3,7 @@ info:
   title: 두밋 회원가입 API
   version: 0.2.0
   description: |
-    개발용 초안 약관 동의와 포트원 테스트 본인인증 API의 계약이다.
+    약관 동의와 포트원 본인인증 API의 계약이다.
     프로필 초안 저장, 관심사 제출 및 가입 완료를 제공한다. 세션은 AUTH-002 기존 회원 로그인에서 발급한다. 현재 구현 문서는 /v3/api-docs에서 제공한다.
 paths:
   /api/v1/auth/signup/terms-consents:
@@ -95,7 +95,7 @@ paths:
       operationId: confirmSignupIdentityVerification
       summary: 포트원 본인인증 테스트 결과 확인
       description: |
-        서버가 포트원 V2 단건 조회로 인증 ID, 테스트 채널, VERIFIED 상태를 확인한다.
+        서버가 포트원 V2 단건 조회로 인증 ID, 설정된 채널 유형 및 키, VERIFIED 상태를 확인한다.
         유효기간 내 재확인은 기존 확인 결과를 반환한다.
         한국 시간 기준 연 나이 19세 이상인지 검증하고 CI HMAC으로 중복 가입을 확인한다.
         통과한 PENDING 회원에 출생 연도만 저장하고 PROFILE로 전환한다.

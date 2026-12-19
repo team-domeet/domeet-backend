@@ -5,7 +5,7 @@ public final class PortOneResponse {
 	private PortOneResponse() {
 	}
 
-	public record TestChannel(String storeId, String channelKey) {
+	public record VerificationChannel(String storeId, String channelKey) {
 	}
 
 	public record VerifiedFields(String birthDate, String ci) {

@@ -4,6 +4,8 @@ import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -72,6 +74,21 @@ class PortOneClientTests {
 		assertEquals(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE, error.getErrorCode());
 		assertEquals(null, error.getCause());
 		server.verify();
+	}
+
+	@ParameterizedTest
+	@CsvSource({"LIVE,test-channel,true", "TEST,test-channel,false", "LIVE,other-channel,false"})
+	void liveConfigurationAcceptsOnlyMatchingVerifiedLiveChannel(String type, String key, boolean accepted) {
+		var liveBuilder = RestClient.builder();
+		var liveServer = MockRestServiceServer.bindTo(liveBuilder).build();
+		var liveClient = new PortOneClient("test-store", "test-channel", "fixture-secret", PortOneClient.ChannelType.LIVE, liveBuilder);
+		liveServer.expect(requestTo("https://api.portone.io/identity-verifications/" + id + "?storeId=test-store"))
+				.andRespond(withSuccess("""
+						{"id":"%s","status":"VERIFIED","channel":{"type":"%s","key":"%s"},
+						 "verifiedCustomer":{"birthDate":"2000-01-01","ci":"fixture-ci"}}
+						""".formatted(id, type, key), MediaType.APPLICATION_JSON));
+		assertEquals(accepted, liveClient.findVerifiedFields(id).isPresent());
+		liveServer.verify();
 	}
 
 	private org.springframework.test.web.client.ResponseActions expectLookup() {
