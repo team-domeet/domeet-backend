@@ -16,6 +16,9 @@ public class SocialLoginAttempt {
 	private UUID id;
 	@Enumerated(EnumType.STRING)
 	private SocialProvider provider;
+	@Enumerated(EnumType.STRING)
+	private Purpose purpose;
+	private UUID sessionId;
 	private byte[] nonceHash;
 	private Instant createdAt;
 	private Instant expiresAt;
@@ -25,7 +28,14 @@ public class SocialLoginAttempt {
 	}
 
 	public SocialLoginAttempt(UUID id, SocialProvider provider, byte[] nonceHash, Instant createdAt, Instant expiresAt) {
+		this(id, provider, nonceHash, createdAt, expiresAt, Purpose.LOGIN, null);
+	}
+
+	public SocialLoginAttempt(UUID id, SocialProvider provider, byte[] nonceHash, Instant createdAt, Instant expiresAt,
+			Purpose purpose, UUID sessionId) {
 		this.id = id;
+		this.purpose = purpose;
+		this.sessionId = sessionId;
 		this.provider = provider;
 		this.nonceHash = nonceHash.clone();
 		this.createdAt = createdAt;
@@ -33,11 +43,20 @@ public class SocialLoginAttempt {
 	}
 
 	public boolean consume(SocialProvider provider, byte[] nonceHash, Instant now) {
-		if (this.provider != provider || usedAt != null || !expiresAt.isAfter(now)
+		return consume(provider, nonceHash, now, Purpose.LOGIN, null);
+	}
+
+	public boolean consume(SocialProvider provider, byte[] nonceHash, Instant now, Purpose purpose, UUID sessionId) {
+		if (this.purpose != purpose || !java.util.Objects.equals(this.sessionId, sessionId)
+				|| this.provider != provider || usedAt != null || !expiresAt.isAfter(now)
 				|| !java.security.MessageDigest.isEqual(this.nonceHash, nonceHash)) {
 			return false;
 		}
 		usedAt = now;
 		return true;
+	}
+
+	public enum Purpose {
+		LOGIN, LINK_REAUTH, LINK_TARGET
 	}
 }

@@ -4,10 +4,15 @@ import com.domeet.backend.domain.auth.entity.SocialAccount;
 import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.user.enums.UserStatus;
 import java.util.Optional;
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 public interface SocialAccountRepository extends JpaRepository<SocialAccount, Long> {
+	boolean existsByUserIdAndProvider(long userId, SocialProvider provider);
+
+	@Query("select a.provider from SocialAccount a where a.userId = :userId order by a.provider")
+	List<SocialProvider> findProviders(long userId);
 
 	@Query("""
 			select new com.domeet.backend.domain.auth.repository.SocialAccountRepository$LinkedUser(u.id, u.status)

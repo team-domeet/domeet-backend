@@ -11,6 +11,7 @@ import com.domeet.backend.domain.auth.dto.AuthResponse.SignupProgress;
 import com.domeet.backend.domain.auth.dto.AuthResponse.LoginResult;
 import com.domeet.backend.domain.auth.service.AuthService;
 import com.domeet.backend.domain.auth.service.SocialLoginAttemptService;
+import com.domeet.backend.domain.auth.service.SocialAccountLinkService;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -23,10 +24,40 @@ public class AuthController implements AuthApi {
 
 	private final AuthService auth;
 	private final SocialLoginAttemptService loginAttempts;
+	private final SocialAccountLinkService links;
 
-	public AuthController(AuthService auth, SocialLoginAttemptService loginAttempts) {
+	public AuthController(AuthService auth, SocialLoginAttemptService loginAttempts, SocialAccountLinkService links) {
 		this.auth = auth;
 		this.loginAttempts = loginAttempts;
+		this.links = links;
+	}
+
+	@Override
+	public ResponseEntity<AuthResponse.LinkedSocialAccounts> listLinkedSocialAccounts(String authorization) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new AuthResponse.LinkedSocialAccounts(links.list(authorization)));
+	}
+
+	@Override
+	public ResponseEntity<AuthResponse.LoginAttempt> createSocialAccountLinkAttempt(String authorization, AuthRequest.LinkAttempt request) {
+		return linkAttempt(links.start(authorization, request.provider()));
+	}
+
+	@Override
+	public ResponseEntity<AuthResponse.LoginAttempt> reauthenticateSocialAccount(String authorization, AuthRequest.LinkReauthentication request) {
+		var existing = request.existing();
+		return linkAttempt(links.reauthenticate(authorization, existing.provider(), existing.attemptId(), existing.idToken(), request.targetProvider()));
+	}
+
+	@Override
+	public ResponseEntity<AuthResponse.LinkedSocialAccounts> linkSocialAccount(String authorization, AuthRequest.LinkProof request) {
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+				.body(new AuthResponse.LinkedSocialAccounts(links.link(authorization, request.provider(), request.attemptId(), request.idToken())));
+	}
+
+	private ResponseEntity<AuthResponse.LoginAttempt> linkAttempt(SocialLoginAttemptService.Issued attempt) {
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+				.body(new AuthResponse.LoginAttempt(attempt.attemptId(), attempt.nonce(), attempt.expiresIn()));
 	}
 
 	@Override

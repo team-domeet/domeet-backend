@@ -8,6 +8,7 @@ import com.domeet.backend.domain.auth.client.portone.PortOneResponse.Verificatio
 import com.domeet.backend.domain.auth.client.portone.PortOneResponse.VerifiedFields;
 import com.domeet.backend.domain.auth.service.AuthService;
 import com.domeet.backend.domain.auth.service.SocialLoginAttemptService;
+import com.domeet.backend.domain.auth.service.SocialAccountLinkService;
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.auth.service.IdentityVerificationService;
 import com.domeet.backend.domain.auth.service.SignupService;
@@ -68,7 +69,7 @@ class SignupIdentityVerificationPostgresTests {
 	void setUp() {
 		when(portOne.verificationChannel()).thenReturn(Optional.of(new VerificationChannel("test-store", "test-channel")));
 		mvc = MockMvcBuilders.standaloneSetup(new AuthController(new AuthService(mock(OAuthClientFactory.class),
-				mock(SocialLoginUserLookup.class), tokens, mock(SignupService.class), service, new TermsService(false), mock(LoginSessionService.class), mock(SocialLoginAttemptService.class), mock(PlatformTransactionManager.class)), mock(SocialLoginAttemptService.class)))
+				mock(SocialLoginUserLookup.class), tokens, mock(SignupService.class), service, new TermsService(false), mock(LoginSessionService.class), mock(SocialLoginAttemptService.class), mock(PlatformTransactionManager.class)), mock(SocialLoginAttemptService.class), mock(SocialAccountLinkService.class)))
 				.setControllerAdvice(new GlobalExceptionHandler()).build();
 	}
 

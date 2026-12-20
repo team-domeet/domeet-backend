@@ -16,6 +16,24 @@ public final class AuthRequest {
 	private AuthRequest() {
 	}
 
+	@Schema(name = "SocialLinkAttemptRequest")
+	public record LinkAttempt(@NotNull @Schema(allowableValues = {"GOOGLE", "KAKAO"}) SocialProvider provider) {
+	}
+
+	@Schema(name = "SocialLinkProofRequest")
+	public record LinkProof(@NotNull SocialProvider provider, @NotNull UUID attemptId,
+			@NotBlank @Size(max = 16000) String idToken) {
+		@Override
+		public String toString() {
+			return "LinkProof[provider=" + provider + "]";
+		}
+	}
+
+	@Schema(name = "SocialLinkReauthenticationRequest")
+	public record LinkReauthentication(@NotNull @Valid LinkProof existing,
+			@NotNull SocialProvider targetProvider) {
+	}
+
 	@Schema(name = "SocialLoginAttemptRequest")
 	public record LoginAttempt(
 			@NotNull @Schema(description = "로그인 제공자", allowableValues = {"KAKAO", "APPLE"}) SocialProvider provider) {

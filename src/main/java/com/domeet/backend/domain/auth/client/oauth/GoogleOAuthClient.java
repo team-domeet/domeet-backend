@@ -58,7 +58,8 @@ public class GoogleOAuthClient implements OAuthClient {
 			throw new CustomException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
 		}
 		try {
-			return new OAuthUserInfo(getProvider(), decoder.decode(idToken).getSubject());
+			Jwt token = decoder.decode(idToken);
+			return new OAuthUserInfo(getProvider(), token.getSubject(), token.getClaimAsString("nonce"));
 		} catch (BadJwtException exception) {
 			throw new CustomException(ErrorCode.INVALID_SOCIAL_TOKEN, exception);
 		} catch (JwtException exception) {
