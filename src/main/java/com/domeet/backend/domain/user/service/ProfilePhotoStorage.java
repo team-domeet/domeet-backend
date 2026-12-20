@@ -56,20 +56,39 @@ public class ProfilePhotoStorage {
 	}
 
 	public byte[] copyForReport(String key) {
-		if (directory.isBlank() || !key.matches("[1-9][0-9]{0,18}/[0-9a-fA-F-]{36}\\.jpg")) {
-			throw new CustomException(ErrorCode.REPORT_PHOTO_UNAVAILABLE);
+		return readPhoto(key, ErrorCode.REPORT_PHOTO_UNAVAILABLE, ErrorCode.REPORT_PHOTO_UNAVAILABLE);
+	}
+
+	public byte[] readPublishedPhoto(String key) {
+		return readPhoto(key, ErrorCode.PROFILE_PHOTO_NOT_FOUND, ErrorCode.PROFILE_PHOTO_UNAVAILABLE);
+	}
+
+	private byte[] readPhoto(String key, ErrorCode missing, ErrorCode unavailable) {
+		if (directory.isBlank()) {
+			throw new CustomException(unavailable);
+		}
+		if (key == null || !key.matches("[1-9][0-9]{0,18}/[0-9a-fA-F-]{36}\\.jpg")) {
+			throw new CustomException(missing);
 		}
 		String[] parts = key.split("/");
-		try (var input = Files.newInputStream(path(Long.parseLong(parts[0]),
-				UUID.fromString(parts[1].substring(0, 36))))) {
-			int limit = 10 * 1024 * 1024;
-			byte[] data = input.readNBytes(limit + 1);
-			if (data.length == 0 || data.length > limit) {
-				throw new CustomException(ErrorCode.REPORT_PHOTO_UNAVAILABLE);
+		try {
+			Path file = path(Long.parseLong(parts[0]), UUID.fromString(parts[1].substring(0, 36)));
+			if (!Files.isDirectory(file.getParent(), LinkOption.NOFOLLOW_LINKS)
+					|| !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+				throw new CustomException(missing);
 			}
-			return data;
-		} catch (IOException | IllegalArgumentException exception) {
-			throw new CustomException(ErrorCode.REPORT_PHOTO_UNAVAILABLE, exception);
+			try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+				int limit = 10 * 1024 * 1024;
+				byte[] data = input.readNBytes(limit + 1);
+				if (data.length == 0 || data.length > limit) {
+					throw new CustomException(unavailable);
+				}
+				return data;
+			}
+		} catch (NoSuchFileException | IllegalArgumentException exception) {
+			throw new CustomException(missing, exception);
+		} catch (IOException exception) {
+			throw new CustomException(unavailable, exception);
 		}
 	}
 

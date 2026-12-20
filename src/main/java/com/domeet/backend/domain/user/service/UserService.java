@@ -18,13 +18,15 @@ public class UserService {
 	private final UserProfileRepository profiles;
 	private final RegionRepository regions;
 	private final InterestRepository interests;
+	private final ProfilePhotoStorage photos;
 
 	public UserService(UserRepository users, UserProfileRepository profiles,
-			RegionRepository regions, InterestRepository interests) {
+			RegionRepository regions, InterestRepository interests, ProfilePhotoStorage photos) {
 		this.users = users;
 		this.profiles = profiles;
 		this.regions = regions;
 		this.interests = interests;
+		this.photos = photos;
 	}
 
 	@Transactional
@@ -54,6 +56,11 @@ public class UserService {
 	}
 
 	public record ProfileOptions(List<RegionDetail> regions, List<InterestDetail> interests) {
+	}
+
+	@Transactional(readOnly = true)
+	public byte[] getProfilePhoto(long userId) {
+		return photos.readPublishedPhoto(profileOf(profiles.findProfileDetails(userId)).profileImageKey());
 	}
 
 	private Profile profileOf(List<? extends UserProfileRepository.ProfileRow> rows) {

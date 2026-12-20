@@ -52,6 +52,8 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | `POST /api/v1/groups/{groupId}/invitations` | 정식 또는 임시 그룹장의 7일 일회용 링크 발급. 32-byte base64url 토큰은 한 번만 반환하고 DB에는 SHA-256 해시만 저장 |
 | `GET /api/v1/group-invitations/{token}` | 로그인 전 공개 미리보기. 그룹 기본 정보만 반환하고 가입·정원 예약은 하지 않음 |
 | `POST /api/v1/group-invitations/{token}/accept` | 명시적 가입 수락. 최대 6명·회원당 활성 그룹 5개와 이용 자격을 재검증하고 초대 소모·가입 이력을 트랜잭션으로 기록 |
+| `GET /api/v1/users/me/profile/photo` | PROFILE-001 현재 본인 프로필 사진 |
+| `GET /api/v1/groups/{groupId}/member-profile-photos?key=...` | PROFILE-003 현재 공개 구성원 사진 |
 | `GET /api/v1/users/profile-options` | AUTH-001·PROFILE-002 활성 읍면동 및 관심사 조회 |
 | `GET /api/v1/terms` | 필수 약관 ID·버전·필수 여부·제목·본문 및 draft 여부 |
 | `POST /api/v1/auth/social-logins` | 활성 Google 회원의 세션 발급과 신규·가입 중 계정의 가입 진입 및 재개 |

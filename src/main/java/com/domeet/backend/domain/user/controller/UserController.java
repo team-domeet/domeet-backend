@@ -9,6 +9,7 @@ import com.domeet.backend.domain.user.service.ProfileUpdateService;
 import com.domeet.backend.domain.user.service.UserService;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -40,6 +41,12 @@ public class UserController implements UserApi {
 	public ResponseEntity<Void> withdrawMyAccount(String authorization) {
 		withdrawal.withdraw(authorization);
 		return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+	}
+
+	@Override
+	public ResponseEntity<byte[]> getMyProfilePhoto(String authorization) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_JPEG)
+				.body(users.getProfilePhoto(access.requireProfileMember(authorization)));
 	}
 
 	@Override

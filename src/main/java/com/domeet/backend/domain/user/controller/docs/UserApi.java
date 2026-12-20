@@ -26,6 +26,18 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RequestMapping("/api/v1/users")
 public interface UserApi {
+	@Operation(operationId = "getMyProfilePhoto", summary = "내 프로필 사진 조회",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "200", description = "현재 프로필 JPEG 사진",
+			content = @Content(mediaType = MediaType.IMAGE_JPEG_VALUE, schema = @Schema(type = "string", format = "binary")))
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "403", description = "PROFILE_SIGNUP_REQUIRED", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "사진 또는 프로필 없음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "503", description = "PROFILE_PHOTO_UNAVAILABLE", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping(path = "/me/profile/photo", produces = MediaType.IMAGE_JPEG_VALUE)
+	ResponseEntity<byte[]> getMyProfilePhoto(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
+
 	@Operation(operationId = "getProfileOptions", summary = "가입 및 프로필 수정 선택 목록 조회")
 	@ApiResponse(responseCode = "200", description = "활성 읍면동과 관심사 목록")
 	@GetMapping(path = "/profile-options", produces = MediaType.APPLICATION_JSON_VALUE)

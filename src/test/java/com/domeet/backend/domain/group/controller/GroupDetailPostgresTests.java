@@ -1,6 +1,15 @@
 package com.domeet.backend.domain.group.controller;
 
 import java.util.Set;
+import java.nio.file.Path;
+import java.nio.file.Files;
+import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.http.MediaType;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import java.util.UUID;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
@@ -20,6 +29,46 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("group-mock")
 class GroupDetailPostgresTests extends GroupTestSupport {
+
+	@TempDir static Path photoDirectory;
+
+	@DynamicPropertySource
+	static void photoStorage(DynamicPropertyRegistry registry) {
+		registry.add("domeet.signup.photo-directory", () -> photoDirectory.toString());
+	}
+
+	@Test
+	void readsOnlyCurrentPublishedPhotosOfActiveGroupMembers() throws Exception {
+		long groupId = createGroup(900000001);
+		addMember(groupId, 900000002);
+		String firstKey = "900000002/" + UUID.randomUUID() + ".jpg";
+		String secondKey = "900000002/" + UUID.randomUUID() + ".jpg";
+		Files.createDirectories(photoDirectory.resolve("900000002"));
+		ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "JPEG", photoDirectory.resolve(firstKey).toFile());
+		ImageIO.write(new BufferedImage(3, 3, BufferedImage.TYPE_INT_RGB), "JPEG", photoDirectory.resolve(secondKey).toFile());
+		seedProfile(900000002, "member", firstKey, "FEMALE", null);
+		String path = "/api/v1/groups/{groupId}/member-profile-photos";
+		String token = "Bearer " + sessions.issue(900000003).accessToken();
+		mvc.perform(get(path, groupId).param("key", firstKey)).andExpect(status().isUnauthorized());
+		mvc.perform(get(path, groupId).param("key", firstKey).header("Authorization", token))
+				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(content().contentType(MediaType.IMAGE_JPEG))
+				.andExpect(content().bytes(Files.readAllBytes(photoDirectory.resolve(firstKey))));
+		mvc.perform(get(path, groupId).param("key", secondKey).header("Authorization", token))
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PROFILE_PHOTO_NOT_FOUND"));
+		jdbc.sql("UPDATE user_profiles SET profile_image_key=:key WHERE user_id=900000002").param("key", secondKey).update();
+		mvc.perform(get(path, groupId).param("key", firstKey).header("Authorization", token)).andExpect(status().isNotFound());
+		mvc.perform(get(path, groupId).param("key", secondKey).header("Authorization", token))
+				.andExpect(status().isOk()).andExpect(content().bytes(Files.readAllBytes(photoDirectory.resolve(secondKey))));
+		mvc.perform(get(path, groupId).param("key", "../private.jpg").header("Authorization", token)).andExpect(status().isNotFound());
+		jdbc.sql("UPDATE group_members SET left_at=statement_timestamp(), leave_reason='LEFT' WHERE group_id=:id AND user_id=900000002")
+				.param("id", groupId).update();
+		mvc.perform(get(path, groupId).param("key", secondKey).header("Authorization", token)).andExpect(status().isNotFound());
+		addMember(groupId, 900000002);
+		jdbc.sql("UPDATE users SET status='WITHDRAWN' WHERE id=900000002").update();
+		mvc.perform(get(path, groupId).param("key", secondKey).header("Authorization", token)).andExpect(status().isNotFound());
+	}
+
 
 	@Test
 	void exposesOnlyPublicProfileFieldsToAnAuthenticatedNonMember() throws Exception {
