@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import tools.jackson.databind.json.JsonMapper;
@@ -159,6 +160,13 @@ class MyProfilePostgresTests {
 						.contentType(MediaType.APPLICATION_JSON).content(withPhoto))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.profile.profileImageKey").value(viewer + "/" + photoId + ".jpg"));
+		mvc.perform(get(PATH + "/photo")).andExpect(status().isUnauthorized());
+		mvc.perform(get(PATH + "/photo").header("Authorization", authorization(other)))
+				.andExpect(status().isNotFound());
+		mvc.perform(get(PATH + "/photo").header("Authorization", authorization).param("userId", Long.toString(other)))
+				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(content().contentType(MediaType.IMAGE_JPEG))
+				.andExpect(content().bytes(Files.readAllBytes(photoDirectory.resolve(viewer + "/" + photoId + ".jpg"))));
 	}
 
 	@Test
@@ -178,6 +186,7 @@ class MyProfilePostgresTests {
 		mvc.perform(delete("/api/v1/users/me")).andExpect(status().isUnauthorized());
 		mvc.perform(delete("/api/v1/users/me").header("Authorization", firstDevice))
 				.andExpect(status().isNoContent()).andExpect(header().string("Cache-Control", "no-store"));
+		mvc.perform(get(PATH + "/photo").header("Authorization", firstDevice)).andExpect(status().isUnauthorized());
 		mvc.perform(get(PATH).header("Authorization", secondDevice)).andExpect(status().isUnauthorized());
 		mvc.perform(delete("/api/v1/users/me").header("Authorization", firstDevice)).andExpect(status().isUnauthorized());
 		assertThat(jdbc.sql("""

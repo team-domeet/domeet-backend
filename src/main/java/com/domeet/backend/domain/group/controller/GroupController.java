@@ -15,6 +15,7 @@ import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -69,6 +70,12 @@ public class GroupController implements GroupApi, GroupInvitationApi, GroupDepar
 				.map(item -> new GroupResponse.Member(item.nickname(), item.profileImageKey())).toList();
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new GroupResponse.Detail(detail.id(), detail.name(),
 				detail.profileImageKey(), detail.description(), region, interests, members, detail.memberCount(), detail.isFavorite()));
+	}
+
+	@Override
+	public ResponseEntity<byte[]> getPublicMemberPhoto(String authorization, long groupId, String key) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_JPEG)
+				.body(groups.getPublicMemberPhoto(authorization, groupId, key));
 	}
 
 	@Override

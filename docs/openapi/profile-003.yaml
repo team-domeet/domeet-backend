@@ -47,6 +47,24 @@ paths:
           content:
             application/json:
               schema: {$ref: './group-002.yaml#/components/schemas/ErrorResponse'}
+  /api/v1/groups/{groupId}/member-profile-photos:
+    get:
+      operationId: getGroupMemberPublicPhoto
+      summary: 활성 그룹 구성원의 현재 공개 사진 조회
+      security: [{accessBearer: []}]
+      parameters:
+        - {name: groupId, in: path, required: true, schema: {type: integer, format: int64}}
+        - {name: key, in: query, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 현재 공개 JPEG 사진, Cache-Control no-store
+          content:
+            image/jpeg:
+              schema: {type: string, format: binary}
+        '401': {description: 인증 실패}
+        '403': {description: 가입 미완료}
+        '404': {description: 그룹 또는 현재 공개 사진 없음}
+        '503': {description: 사진 저장소 사용 불가}
 components:
   securitySchemes:
     accessBearer:

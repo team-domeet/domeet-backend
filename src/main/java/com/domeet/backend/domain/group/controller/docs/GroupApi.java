@@ -25,6 +25,20 @@ import org.springframework.web.bind.annotation.RequestHeader;
 
 @Tag(name = "그룹")
 public interface GroupApi {
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "getGroupMemberPublicPhoto", summary = "그룹 구성원 현재 공개 프로필 사진 조회")
+	@ApiResponse(responseCode = "200", description = "현재 공개 프로필 JPEG 사진",
+			content = @Content(mediaType = MediaType.IMAGE_JPEG_VALUE, schema = @Schema(type = "string", format = "binary")))
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "403", description = "PROFILE_SIGNUP_REQUIRED", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "그룹 또는 현재 공개 사진 없음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "503", description = "PROFILE_PHOTO_UNAVAILABLE", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping(path = "/api/v1/groups/{groupId}/member-profile-photos", produces = MediaType.IMAGE_JPEG_VALUE)
+	ResponseEntity<byte[]> getPublicMemberPhoto(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("groupId") long groupId,
+			@RequestParam("key") String key);
+
 
 	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "getGroupMemberPublicProfiles", summary = "그룹 구성원 공개 프로필 조회",

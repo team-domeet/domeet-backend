@@ -14,6 +14,7 @@ import com.domeet.backend.domain.region.repository.RegionRepository;
 import com.domeet.backend.domain.user.enums.UserStatus;
 import com.domeet.backend.domain.user.repository.UserRepository;
 import com.domeet.backend.domain.user.service.ProfileAccess;
+import com.domeet.backend.domain.user.service.ProfilePhotoStorage;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
@@ -55,6 +56,7 @@ public class GroupService {
 	private final InterestRepository interests;
 	private final GroupCreationEligibility eligibility;
 	private final GroupPhotoAccess photos;
+	private final ProfilePhotoStorage profilePhotos;
 	private final GroupChatCreator chats;
 	private final GroupInformationUpdateEffects informationUpdates;
 	private final GroupActingLeadership leadership;
@@ -66,7 +68,7 @@ public class GroupService {
 			GroupDiscoveryRepository discovery, GroupDiscoveryVisibility discoveryVisibility,
 			RegionAdjacencyProvider regionAdjacency, GroupMemberRepository members,
 			RegionRepository regions, InterestRepository interests,
-			GroupCreationEligibility eligibility, GroupPhotoAccess photos, GroupChatCreator chats,
+			GroupCreationEligibility eligibility, GroupPhotoAccess photos, ProfilePhotoStorage profilePhotos, GroupChatCreator chats,
 			GroupInformationUpdateEffects informationUpdates, GroupActingLeadership leadership, DatabaseClock clock,
 			PlatformTransactionManager transactionManager) {
 		this.sessions = sessions;
@@ -82,6 +84,7 @@ public class GroupService {
 		this.interests = interests;
 		this.eligibility = eligibility;
 		this.photos = photos;
+		this.profilePhotos = profilePhotos;
 		this.chats = chats;
 		this.informationUpdates = informationUpdates;
 		this.leadership = leadership;
@@ -128,6 +131,15 @@ public class GroupService {
 					.map(row -> new InterestDetail(row.getInterestId(), row.getInterestName())).toList();
 			return new PublicMemberProfile(profile.getNickname(), profile.getProfileImageKey(), profile.getBio(), profileInterests);
 		}).toList();
+	}
+
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public byte[] getPublicMemberPhoto(String authorization, long groupId, String key) {
+		var profiles = getPublicMemberProfiles(authorization, groupId);
+		if (profiles.stream().noneMatch(profile -> profile.profileImageKey().equals(key))) {
+			throw new CustomException(ErrorCode.PROFILE_PHOTO_NOT_FOUND);
+		}
+		return profilePhotos.readPublishedPhoto(key);
 	}
 
 	@Transactional(readOnly = true)

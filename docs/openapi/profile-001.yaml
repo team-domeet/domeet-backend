@@ -42,6 +42,21 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /api/v1/users/me/profile/photo:
+    get:
+      operationId: getMyProfilePhoto
+      summary: 본인의 현재 프로필 사진 조회
+      security: [{accessBearer: []}]
+      responses:
+        '200':
+          description: 현재 JPEG 사진, Cache-Control no-store
+          content:
+            image/jpeg:
+              schema: {type: string, format: binary}
+        '401': {description: 인증 실패}
+        '403': {description: 가입 미완료}
+        '404': {description: 현재 프로필 또는 사진 없음}
+        '503': {description: 사진 저장소 사용 불가}
 components:
   securitySchemes:
     accessBearer:
