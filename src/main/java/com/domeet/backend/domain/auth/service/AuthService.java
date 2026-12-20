@@ -198,7 +198,7 @@ public class AuthService implements ProfileAccess {
 
 	public AuthResponse.ProfileSaved saveProfile(String authorization, AuthRequest.ProfileDraft draft) {
 		String nickname = draft.nickname().strip();
-		if (nickname.length() < 2) {
+		if (nickname.codePointCount(0, nickname.length()) < 2) {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
 		signup.saveProfile(verifySignupToken(authorization), new SignupService.ProfileDraft(

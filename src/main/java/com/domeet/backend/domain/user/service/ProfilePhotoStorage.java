@@ -25,17 +25,12 @@ public class ProfilePhotoStorage {
 	}
 
 	public UUID upload(long userId, MultipartFile photo) {
-		return upload(userId, photo, false);
-	}
-
-	public UUID uploadForEdit(long userId, MultipartFile photo) {
-		return upload(userId, photo, true);
-	}
-
-	private UUID upload(long userId, MultipartFile photo, boolean verifyContentType) {
 		if (photo.isEmpty() || photo.getSize() > 10L * 1024 * 1024) {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
+		String contentType = photo.getContentType();
+		boolean verifyContentType = contentType != null && !contentType.isBlank()
+				&& !"application/octet-stream".equalsIgnoreCase(contentType);
 		byte[] image = JpegNormalizer.normalize(photo, verifyContentType).data();
 		UUID id = UUID.randomUUID();
 		Path file = path(userId, id);

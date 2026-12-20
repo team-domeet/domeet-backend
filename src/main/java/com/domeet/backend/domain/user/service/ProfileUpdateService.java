@@ -41,7 +41,7 @@ public class ProfileUpdateService {
 		if (!profiles.existsById(userId)) {
 			throw new CustomException(ErrorCode.USER_PROFILE_NOT_FOUND);
 		}
-		return photos.uploadForEdit(userId, photo);
+		return photos.upload(userId, photo);
 	}
 
 	@Transactional
@@ -60,7 +60,7 @@ public class ProfileUpdateService {
 		if (input.photoId() != null) {
 			profile.replacePhoto(photos.requireOwnedPhoto(userId, input.photoId()));
 		}
-		profile.updateDetails(input.nickname(), input.gender(), input.regionCode(), input.bio(), interests, clock.statementTime());
+		profile.updateDetails(NicknamePolicy.validate(input.nickname()), input.gender(), input.regionCode(), input.bio(), interests, clock.statementTime());
 		profiles.flush();
 		return userService.getProfileForEdit(userId);
 	}

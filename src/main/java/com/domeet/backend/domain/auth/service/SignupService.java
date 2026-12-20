@@ -1,6 +1,7 @@
 package com.domeet.backend.domain.auth.service;
 
 import com.domeet.backend.domain.user.service.ProfilePhotoStorage;
+import com.domeet.backend.domain.user.service.NicknamePolicy;
 
 import com.domeet.backend.domain.auth.entity.SignupProgress;
 import com.domeet.backend.domain.auth.entity.SocialAccount;
@@ -122,7 +123,7 @@ public class SignupService {
 		String imageKey = photos.requireOwnedPhoto(user.getId(), input.photoId());
 		var fields = new HashMap<String, String>();
 		fields.put("imageKey", imageKey);
-		fields.put("nickname", input.nickname());
+		fields.put("nickname", NicknamePolicy.validate(input.nickname()));
 		fields.put("gender", input.gender());
 		fields.put("regionCode", input.regionCode());
 		if (input.bio() != null) {
@@ -151,7 +152,7 @@ public class SignupService {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
 		var now = clock.statementTime();
-		profiles.save(new UserProfile(user.getId(), saved.profileField("nickname"),
+		profiles.save(new UserProfile(user.getId(), NicknamePolicy.validate(saved.profileField("nickname")),
 				saved.profileField("imageKey"), saved.profileField("gender"), region,
 				saved.profileField("bio"), interests, now));
 		user.activate();

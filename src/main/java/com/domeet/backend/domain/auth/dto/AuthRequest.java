@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
+import org.hibernate.validator.constraints.CodePointLength;
 
 public final class AuthRequest {
 
@@ -79,7 +80,7 @@ public final class AuthRequest {
 	@Schema(name = "SignupProfileDraftRequest")
 	public record ProfileDraft(
 			@Schema(description = "가입 사진 업로드에서 발급한 ID") @NotNull UUID photoId,
-			@Schema(description = "닉네임") @NotBlank @Size(min = 2, max = 12) String nickname,
+			@Schema(description = "닉네임", minLength = 2, maxLength = 12) @NotBlank @CodePointLength(min = 2, max = 12) String nickname,
 			@Schema(description = "사진 업로드 완료") @NotNull Gender gender,
 			@Schema(description = "동 단위 거주 지역 코드") @NotBlank @Size(max = 20) String regionCode,
 			@Schema(description = "자기소개") @Size(max = 150) String bio

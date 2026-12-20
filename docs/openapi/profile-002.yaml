@@ -7,7 +7,7 @@ paths:
     post:
       operationId: uploadMyProfilePhoto
       summary: 교체할 내 프로필 사진 업로드
-      description: 10MB 이하의 사진을 검증해 JPEG로 저장한다. JPEG·PNG를 지원하며 HEIC·HEIF는 런타임 디코더가 있는 경우에만 처리한다. 사진 ID를 프로필 저장에 제출하면 교체된다.
+      description: 10MB 이하의 사진을 검증해 JPEG로 저장한다. JPEG·PNG를 지원하며 모바일은 HEIC·HEIF를 JPEG로 변환한다. 지정된 이미지 MIME과 실제 형식이 일치해야 한다. 사진 ID를 프로필 저장에 제출하면 교체된다.
       security:
         - accessBearer: []
       requestBody:
@@ -97,7 +97,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/MyProfileEditResponse'}
         '400':
-          description: INVALID_REQUEST
+          description: INVALID_REQUEST 또는 NICKNAME_NOT_ALLOWED
           content:
             application/json:
               schema: {$ref: './profile-001.yaml#/components/schemas/ErrorResponse'}
@@ -145,7 +145,7 @@ components:
       type: object
       required: [nickname, gender, regionCode, interestIds]
       properties:
-        nickname: {type: string, minLength: 2, maxLength: 12}
+        nickname: {type: string, minLength: 2, maxLength: 12, description: "앞뒤 공백 제거 후 금칙어 및 운영자 사칭 검사"}
         gender: {type: string, enum: [MALE, FEMALE]}
         regionCode: {type: string, minLength: 1, maxLength: 20, description: 활성 읍면동 코드}
         bio: {type: string, maxLength: 150, nullable: true}
