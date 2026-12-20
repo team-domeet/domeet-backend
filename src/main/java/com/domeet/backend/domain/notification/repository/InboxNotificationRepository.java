@@ -9,14 +9,15 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface InboxNotificationRepository extends JpaRepository<InboxNotification, Long> {
-	// Another cleanup worker can process a separate batch without waiting for locked rows.
+	// Materialize the locked batch so the delete cannot reevaluate its limit during execution.
 	@Modifying(flushAutomatically = true)
 	@Query(value = """
-			DELETE FROM notifications WHERE id IN (
+			WITH expired AS MATERIALIZED (
 				SELECT id FROM notifications WHERE expires_at <= :now
 				ORDER BY expires_at, id
 				LIMIT :batchSize FOR UPDATE SKIP LOCKED
 			)
+			DELETE FROM notifications WHERE id IN (SELECT id FROM expired)
 			""", nativeQuery = true)
 	int deleteExpiredBatch(Instant now, int batchSize);
 

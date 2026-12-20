@@ -178,6 +178,14 @@ class MyProfilePostgresTests {
 				.param("id", member).update();
 		jdbc.sql("INSERT INTO social_accounts (user_id,provider,provider_user_id) VALUES (:id,'GOOGLE','withdrawal-test-social')")
 				.param("id", member).update();
+		long admin = jdbc.sql("INSERT INTO admin_accounts (user_id,role,is_active) VALUES (:id,'ADMIN',true) RETURNING id")
+				.param("id", createUser()).query(Long.class).single();
+		long sanction = jdbc.sql("""
+				INSERT INTO user_sanctions (user_id,admin_id,type,status,reason,starts_at,created_at)
+				VALUES (:member,:admin,'WARNING','ISSUED','test warning',now(),now()) RETURNING id
+				""").param("member", member).param("admin", admin).query(Long.class).single();
+		jdbc.sql("INSERT INTO sanction_appeal_identity_attempts (id,sanction_id,user_id,expires_at) VALUES (gen_random_uuid(),:sanction,:id,now()+interval '15 minutes')")
+				.param("sanction", sanction).param("id", member).update();
 		String firstDevice = authorization(member);
 		String secondDevice = authorization(member);
 		Path image = Files.createDirectories(photoDirectory.resolve(Long.toString(member))).resolve("test.jpg");
@@ -195,6 +203,8 @@ class MyProfilePostgresTests {
 					AND NOT EXISTS (SELECT 1 FROM user_profiles WHERE user_id=:id)
 					AND NOT EXISTS (SELECT 1 FROM social_accounts WHERE user_id=:id)
 					AND NOT EXISTS (SELECT 1 FROM user_sessions WHERE user_id=:id)
+					AND NOT EXISTS (SELECT 1 FROM sanction_appeal_identity_attempts WHERE user_id=:id)
+					AND EXISTS (SELECT 1 FROM user_sanctions WHERE user_id=:id)
 				FROM users WHERE id=:id
 				""").param("id", member).query(Boolean.class).single()).isTrue();
 		withdrawal.removeWithdrawnPhotos();
