@@ -46,6 +46,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 			WITH sessions AS (DELETE FROM user_sessions WHERE user_id = :userId),
 			     social AS (DELETE FROM social_accounts WHERE user_id = :userId),
 			     signup AS (DELETE FROM signup_progress WHERE user_id = :userId),
+			     appeal_attempts AS (DELETE FROM sanction_appeal_identity_attempts WHERE user_id = :userId),
 			     profiles AS (DELETE FROM user_profiles WHERE user_id = :userId),
 			     interests AS (DELETE FROM user_interests WHERE user_id = :userId),
 			     recent AS (DELETE FROM recent_group_views WHERE user_id = :userId),

@@ -31,6 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -47,6 +48,44 @@ class SocialAccountLinkPostgresTests {
 	@Autowired SocialAccountLinkService links;
 	@MockitoSpyBean GoogleOAuthClient google;
 	@MockitoSpyBean KakaoOAuthClient kakao;
+
+	@Test
+	void withdrawalRevokesBothProvidersAndAllowsFreshSignup() throws Exception {
+		String googleSubject = UUID.randomUUID().toString();
+		String kakaoSubject = UUID.randomUUID().toString();
+		long user = member("GOOGLE", googleSubject);
+		jdbc.sql("INSERT INTO social_accounts (user_id,provider,provider_user_id) VALUES (:user,'KAKAO',:subject)")
+				.param("user", user).param("subject", kakaoSubject).update();
+		var firstDevice = sessions.issue(user);
+		var secondDevice = sessions.issue(user);
+		String token = "Bearer " + firstDevice.accessToken();
+		var linkAttempt = attempt(token, "GOOGLE");
+		jdbc.sql("""
+				INSERT INTO user_push_tokens (user_id, session_id, push_token, platform, is_active, last_registered_at, created_at)
+				SELECT user_id, id, 'withdrawal-' || id, 'ANDROID', true, now(), now()
+				FROM user_sessions WHERE user_id = :user
+				""").param("user", user).update();
+		mvc.perform(delete("/api/v1/users/me").header("Authorization", token)).andExpect(status().isNoContent());
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM social_accounts WHERE user_id=:user").param("user", user).query(Integer.class).single());
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM user_push_tokens WHERE user_id=:user").param("user", user).query(Integer.class).single());
+		assertEquals(0, jdbc.sql("SELECT count(*) FROM social_login_attempts WHERE id=:id")
+				.param("id", UUID.fromString(linkAttempt.path("attemptId").asString())).query(Integer.class).single());
+		for (var device : List.of(firstDevice, secondDevice)) {
+			mvc.perform(post(BASE + "token-refreshes").contentType(MediaType.APPLICATION_JSON)
+					.content(JsonMapper.shared().writeValueAsString(Map.of("refreshToken", device.refreshToken()))))
+					.andExpect(status().isUnauthorized());
+		}
+		doReturn(new OAuthUserInfo(SocialProvider.GOOGLE, googleSubject, null)).when(google).authenticate("withdrawn-google");
+		mvc.perform(post(BASE + "social-logins").contentType(MediaType.APPLICATION_JSON)
+				.content(JsonMapper.shared().writeValueAsString(Map.of("provider", "GOOGLE", "idToken", "withdrawn-google"))))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.result").value("SIGNUP_REQUIRED"));
+		var kakaoAttempt = body(mvc.perform(post(BASE + "social-login-attempts").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"provider\":\"KAKAO\"}")).andExpect(status().isCreated()));
+		doReturn(new OAuthUserInfo(SocialProvider.KAKAO, kakaoSubject, kakaoAttempt.path("nonce").asString()))
+				.when(kakao).authenticate("withdrawn-kakao");
+		send("social-logins", token, proof("KAKAO", "withdrawn-kakao", kakaoAttempt))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.result").value("SIGNUP_REQUIRED"));
+	}
 
 	@Test
 	void requiresExistingProofAndSameSessionThenLinksOnce() throws Exception {

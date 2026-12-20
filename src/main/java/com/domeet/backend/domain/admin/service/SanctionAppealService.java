@@ -52,8 +52,8 @@ public class SanctionAppealService {
 
 	@Transactional
 	public Attempt startIdentity(String authorization, long sanctionId) {
+		long userId = sessions.lockMemberSession(authorization).userId();
 		var now = clock.statementTime();
-		long userId = sessions.requireMemberSession(authorization, now);
 		requireEligible(userId, sanctionId);
 		var channel = portOne.verificationChannel()
 				.orElseThrow(() -> new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE));
