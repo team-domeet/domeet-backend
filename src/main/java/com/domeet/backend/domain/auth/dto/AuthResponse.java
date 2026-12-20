@@ -2,11 +2,17 @@ package com.domeet.backend.domain.auth.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+import com.domeet.backend.domain.auth.enums.SocialProvider;
 
 public final class AuthResponse {
 
 	private AuthResponse() {
+	}
+
+	@Schema(name = "LinkedSocialAccountsResponse")
+	public record LinkedSocialAccounts(List<SocialProvider> providers) {
 	}
 
 	@Schema(name = "SocialLoginAttemptResponse")

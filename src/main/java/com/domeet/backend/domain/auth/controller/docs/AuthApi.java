@@ -26,6 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -40,6 +41,42 @@ import org.springframework.web.multipart.MultipartFile;
 				schema = @Schema(implementation = ErrorResponse.class),
 				examples = @ExampleObject(value = "{\"code\":\"INTERNAL_SERVER_ERROR\",\"message\":\"서버 내부 오류입니다.\"}")))
 public interface AuthApi {
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "listLinkedSocialAccounts", summary = "현재 회원 소셜 연결 목록")
+	@ApiResponse(responseCode = "200", description = "연결된 제공자 목록")
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping("/social-accounts")
+	ResponseEntity<AuthResponse.LinkedSocialAccounts> listLinkedSocialAccounts(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "createSocialAccountLinkAttempt", summary = "기존 소셜 계정 재인증 시도 발급")
+	@ApiResponse(responseCode = "201", description = "현재 세션의 기존 계정 인증 시도")
+	@ApiResponse(responseCode = "403", description = "기존 제공자 미연결", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@PostMapping(path = "/social-account-link-attempts", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<AuthResponse.LoginAttempt> createSocialAccountLinkAttempt(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Valid @RequestBody AuthRequest.LinkAttempt request);
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "reauthenticateSocialAccount", summary = "기존 소셜 재인증 및 새 제공자 인증 시도 발급")
+	@ApiResponse(responseCode = "201", description = "동일 세션의 새 제공자 인증 시도")
+	@ApiResponse(responseCode = "403", description = "현재 회원의 기존 계정 불일치", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "409", description = "이미 연결된 제공자", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@PostMapping(path = "/social-account-link-reauthentications", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<AuthResponse.LoginAttempt> reauthenticateSocialAccount(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Valid @RequestBody AuthRequest.LinkReauthentication request);
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "linkSocialAccount", summary = "재인증한 회원의 새 소셜 계정 연결")
+	@ApiResponse(responseCode = "201", description = "연결 완료 및 현재 제공자 목록")
+	@ApiResponse(responseCode = "401", description = "인증 결과 또는 세션 불일치", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "409", description = "제공자 또는 소셜 계정 연결 충돌", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@PostMapping(path = "/social-account-links", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<AuthResponse.LinkedSocialAccounts> linkSocialAccount(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Valid @RequestBody AuthRequest.LinkProof request);
 
 	@Operation(operationId = "createSocialLoginAttempt", summary = "카카오·Apple 로그인 시도 발급")
 	@ApiResponse(responseCode = "201", description = "로그인 시도 발급",

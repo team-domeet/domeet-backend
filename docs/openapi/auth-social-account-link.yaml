@@ -1,0 +1,99 @@
+openapi: 3.1.0
+info:
+  title: AUTH-001 소셜 계정 추가 연결
+  version: 1.0.0
+  description: |
+    활성 회원이 연결된 기존 제공자를 재인증한 뒤 새 제공자를 연결한다.
+    인증 시도는 현재 기기 세션, 제공자, 목적에 묶이고 유효기간은 5분이다.
+    Google은 64자리 hex nonce, Kakao는 43자리 URL-safe nonce를 그대로 SDK에 전달한다.
+security: [{accessBearer: []}]
+paths:
+  /api/v1/auth/social-accounts:
+    get:
+      operationId: listLinkedSocialAccounts
+      responses:
+        '200':
+          description: 연결된 제공자 목록
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LinkedSocialAccountsResponse'}
+        '401': {description: 로그인 필요}
+  /api/v1/auth/social-account-link-attempts:
+    post:
+      operationId: createSocialAccountLinkAttempt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider]
+              properties:
+                provider: {type: string, enum: [GOOGLE, KAKAO]}
+      responses:
+        '201': {$ref: '#/components/responses/AttemptIssued'}
+        '403': {description: 연결되지 않은 기존 제공자 또는 계정 제한}
+  /api/v1/auth/social-account-link-reauthentications:
+    post:
+      operationId: reauthenticateSocialAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [existing, targetProvider]
+              properties:
+                existing: {$ref: '#/components/schemas/SocialLinkProofRequest'}
+                targetProvider: {type: string, enum: [GOOGLE, KAKAO]}
+      responses:
+        '201': {$ref: '#/components/responses/AttemptIssued'}
+        '401': {description: 인증 시도 또는 세션 불일치}
+        '403': {description: 현재 회원의 기존 소셜 계정 불일치}
+        '409': {description: 새 제공자가 이미 연결됨}
+  /api/v1/auth/social-account-links:
+    post:
+      operationId: linkSocialAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SocialLinkProofRequest'}
+      responses:
+        '201':
+          description: 계정 연결 완료
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LinkedSocialAccountsResponse'}
+        '401': {description: 잘못된 또는 만료된 인증 시도}
+        '409': {description: 제공자 또는 타 회원 계정 연결 충돌}
+components:
+  securitySchemes:
+    accessBearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  responses:
+    AttemptIssued:
+      description: 일회용 인증 시도
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [attemptId, nonce, expiresIn]
+            properties:
+              attemptId: {type: string, format: uuid}
+              nonce: {type: string}
+              expiresIn: {type: integer, example: 300}
+  schemas:
+    LinkedSocialAccountsResponse:
+      type: object
+      required: [providers]
+      properties:
+        providers:
+          type: array
+          items: {type: string, enum: [GOOGLE, KAKAO, APPLE]}
+    SocialLinkProofRequest:
+      type: object
+      required: [provider, attemptId, idToken]
+      properties:
+        provider: {type: string, enum: [GOOGLE, KAKAO]}
+        attemptId: {type: string, format: uuid}
+        idToken: {type: string, maxLength: 16000}
