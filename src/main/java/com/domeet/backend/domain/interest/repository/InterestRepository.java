@@ -16,10 +16,13 @@ public interface InterestRepository extends Repository<Interest, Short> {
 			where gi.group_id = :groupId
 			order by i.display_order, i.id
 			""", nativeQuery = true)
-	List<GroupInterestRow> findDetailsByGroupId(long groupId);
+	List<InterestRow> findDetailsByGroupId(long groupId);
 
-	interface GroupInterestRow {
+	interface InterestRow {
 		Short getId();
 		String getName();
 	}
+
+	@Query("select i.id as id, i.name as name from Interest i where i.active = true order by i.displayOrder, i.id")
+	List<InterestRow> findActiveInterests();
 }

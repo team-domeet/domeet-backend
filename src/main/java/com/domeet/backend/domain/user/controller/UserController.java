@@ -29,6 +29,14 @@ public class UserController implements UserApi {
 	}
 
 	@Override
+	public ResponseEntity<UserResponse.ProfileOptions> getProfileOptions() {
+		var options = users.getProfileOptions();
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new UserResponse.ProfileOptions(
+				options.regions().stream().map(region -> new UserResponse.Region(region.code(), region.name())).toList(),
+				options.interests().stream().map(interest -> new UserResponse.Interest(interest.id(), interest.name())).toList()));
+	}
+
+	@Override
 	public ResponseEntity<Void> withdrawMyAccount(String authorization) {
 		withdrawal.withdraw(authorization);
 		return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();

@@ -1,6 +1,8 @@
 package com.domeet.backend.domain.user.service;
 
 import com.domeet.backend.domain.user.entity.User;
+import com.domeet.backend.domain.region.repository.RegionRepository;
+import com.domeet.backend.domain.interest.repository.InterestRepository;
 import com.domeet.backend.domain.user.repository.UserRepository;
 import com.domeet.backend.domain.user.repository.UserProfileRepository;
 import com.domeet.backend.global.exception.CustomException;
@@ -14,10 +16,15 @@ public class UserService {
 
 	private final UserRepository users;
 	private final UserProfileRepository profiles;
+	private final RegionRepository regions;
+	private final InterestRepository interests;
 
-	public UserService(UserRepository users, UserProfileRepository profiles) {
+	public UserService(UserRepository users, UserProfileRepository profiles,
+			RegionRepository regions, InterestRepository interests) {
 		this.users = users;
 		this.profiles = profiles;
+		this.regions = regions;
+		this.interests = interests;
 	}
 
 	@Transactional
@@ -36,6 +43,17 @@ public class UserService {
 		var profile = profileOf(rows);
 		var fields = rows.getFirst();
 		return new ProfileEditDetails(profile, fields.getGender(), fields.getBirthYear());
+	}
+
+	@Transactional(readOnly = true)
+	public ProfileOptions getProfileOptions() {
+		return new ProfileOptions(regions.findActiveNeighborhoods().stream()
+				.map(row -> new RegionDetail(row.getCode(), row.getName())).toList(),
+				interests.findActiveInterests().stream()
+				.map(row -> new InterestDetail(row.getId(), row.getName())).toList());
+	}
+
+	public record ProfileOptions(List<RegionDetail> regions, List<InterestDetail> interests) {
 	}
 
 	private Profile profileOf(List<? extends UserProfileRepository.ProfileRow> rows) {
