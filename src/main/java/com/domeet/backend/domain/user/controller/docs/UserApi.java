@@ -26,6 +26,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RequestMapping("/api/v1/users")
 public interface UserApi {
+	@Operation(operationId = "getProfileOptions", summary = "가입 및 프로필 수정 선택 목록 조회")
+	@ApiResponse(responseCode = "200", description = "활성 읍면동과 관심사 목록")
+	@GetMapping(path = "/profile-options", produces = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<UserResponse.ProfileOptions> getProfileOptions();
 	@Operation(operationId = "withdrawMyAccount", summary = "내 계정 탈퇴",
 			security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "204", description = "회원 탈퇴 완료")

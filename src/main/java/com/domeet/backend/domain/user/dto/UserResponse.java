@@ -11,6 +11,12 @@ public final class UserResponse {
 	private UserResponse() {
 	}
 
+	@Schema(name = "ProfileOptionsResponse")
+	public record ProfileOptions(
+			@Schema(description = "활성 읍면동 목록") List<Region> regions,
+			@Schema(description = "활성 관심사 목록") List<Interest> interests) {
+	}
+
 	@Schema(name = "MyProfileEditResponse")
 	public record ProfileEdit(
 			@Schema(description = "현재 프로필") Profile profile,

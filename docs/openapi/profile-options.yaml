@@ -1,0 +1,39 @@
+openapi: 3.1.0
+info:
+  title: AUTH-001 및 PROFILE-002 프로필 선택 목록
+  version: 1.0.0
+paths:
+  /api/v1/users/profile-options:
+    get:
+      operationId: getProfileOptions
+      summary: 활성 읍면동 및 관심사 목록 조회
+      description: 가입 전과 회원 프로필 수정에서 동일한 마스터 데이터를 사용한다. 사용자 데이터는 포함하지 않는다.
+      security: []
+      responses:
+        '200':
+          description: 활성 읍면동은 상위 지역명을 포함하고 이름·코드 순서로 정렬한다. 관심사는 표시 순서·ID 순서로 정렬한다.
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [regions, interests]
+                properties:
+                  regions:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, name]
+                      properties:
+                        code: {type: string}
+                        name: {type: string}
+                  interests:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: {type: integer}
+                        name: {type: string}
