@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -72,13 +73,61 @@ class GroupDiscoveryPostgresTests extends GroupTestSupport {
 	}
 
 	@Test
-	void rejectsMoreThanTwentyRegionCodes() throws Exception {
+	void deduplicatesRepeatedRegionCodes() throws Exception {
 		String authorization = "Bearer " + sessions.issue(900000001).accessToken();
 		var request = get("/api/v1/groups").header("Authorization", authorization);
 		for (int index = 0; index < 21; index++) {
 			request.param("regionCode", "test-g34-dong");
 		}
-		mvc.perform(request).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+		mvc.perform(request).andExpect(status().isOk());
+	}
+
+	@Test
+	void restoresAppliedFilterAndNormalizesAncestorSelectionPerAccount() throws Exception {
+		jdbc.sql("INSERT INTO regions(code,name,level,is_active) VALUES ('test-g34-parent','상위','SIGUNGU',true) ON CONFLICT(code) DO NOTHING").update();
+		jdbc.sql("UPDATE regions SET parent_code='test-g34-parent' WHERE code='test-g34-dong'").update();
+		String authorization = "Bearer " + sessions.issue(900000003).accessToken();
+		String other = "Bearer " + sessions.issue(900000004).accessToken();
+		String path = "/api/v1/users/me/discover-filter";
+		mvc.perform(put(path).header("Authorization", authorization).contentType("application/json").content("""
+				{"gender":"MIXED","minAge":20,"maxAge":60,"regionCodes":["test-g34-parent","test-g34-dong"],"interestIds":[31001]}
+				""")).andExpect(status().isOk()).andExpect(jsonPath("$.regionCodes.length()").value(1))
+				.andExpect(jsonPath("$.regionCodes[0]").value("test-g34-parent"));
+		mvc.perform(get(path).header("Authorization", authorization)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.gender").value("MIXED")).andExpect(jsonPath("$.maxAge").value(60));
+		mvc.perform(get(path).header("Authorization", other)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.gender").value("ALL")).andExpect(jsonPath("$.regionCodes.length()").value(0));
+		mvc.perform(get("/api/v1/users/me/discover-filter-options").header("Authorization", authorization))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.regions[?(@.code == 'test-g34-dong')].parentCode").value("test-g34-parent"));
+		mvc.perform(put(path).header("Authorization", authorization).contentType("application/json").content("""
+				{"gender":"ALL","minAge":30,"maxAge":20,"regionCodes":[],"interestIds":[]}
+				""")).andExpect(status().isBadRequest());
+		mvc.perform(get(path).header("Authorization", authorization)).andExpect(jsonPath("$.gender").value("MIXED"));
+	}
+
+	@Test
+	void filtersAverageAgeWithoutRoundingAndExcludesUnknownAges() throws Exception {
+		long group = seedGroup(900000001);
+		long unknown = seedGroup(900000002);
+		jdbc.sql("UPDATE groups SET name='Age filter test' WHERE id IN (:ids)").param("ids", List.of(group, unknown)).update();
+		jdbc.sql("""
+				UPDATE users SET birth_year = EXTRACT(YEAR FROM statement_timestamp() AT TIME ZONE 'Asia/Seoul')::integer - 24
+				WHERE id=900000001
+				""").update();
+		jdbc.sql("""
+				UPDATE users SET birth_year = EXTRACT(YEAR FROM statement_timestamp() AT TIME ZONE 'Asia/Seoul')::integer - 25
+				WHERE id=900000004
+				""").update();
+		jdbc.sql("INSERT INTO group_members(group_id,user_id,joined_at) VALUES (:group,900000004,now())").param("group", group).update();
+		String authorization = "Bearer " + sessions.issue(900000003).accessToken();
+		mvc.perform(get("/api/v1/groups").param("name", "Age filter test").param("minAge", "24").param("maxAge", "24")
+				.header("Authorization", authorization)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.groups.length()").value(0));
+		mvc.perform(get("/api/v1/groups").param("name", "Age filter test").param("minAge", "24").param("maxAge", "25")
+				.header("Authorization", authorization)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.groups.length()").value(1)).andExpect(jsonPath("$.groups[0].id").value(group));
+		mvc.perform(get("/api/v1/groups").param("name", "Age filter test").param("minAge", "19").param("maxAge", "60")
+				.header("Authorization", authorization)).andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(2));
 	}
 
 	@Test

@@ -69,9 +69,11 @@ public interface GroupApi {
 	ResponseEntity<GroupResponse.Page> list(
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@Parameter(description = "그룹 이름 부분 검색") @RequestParam(value = "name", required = false) String name,
-			@Parameter(description = "행정구역 코드. 최대 20개까지 반복 입력") @RequestParam(value = "regionCode", required = false) java.util.List<String> regionCodes,
+			@Parameter(description = "행정구역 코드. 여러 코드 반복 입력") @RequestParam(value = "regionCode", required = false) java.util.List<String> regionCodes,
 			@Parameter(description = "그룹 실제 멤버 성별 구성") @RequestParam(value = "gender", required = false) String gender,
 			@Parameter(description = "하나 이상 일치할 관심사 ID. 여러 ID는 반복 입력") @RequestParam(value = "interestId", required = false) java.util.List<Short> interestIds,
+			@RequestParam(value = "minAge", required = false) Short minAge,
+			@RequestParam(value = "maxAge", required = false) Short maxAge,
 			@Parameter(description = "다음 페이지 커서") @RequestParam(value = "cursor", required = false) String cursor);
 
 	@SecurityRequirement(name = "accessBearer")

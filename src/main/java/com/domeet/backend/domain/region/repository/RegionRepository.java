@@ -9,6 +9,21 @@ public interface RegionRepository extends Repository<Region, String> {
 	boolean existsByCodeAndActiveTrueAndLevel(String code, String level);
 
 	@Query(value = """
+			SELECT r.code, concat_ws(' ', s.name, p.name, r.name) AS name, r.parent_code AS parentCode, r.level
+			FROM regions r LEFT JOIN regions p ON p.code=r.parent_code
+			LEFT JOIN regions s ON s.code=p.parent_code
+			WHERE r.is_active ORDER BY name, r.code
+			""", nativeQuery = true)
+	List<HierarchyRow> findActiveHierarchy();
+
+	interface HierarchyRow {
+		String getCode();
+		String getName();
+		String getParentCode();
+		String getLevel();
+	}
+
+	@Query(value = """
 			select r.code as code, concat_ws(' ', s.name, p.name, r.name) as name
 			from regions r
 			left join regions p on p.code = r.parent_code

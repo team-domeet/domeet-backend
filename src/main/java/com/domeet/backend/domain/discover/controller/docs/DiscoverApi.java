@@ -1,6 +1,9 @@
 package com.domeet.backend.domain.discover.controller.docs;
 
 import com.domeet.backend.domain.discover.controller.DiscoverResponse;
+import com.domeet.backend.domain.discover.controller.DiscoverRequest;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.RequestBody;
 import com.domeet.backend.global.exception.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -24,6 +27,33 @@ import org.springframework.web.bind.annotation.RequestParam;
 @Tag(name = "탐색")
 @RequestMapping("/api/v1/users/me")
 public interface DiscoverApi {
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "getDiscoverFilter", summary = "내 탐색 필터 조회")
+	@ApiResponse(responseCode = "200", description = "마지막 적용값 또는 전체 기본값",
+			content = @Content(schema = @Schema(implementation = DiscoverResponse.Filter.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 세션", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping("/discover-filter")
+	ResponseEntity<DiscoverResponse.Filter> getFilter(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "applyDiscoverFilter", summary = "내 탐색 필터 저장")
+	@ApiResponse(responseCode = "200", description = "중복 지역을 통합한 저장값", content = @Content(schema = @Schema(implementation = DiscoverResponse.Filter.class)))
+	@ApiResponse(responseCode = "400", description = "유효하지 않은 필터", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 세션", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@PutMapping("/discover-filter")
+	ResponseEntity<DiscoverResponse.Filter> applyFilter(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Valid @RequestBody DiscoverRequest.Filter request);
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "getDiscoverFilterOptions", summary = "탐색 필터 지역 및 관심사 선택 목록")
+	@ApiResponse(responseCode = "200", description = "활성 선택 목록", content = @Content(schema = @Schema(implementation = DiscoverResponse.FilterOptions.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 세션", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping("/discover-filter-options")
+	ResponseEntity<DiscoverResponse.FilterOptions> getFilterOptions(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
 
 	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "getRecentGroups", summary = "최근 본 그룹 조회")
