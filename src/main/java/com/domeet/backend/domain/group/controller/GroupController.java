@@ -34,8 +34,8 @@ public class GroupController implements GroupApi, GroupInvitationApi, GroupDepar
 
 	@Override
 	public ResponseEntity<GroupResponse.Page> list(String authorization, String name, java.util.List<String> regionCodes,
-			String gender, java.util.List<Short> interestIds, String cursor) {
-		var page = groups.list(authorization, name, regionCodes, gender, interestIds, cursor);
+			String gender, java.util.List<Short> interestIds, Short minAge, Short maxAge, String cursor) {
+		var page = groups.list(authorization, name, regionCodes, gender, interestIds, minAge, maxAge, cursor);
 		var cards = page.groups().stream().map(item -> new GroupResponse.Card(item.id(), item.name(), item.profileImageKey(),
 				new GroupResponse.Region(item.region().code(), item.region().name()), item.memberCount(),
 				item.interests().stream().map(interest -> new GroupResponse.Interest(interest.id(), interest.name())).toList())).toList();

@@ -174,6 +174,10 @@ class MyProfilePostgresTests {
 		long member = createUser();
 		jdbc.sql("INSERT INTO regions (code,name,level,is_active) VALUES ('test-profile-dong','Test neighborhood','EUPMYEONDONG',true)").update();
 		saveProfile(member, "withdrawal");
+		jdbc.sql("INSERT INTO user_discover_filters(user_id,gender_filter,age_60_plus,updated_at) VALUES (:id,'ALL',false,now())")
+				.param("id", member).update();
+		jdbc.sql("INSERT INTO user_filter_regions(user_id,region_code) VALUES (:id,'test-profile-dong')")
+				.param("id", member).update();
 		jdbc.sql("UPDATE users SET verified_identity_key='withdrawal-test-key',verified_at=now() WHERE id=:id")
 				.param("id", member).update();
 		jdbc.sql("INSERT INTO social_accounts (user_id,provider,provider_user_id) VALUES (:id,'GOOGLE','withdrawal-test-social')")
@@ -201,6 +205,8 @@ class MyProfilePostgresTests {
 				SELECT status='WITHDRAWN' AND birth_year IS NULL AND verified_identity_key IS NULL
 					AND verified_at IS NULL AND profile_photo_cleanup_pending
 					AND NOT EXISTS (SELECT 1 FROM user_profiles WHERE user_id=:id)
+					AND NOT EXISTS (SELECT 1 FROM user_discover_filters WHERE user_id=:id)
+					AND NOT EXISTS (SELECT 1 FROM user_filter_regions WHERE user_id=:id)
 					AND NOT EXISTS (SELECT 1 FROM social_accounts WHERE user_id=:id)
 					AND NOT EXISTS (SELECT 1 FROM user_sessions WHERE user_id=:id)
 					AND NOT EXISTS (SELECT 1 FROM sanction_appeal_identity_attempts WHERE user_id=:id)

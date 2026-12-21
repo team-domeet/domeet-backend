@@ -2,6 +2,7 @@ package com.domeet.backend.domain.discover.controller;
 
 import com.domeet.backend.domain.discover.controller.docs.DiscoverApi;
 import com.domeet.backend.domain.discover.service.DiscoverService;
+import com.domeet.backend.domain.discover.service.DiscoverFilterService;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
@@ -10,9 +11,35 @@ import org.springframework.web.bind.annotation.RestController;
 public class DiscoverController implements DiscoverApi {
 
 	private final DiscoverService discover;
+	private final DiscoverFilterService filters;
 
-	public DiscoverController(DiscoverService discover) {
+	public DiscoverController(DiscoverService discover, DiscoverFilterService filters) {
 		this.discover = discover;
+		this.filters = filters;
+	}
+
+	@Override
+	public ResponseEntity<DiscoverResponse.Filter> getFilter(String authorization) {
+		return filterResponse(filters.get(authorization));
+	}
+
+	@Override
+	public ResponseEntity<DiscoverResponse.Filter> applyFilter(String authorization, DiscoverRequest.Filter request) {
+		return filterResponse(filters.apply(authorization, new DiscoverFilterService.Selection(request.gender(),
+				request.minAge(), request.maxAge(), request.regionCodes(), request.interestIds())));
+	}
+
+	@Override
+	public ResponseEntity<DiscoverResponse.FilterOptions> getFilterOptions(String authorization) {
+		var options = filters.options(authorization);
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new DiscoverResponse.FilterOptions(
+				options.regions().stream().map(row -> new DiscoverResponse.FilterRegion(row.code(), row.name(), row.parentCode(), row.level())).toList(),
+				options.interests().stream().map(row -> new DiscoverResponse.FilterInterest(row.id(), row.name())).toList()));
+	}
+
+	private ResponseEntity<DiscoverResponse.Filter> filterResponse(DiscoverFilterService.Selection filter) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new DiscoverResponse.Filter(filter.gender(),
+				filter.minAge(), filter.maxAge(), filter.regionCodes(), filter.interestIds()));
 	}
 
 	@Override

@@ -38,7 +38,7 @@ public class GroupDiscoveryRepository {
 	}
 
 	public List<GroupCardRow> findCards(String name, List<String> regionCodes, String preferredRegionCode,
-			GroupGenderFilter gender, List<Short> interestIds, Cursor cursor) {
+			GroupGenderFilter gender, List<Short> interestIds, Short minAge, Short maxAge, Cursor cursor) {
 		String priorityExpression = preferredRegionCode == null ? "0"
 				: "CASE WHEN g.region_code = :preferredRegion THEN 0 ELSE 1 END";
 		var sql = new StringBuilder();
@@ -77,7 +77,7 @@ public class GroupDiscoveryRepository {
 					: " AND g.region_code IN (:regionCodes)");
 		}
 		if (gender != GroupGenderFilter.ALL) {
-			sql.append("""
+			sql.append(" ").append("""
 					AND (
 						SELECT CASE
 							WHEN COUNT(*)=0 OR COUNT(profile.gender) <> COUNT(*) THEN 'UNKNOWN'
@@ -93,6 +93,20 @@ public class GroupDiscoveryRepository {
 		}
 		if (!interestIds.isEmpty()) {
 			sql.append(" AND EXISTS (SELECT 1 FROM group_interests match_interest JOIN interests active_interest ON active_interest.id=match_interest.interest_id AND active_interest.is_active=true WHERE match_interest.group_id=g.id AND match_interest.interest_id IN (:interestIds))");
+		}
+		if (minAge != null) {
+			sql.append(" ").append("""
+					AND EXISTS (
+						SELECT 1 FROM group_members age_member
+						JOIN users age_user ON age_user.id=age_member.user_id AND age_user.status='ACTIVE'
+						WHERE age_member.group_id=g.id AND age_member.left_at IS NULL
+						HAVING COUNT(*) > 0 AND COUNT(age_user.birth_year)=COUNT(*)
+							AND AVG(EXTRACT(YEAR FROM statement_timestamp() AT TIME ZONE 'Asia/Seoul') - age_user.birth_year) >= :minAge
+					""");
+			if (maxAge < 60) {
+				sql.append(" AND AVG(EXTRACT(YEAR FROM statement_timestamp() AT TIME ZONE 'Asia/Seoul') - age_user.birth_year) <= :maxAge");
+			}
+			sql.append(")");
 		}
 		if (cursor != null) {
 			sql.append(" AND (").append(priorityExpression).append(" > :regionPriority OR (")
@@ -114,6 +128,10 @@ public class GroupDiscoveryRepository {
 		}
 		if (!interestIds.isEmpty()) {
 			query = query.param("interestIds", interestIds);
+		}
+		if (minAge != null) {
+			query = query.param("minAge", minAge);
+			if (maxAge < 60) query = query.param("maxAge", maxAge);
 		}
 		if (cursor != null) {
 			query = query.param("regionPriority", cursor.regionPriority())

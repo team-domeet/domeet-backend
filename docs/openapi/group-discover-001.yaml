@@ -4,7 +4,7 @@ info:
   version: v1
   description: >-
     Notion API 명세에 목록 경로와 응답이 정의되지 않아 검토를 위한 제안 계약이다.
-    DISCOVER-001·002 API는 제안 계약이다. 행정구역 하위 확장, 성별 구성 및 관심사 필터를 제공한다.
+    DISCOVER-001·002 API는 제안 계약이다. 행정구역 하위 확장, 성별 구성, 평균 연 나이 및 관심사 필터를 제공한다.
     지역 경계와 제한 그룹 상태는 현재 기본 실행 프로필에서 연동되지 않아 해당 조회는 실패 폐쇄한다.
 paths:
   /api/v1/groups:
@@ -19,7 +19,8 @@ paths:
         성별은 활성 멤버 구성으로 분류하며 누락 그룹은 성별 필터 결과에서 제외한다.
         관심사는 선택 ID 중 하나 이상 일치한다. 페이지 크기는 20이다.
         단일 동 인접 경계 데이터 또는 제한 그룹 상태가 없는 기본 프로필은 503을 반환한다.
-        평균 연령과 지도 경계 데이터는 제공하지 않는다.
+        평균 연 나이는 한국 시간 기준 현재 연도에서 출생 연도를 빼 산술평균으로 비교한다.
+        연령 제한을 적용하면 출생 연도 누락 그룹을 제외한다. 지도 경계 데이터는 제공하지 않는다.
       security:
         - accessBearer: []
       parameters:
@@ -29,7 +30,7 @@ paths:
         - in: query
           name: regionCode
           description: 활성 행정구역 코드. 여러 코드는 반복 파라미터로 전달
-          schema: {type: array, maxItems: 20, uniqueItems: true, items: {type: string, maxLength: 20}}
+          schema: {type: array, uniqueItems: true, items: {type: string, maxLength: 20}}
           style: form
           explode: true
         - in: query
@@ -42,6 +43,14 @@ paths:
           schema: {type: array, uniqueItems: true, items: {type: integer, format: int16, minimum: 1}}
           style: form
           explode: true
+        - in: query
+          name: minAge
+          description: 최소 평균 연 나이. maxAge와 함께 전달
+          schema: {type: integer, minimum: 19, maximum: 60}
+        - in: query
+          name: maxAge
+          description: 최대 평균 연 나이. 60은 상한 없음, 19~60은 전체 연령
+          schema: {type: integer, minimum: 19, maximum: 60}
         - in: query
           name: cursor
           description: 모든 필터를 이전 페이지 요청과 동일하게 전달

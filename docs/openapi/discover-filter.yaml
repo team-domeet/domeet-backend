@@ -1,0 +1,74 @@
+openapi: 3.1.0
+info:
+  title: DISCOVER-002 계정별 탐색 필터
+  version: v1
+paths:
+  /api/v1/users/me/discover-filter:
+    get:
+      operationId: getDiscoverFilter
+      security: [{accessBearer: []}]
+      responses:
+        '200':
+          description: 저장된 필터 또는 전체 기본값
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DiscoverFilter'}
+        '401': {description: 유효하지 않은 세션}
+    put:
+      operationId: applyDiscoverFilter
+      security: [{accessBearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DiscoverFilter'}
+      responses:
+        '200':
+          description: 저장한 필터. 상위 지역과 하위 중복 제거
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DiscoverFilter'}
+        '400': {description: 유효하지 않은 필터}
+        '401': {description: 유효하지 않은 세션}
+  /api/v1/users/me/discover-filter-options:
+    get:
+      operationId: getDiscoverFilterOptions
+      security: [{accessBearer: []}]
+      responses:
+        '200':
+          description: 활성 행정구역 계층 및 관심사 목록
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  regions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        code: {type: string}
+                        name: {type: string}
+                        parentCode: {type: [string, 'null']}
+                        level: {type: string, enum: [SIDO, SIGUNGU, EUPMYEONDONG]}
+                  interests:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: integer}
+                        name: {type: string}
+        '401': {description: 유효하지 않은 세션}
+components:
+  securitySchemes:
+    accessBearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  schemas:
+    DiscoverFilter:
+      type: object
+      required: [gender, regionCodes, interestIds]
+      properties:
+        gender: {type: string, enum: [ALL, MALE, FEMALE, MIXED]}
+        minAge: {type: [integer, 'null'], minimum: 19, maximum: 60}
+        maxAge: {type: [integer, 'null'], minimum: 19, maximum: 60, description: 60이면 상한 없음}
+        regionCodes: {type: array, items: {type: string}}
+        interestIds: {type: array, items: {type: integer}}

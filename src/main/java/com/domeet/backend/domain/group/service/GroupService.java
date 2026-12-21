@@ -9,6 +9,7 @@ import com.domeet.backend.domain.group.repository.GroupDiscoveryRepository;
 import com.domeet.backend.domain.group.repository.GroupMemberRepository;
 import com.domeet.backend.domain.group.repository.GroupRepository;
 import com.domeet.backend.domain.discover.repository.FavoriteGroupRepository;
+import com.domeet.backend.domain.discover.service.DiscoverFilterService;
 import com.domeet.backend.domain.interest.repository.InterestRepository;
 import com.domeet.backend.domain.region.repository.RegionRepository;
 import com.domeet.backend.domain.user.enums.UserStatus;
@@ -144,12 +145,11 @@ public class GroupService {
 
 	@Transactional(readOnly = true)
 	public GroupPage list(String authorization, String name, List<String> regionCodes, String gender,
-			List<Short> interestIds, String cursorValue) {
+			List<Short> interestIds, Short minAge, Short maxAge, String cursorValue) {
 		sessions.requireActiveMember(authorization);
 		discoveryVisibility.requireAvailable();
-		if (regionCodes != null && regionCodes.size() > 20) {
-			throw new CustomException(ErrorCode.INVALID_REQUEST);
-		}
+		DiscoverFilterService.validateAge(minAge, maxAge);
+		boolean allAges = minAge != null && minAge == 19 && maxAge == 60;
 		regionCodes = regionCodes == null ? List.of() : regionCodes.stream().distinct().toList();
 		interestIds = interestIds == null ? List.of() : interestIds.stream().distinct().toList();
 		if (name != null && (name.isBlank() || name.codePointCount(0, name.length()) > 100
@@ -189,7 +189,8 @@ public class GroupService {
 					.distinct().toList();
 		}
 		var cursor = decodeCursor(cursorValue);
-		var rows = discovery.findCards(name, regionCodes, preferredRegionCode, genderFilter, interestIds, cursor);
+		var rows = discovery.findCards(name, regionCodes, preferredRegionCode, genderFilter, interestIds,
+				allAges ? null : minAge, allAges ? null : maxAge, cursor);
 		boolean hasNext = rows.size() > 20;
 		var visible = rows.stream().limit(20).toList();
 		var cards = visible.stream().map(row -> new GroupCard(row.id(), row.name(), row.profileImageKey(),
