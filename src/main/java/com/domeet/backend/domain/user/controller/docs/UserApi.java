@@ -44,7 +44,9 @@ public interface UserApi {
 	ResponseEntity<UserResponse.ProfileOptions> getProfileOptions();
 	@Operation(operationId = "withdrawMyAccount", summary = "내 계정 탈퇴",
 			security = @SecurityRequirement(name = "accessBearer"))
-	@ApiResponse(responseCode = "204", description = "회원 탈퇴 완료")
+	@ApiResponse(responseCode = "204", description = "회원 탈퇴 완료",
+			headers = @Header(name = "X-Domeet-Google-Unlink-Subject", description = "연결된 Google 계정이 있을 때 기기에서 권한 철회에 사용할 본인의 URL 인코딩 식별자",
+					schema = @Schema(type = "string")))
 	@ApiResponse(responseCode = "503", description = "소셜 연결 해제 실패. 탈퇴 재시도 가능",
 			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "401", description = "유효하지 않은 회원 세션",

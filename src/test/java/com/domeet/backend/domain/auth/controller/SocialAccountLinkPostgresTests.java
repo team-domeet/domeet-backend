@@ -37,6 +37,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {"domeet.auth.social-login-attempts-enabled=true", "DOMEET_GOOGLE_CLIENT_ID=fixture-google",
@@ -54,6 +55,15 @@ class SocialAccountLinkPostgresTests {
 	@MockitoBean KakaoUnlinkClient kakaoUnlink;
 
 	@Test
+	void withdrawalWithoutGoogleDoesNotReturnAnotherMembersSubject() throws Exception {
+		member("GOOGLE", UUID.randomUUID().toString());
+		long kakaoMember = member("KAKAO", UUID.randomUUID().toString());
+		mvc.perform(delete("/api/v1/users/me").header("Authorization", authorization(kakaoMember)))
+				.andExpect(status().isNoContent())
+				.andExpect(header().doesNotExist("X-Domeet-Google-Unlink-Subject"));
+	}
+
+	@Test
 	void withdrawalRevokesBothProvidersAndAllowsFreshSignup() throws Exception {
 		String googleSubject = UUID.randomUUID().toString();
 		String kakaoSubject = UUID.randomUUID().toString();
@@ -69,7 +79,8 @@ class SocialAccountLinkPostgresTests {
 				SELECT user_id, id, 'withdrawal-' || id, 'ANDROID', true, now(), now()
 				FROM user_sessions WHERE user_id = :user
 				""").param("user", user).update();
-		mvc.perform(delete("/api/v1/users/me").header("Authorization", token)).andExpect(status().isNoContent());
+		mvc.perform(delete("/api/v1/users/me").header("Authorization", token)).andExpect(status().isNoContent())
+				.andExpect(header().string("X-Domeet-Google-Unlink-Subject", googleSubject));
 		verify(kakaoUnlink).unlink(kakaoSubject);
 		assertEquals(0, jdbc.sql("SELECT count(*) FROM social_accounts WHERE user_id=:user").param("user", user).query(Integer.class).single());
 		assertEquals(0, jdbc.sql("SELECT count(*) FROM user_push_tokens WHERE user_id=:user").param("user", user).query(Integer.class).single());

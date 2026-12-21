@@ -47,7 +47,7 @@ public class AccountWithdrawalService {
 	}
 
 	@Transactional
-	public void withdraw(String authorization) {
+	public String withdraw(String authorization) {
 		long userId = sessions.requireMemberSession(authorization, clock.statementTime());
 		// Group changes, login and refresh all serialize on the same account row.
 		var user = users.lockById(userId).filter(account -> account.getStatus() == UserStatus.ACTIVE)
@@ -60,8 +60,10 @@ public class AccountWithdrawalService {
 		if (kakaoUnlinkEnabled) {
 			socialAccounts.findSubject(userId, SocialProvider.KAKAO).ifPresent(kakaoUnlink::unlink);
 		}
+		String googleSubject = socialAccounts.findSubject(userId, SocialProvider.GOOGLE).orElse(null);
 		user.withdraw();
 		users.deleteWithdrawalPersonalData(userId);
+		return googleSubject;
 	}
 
 	@Scheduled(fixedDelay = 60_000, initialDelay = 60_000)

@@ -13,6 +13,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.util.UriUtils;
+import java.nio.charset.StandardCharsets;
 
 @RestController
 public class UserController implements UserApi {
@@ -39,8 +41,12 @@ public class UserController implements UserApi {
 
 	@Override
 	public ResponseEntity<Void> withdrawMyAccount(String authorization) {
-		withdrawal.withdraw(authorization);
-		return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+		String googleSubject = withdrawal.withdraw(authorization);
+		var response = ResponseEntity.noContent().cacheControl(CacheControl.noStore());
+		if (googleSubject != null) {
+			response.header("X-Domeet-Google-Unlink-Subject", UriUtils.encode(googleSubject, StandardCharsets.UTF_8));
+		}
+		return response.build();
 	}
 
 	@Override
