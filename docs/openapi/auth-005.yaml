@@ -30,6 +30,11 @@ paths:
           content:
             application/json:
               schema: {$ref: './profile-001.yaml#/components/schemas/ErrorResponse'}
+        '503':
+          description: SOCIAL_UNLINK_UNAVAILABLE. 카카오 연결 해제 실패 시 탈퇴 요청을 다시 시도할 수 있다.
+          content:
+            application/json:
+              schema: {$ref: './profile-001.yaml#/components/schemas/ErrorResponse'}
 components:
   securitySchemes:
     accessBearer:

@@ -1,6 +1,9 @@
 package com.domeet.backend.domain.user.service;
 
 import com.domeet.backend.domain.auth.service.LoginSessionService;
+import com.domeet.backend.domain.auth.client.oauth.KakaoUnlinkClient;
+import com.domeet.backend.domain.auth.enums.SocialProvider;
+import com.domeet.backend.domain.auth.repository.SocialAccountRepository;
 import com.domeet.backend.domain.group.service.GroupDepartureService;
 import com.domeet.backend.domain.matching.service.MatchRequestService;
 import com.domeet.backend.domain.user.enums.UserStatus;
@@ -10,6 +13,7 @@ import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,15 +27,23 @@ public class AccountWithdrawalService {
 	private final MatchRequestService matches;
 	private final ProfilePhotoStorage photos;
 	private final DatabaseClock clock;
+	private final SocialAccountRepository socialAccounts;
+	private final KakaoUnlinkClient kakaoUnlink;
+	private final boolean kakaoUnlinkEnabled;
 
 	public AccountWithdrawalService(LoginSessionService sessions, UserRepository users,
-			GroupDepartureService groups, MatchRequestService matches, ProfilePhotoStorage photos, DatabaseClock clock) {
+			GroupDepartureService groups, MatchRequestService matches, ProfilePhotoStorage photos, DatabaseClock clock,
+			SocialAccountRepository socialAccounts, KakaoUnlinkClient kakaoUnlink,
+			@Value("${domeet.auth.kakao-unlink-enabled:false}") boolean kakaoUnlinkEnabled) {
 		this.sessions = sessions;
 		this.users = users;
 		this.groups = groups;
 		this.matches = matches;
 		this.photos = photos;
 		this.clock = clock;
+		this.socialAccounts = socialAccounts;
+		this.kakaoUnlink = kakaoUnlink;
+		this.kakaoUnlinkEnabled = kakaoUnlinkEnabled;
 	}
 
 	@Transactional
@@ -44,6 +56,10 @@ public class AccountWithdrawalService {
 		sessions.requireMemberSession(authorization, now);
 		var remainingGroups = groups.removeWithdrawnMember(userId, now);
 		matches.restrictVotingEligibility(remainingGroups, userId, now);
+		// Keep the account lock until unlink finishes; a failed call leaves withdrawal retryable.
+		if (kakaoUnlinkEnabled) {
+			socialAccounts.findSubject(userId, SocialProvider.KAKAO).ifPresent(kakaoUnlink::unlink);
+		}
 		user.withdraw();
 		users.deleteWithdrawalPersonalData(userId);
 	}

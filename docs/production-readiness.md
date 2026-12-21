@@ -9,6 +9,7 @@
 | `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `DOMEET_DB_PASSWORD` | 운영 PostgreSQL 연결 |
 | `DOMEET_GOOGLE_CLIENT_ID`, `DOMEET_KAKAO_CLIENT_ID` | 모바일 공개 OAuth 식별자와 서버 검증 대상 일치 |
 | `domeet.auth.social-login-attempts-enabled=true` | 카카오 로그인 시도 발급 |
+| `domeet.auth.kakao-unlink-enabled=true`, `DOMEET_KAKAO_UNLINK_ADMIN_KEY` | 회원 탈퇴 시 카카오 제공사 연결 해제. 연결 끊기 권한이 있는 서버 전용 키 |
 | `DOMEET_SIGNUP_TOKEN_SECRET`, `DOMEET_ACCESS_TOKEN_SECRET`, `DOMEET_IDENTITY_HMAC_SECRET` | 각각 별도로 생성한 32바이트 이상 표준 Base64 키, 동일 환경의 인스턴스 간 유지 |
 | `PORTONE_STORE_ID`, `PORTONE_IDENTITY_VERIFICATION_CHANNEL_KEY`, `PORTONE_API_SECRET` | 운영 본인인증 채널 자격 |
 | `PORTONE_IDENTITY_VERIFICATION_CHANNEL_TYPE=LIVE` | 운영 결과만 수용. 개발 기본값은 TEST |
@@ -36,5 +37,6 @@
 - 그룹 도메인은 `group-mock` 프로필의 개발용 연동과 기본 프로필의 `Unavailable*` 구현을 포함한다. 운영 환경에서 실제 자격·사진·탐색·인접 지역·소속 연동이 제공되는지 별도 확인한다.
 - 가입 지역·관심사 데이터 및 운영자 계정을 준비한다. `GET /api/v1/users/profile-options`는 활성 읍면동과 관심사 마스터를 제공하므로 출시 전 승인된 지역 코드 및 20개 관심사를 운영 DB에 등록하고 목록을 확인한다.
 - 확정 약관, 운영 OAuth·포트원·Firebase 자격, HTTPS 배포 주소, Android 업로드 키 및 스토어 심사 준비를 완료한다.
-- 회원 탈퇴의 두밋 DB 소셜 연결과 세션 폐기는 구현되어 있다. 제공사 동의 철회는 별도 연동 검증이 필요하다. 카카오의 연결 끊기 API에는 해당 서비스의 Admin Key 또는 사용자 Access Token이 필요하며, Google의 OAuth 토큰 폐기는 Access Token 또는 Refresh Token이 필요하다. 현재 서버는 ID Token만 검증하므로 제공사 토큰을 보관하지 않는다. [카카오 연결 끊기](https://developers.kakao.com/docs/ko/kakaologin/rest-api#unlink), [Google 토큰 폐기](https://developers.google.com/identity/openid-connect/reference#revocation)
+- 카카오 연결 해제 설정을 활성화한 뒤 테스트 계정으로 탈퇴 및 재동의를 확인한다. 외부 호출 실패 시 탈퇴 트랜잭션을 롤백하고 재시도하며, 이미 연결이 끊긴 응답은 성공으로 처리한다. 개발 환경에서는 기본 비활성화한다. [카카오 연결 끊기](https://developers.kakao.com/docs/ko/kakaologin/rest-api#unlink)
+- Google은 현재 ID Token 인증을 사용한다. OAuth 토큰 폐기에 필요한 인증 방식과 실제 계정 동의 철회를 별도로 검증한다. [Google 토큰 폐기](https://developers.google.com/identity/openid-connect/reference#revocation)
 - Apple 로그인 및 iOS 푸시는 별도 출시 검증 범위다.

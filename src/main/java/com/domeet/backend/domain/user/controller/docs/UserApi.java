@@ -45,6 +45,8 @@ public interface UserApi {
 	@Operation(operationId = "withdrawMyAccount", summary = "내 계정 탈퇴",
 			security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "204", description = "회원 탈퇴 완료")
+	@ApiResponse(responseCode = "503", description = "소셜 연결 해제 실패. 탈퇴 재시도 가능",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "401", description = "유효하지 않은 회원 세션",
 			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@DeleteMapping("/me")

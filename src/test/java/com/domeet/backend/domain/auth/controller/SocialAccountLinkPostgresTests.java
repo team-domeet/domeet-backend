@@ -2,6 +2,7 @@ package com.domeet.backend.domain.auth.controller;
 
 import com.domeet.backend.domain.auth.client.oauth.GoogleOAuthClient;
 import com.domeet.backend.domain.auth.client.oauth.KakaoOAuthClient;
+import com.domeet.backend.domain.auth.client.oauth.KakaoUnlinkClient;
 import com.domeet.backend.domain.auth.client.oauth.OAuthUserInfo;
 import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.service.LoginSessionService;
@@ -21,6 +22,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -37,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {"domeet.auth.social-login-attempts-enabled=true", "DOMEET_GOOGLE_CLIENT_ID=fixture-google",
-		"DOMEET_KAKAO_CLIENT_ID=fixture-kakao"})
+		"DOMEET_KAKAO_CLIENT_ID=fixture-kakao", "domeet.auth.kakao-unlink-enabled=true"})
 @AutoConfigureMockMvc
 @Transactional
 class SocialAccountLinkPostgresTests {
@@ -48,6 +51,7 @@ class SocialAccountLinkPostgresTests {
 	@Autowired SocialAccountLinkService links;
 	@MockitoSpyBean GoogleOAuthClient google;
 	@MockitoSpyBean KakaoOAuthClient kakao;
+	@MockitoBean KakaoUnlinkClient kakaoUnlink;
 
 	@Test
 	void withdrawalRevokesBothProvidersAndAllowsFreshSignup() throws Exception {
@@ -66,6 +70,7 @@ class SocialAccountLinkPostgresTests {
 				FROM user_sessions WHERE user_id = :user
 				""").param("user", user).update();
 		mvc.perform(delete("/api/v1/users/me").header("Authorization", token)).andExpect(status().isNoContent());
+		verify(kakaoUnlink).unlink(kakaoSubject);
 		assertEquals(0, jdbc.sql("SELECT count(*) FROM social_accounts WHERE user_id=:user").param("user", user).query(Integer.class).single());
 		assertEquals(0, jdbc.sql("SELECT count(*) FROM user_push_tokens WHERE user_id=:user").param("user", user).query(Integer.class).single());
 		assertEquals(0, jdbc.sql("SELECT count(*) FROM social_login_attempts WHERE id=:id")
