@@ -5,9 +5,36 @@ info:
   description: >-
     2026-12-07 승인 계약. 그룹 데이터는 실제 PostgreSQL에 저장한다.
     그룹 채팅방과 그룹장 최초 참여 기록은 그룹과 같은 DB 트랜잭션에서 저장한다.
-    회원 생성 자격과 사진 소유권은 group-mock 프로필의 명시적 fixture로 검증하며
-    일반 프로필은 관련 연동 전 503으로 중단한다.
+    일반 프로필은 활성 세션, 이용 제한 여부, 완료된 회원 프로필과 사진 소유권을 검증한다.
 paths:
+  /api/v1/groups/photos:
+    post:
+      operationId: uploadGroupPhoto
+      summary: 그룹 사진 업로드
+      security: [{accessBearer: []}]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo: {type: string, format: binary}
+      responses:
+        '201':
+          description: 저장할 JPEG 사진 키
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profileImageKey]
+                properties:
+                  profileImageKey: {type: string}
+        '400': {description: 규격에 맞지 않는 사진}
+        '401': {description: 유효하지 않은 세션}
+        '403': {description: 그룹 생성 자격 없음}
+        '503': {description: GROUP_PHOTO_UNAVAILABLE}
   /api/v1/groups:
     post:
       operationId: createGroup
@@ -82,7 +109,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '503':
-          description: GROUP_INTEGRATION_UNAVAILABLE. 필수 연동 미연결 또는 연동 사용 불가.
+          description: GROUP_PHOTO_UNAVAILABLE 또는 GROUP_INTEGRATION_UNAVAILABLE. 사진 저장소 또는 필수 연동 사용 불가.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}

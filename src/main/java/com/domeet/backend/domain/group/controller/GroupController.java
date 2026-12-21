@@ -18,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 public class GroupController implements GroupApi, GroupInvitationApi, GroupDepartureApi {
@@ -30,6 +31,18 @@ public class GroupController implements GroupApi, GroupInvitationApi, GroupDepar
 		this.groups = groups;
 		this.invitations = invitations;
 		this.departures = departures;
+	}
+
+	@Override
+	public ResponseEntity<GroupResponse.UploadedPhoto> uploadPhoto(String authorization, MultipartFile photo) {
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+				.body(new GroupResponse.UploadedPhoto(groups.uploadGroupPhoto(authorization, photo)));
+	}
+
+	@Override
+	public ResponseEntity<byte[]> getGroupPhoto(String authorization, long groupId) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_JPEG)
+				.body(groups.getGroupPhoto(authorization, groupId));
 	}
 
 	@Override

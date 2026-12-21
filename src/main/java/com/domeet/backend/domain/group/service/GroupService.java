@@ -39,6 +39,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -57,6 +58,7 @@ public class GroupService {
 	private final InterestRepository interests;
 	private final GroupCreationEligibility eligibility;
 	private final GroupPhotoAccess photos;
+	private final GroupPhotoStorage groupPhotos;
 	private final ProfilePhotoStorage profilePhotos;
 	private final GroupChatCreator chats;
 	private final GroupInformationUpdateEffects informationUpdates;
@@ -69,7 +71,8 @@ public class GroupService {
 			GroupDiscoveryRepository discovery, GroupDiscoveryVisibility discoveryVisibility,
 			RegionAdjacencyProvider regionAdjacency, GroupMemberRepository members,
 			RegionRepository regions, InterestRepository interests,
-			GroupCreationEligibility eligibility, GroupPhotoAccess photos, ProfilePhotoStorage profilePhotos, GroupChatCreator chats,
+			GroupCreationEligibility eligibility, GroupPhotoAccess photos, GroupPhotoStorage groupPhotos,
+			ProfilePhotoStorage profilePhotos, GroupChatCreator chats,
 			GroupInformationUpdateEffects informationUpdates, GroupActingLeadership leadership, DatabaseClock clock,
 			PlatformTransactionManager transactionManager) {
 		this.sessions = sessions;
@@ -85,6 +88,7 @@ public class GroupService {
 		this.interests = interests;
 		this.eligibility = eligibility;
 		this.photos = photos;
+		this.groupPhotos = groupPhotos;
 		this.profilePhotos = profilePhotos;
 		this.chats = chats;
 		this.informationUpdates = informationUpdates;
@@ -115,6 +119,27 @@ public class GroupService {
 		var result = detail(groupId, userId);
 		discovery.recordView(userId, groupId, clock.statementTime());
 		return result;
+	}
+
+	@Transactional
+	public String uploadGroupPhoto(String authorization, MultipartFile photo) {
+		long userId = sessions.requireActiveMember(authorization);
+		users.lockById(userId).filter(user -> user.getStatus() == UserStatus.ACTIVE)
+				.orElseThrow(() -> new CustomException(ErrorCode.INVALID_ACCESS_TOKEN));
+		sessions.requireActiveMember(authorization);
+		eligibility.requireEligible(userId);
+		return groupPhotos.upload(userId, photo);
+	}
+
+	@Transactional(readOnly = true)
+	public byte[] getGroupPhoto(String authorization, long groupId) {
+		sessions.requireActiveMember(authorization);
+		var group = groups.findDetailByIdAndStatus(groupId, GroupStatus.ACTIVE)
+				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
+		if (group.getProfileImageKey() == null) {
+			throw new CustomException(ErrorCode.PROFILE_PHOTO_NOT_FOUND);
+		}
+		return groupPhotos.readPublishedPhoto(group.getProfileImageKey());
 	}
 
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -262,7 +287,7 @@ public class GroupService {
 		if (!leadership.canManageLockedGroup(group, userId, now)) {
 			throw new CustomException(ErrorCode.GROUP_UPDATE_FORBIDDEN);
 		}
-		validateReferences(userId, normalized);
+		validateReferences(userId, normalized, group.getProfileImageKey());
 		boolean changed = group.replaceInformation(normalized.name(), normalized.description(), normalized.profileImageKey(),
 				normalized.regionCode(), new HashSet<>(normalized.interestIds()));
 		groups.flush();
@@ -295,7 +320,7 @@ public class GroupService {
 			return receipt(existing.get(), hash);
 		}
 		requireWithinLimits(userId);
-		validateReferences(userId, command);
+		validateReferences(userId, command, null);
 		var group = groups.saveAndFlush(new Group(command.name(), command.description(), command.profileImageKey(),
 				command.regionCode(), userId, new HashSet<>(command.interestIds()), key, hash));
 		members.saveAndFlush(new GroupMember(group.getId(), userId, clock.statementTime()));
@@ -312,7 +337,7 @@ public class GroupService {
 		}
 	}
 
-	private void validateReferences(long userId, GroupFields command) {
+	private void validateReferences(long userId, GroupFields command, String currentPhoto) {
 		if (!regions.existsByCodeAndActiveTrueAndLevel(command.regionCode(), "EUPMYEONDONG")) {
 			throw new CustomException(ErrorCode.INVALID_GROUP_REGION);
 		}
@@ -320,7 +345,7 @@ public class GroupService {
 		if (interests.countActiveInterests(ids) != ids.size()) {
 			throw new CustomException(ErrorCode.INVALID_GROUP_INTERESTS);
 		}
-		if (command.profileImageKey() != null) {
+		if (command.profileImageKey() != null && !java.util.Objects.equals(command.profileImageKey(), currentPhoto)) {
 			photos.requireOwned(userId, command.profileImageKey());
 		}
 	}

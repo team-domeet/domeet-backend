@@ -10,7 +10,7 @@ GROUP-001 · 그룹 API·서비스·그룹 테이블. 인증·제재·사진·�
 
 `group-mock` 프로필에서만 DevelopmentGroupIntegrations가 활성화된다. 미등록 회원은 403, 미등록 사진이나 다른 회원의 사진 키는 400이다. 그룹 채팅방과 최초 참여 기록은 모든 프로필에서 JPA 어댑터가 실제 DB에 저장한다.
 
-일반 프로필의 UnavailableGroupIntegrations는 회원 생성 자격과 사진 소유권을 확인할 수 없어 503 GROUP_INTEGRATION_UNAVAILABLE을 반환한다. 채팅방 저장은 연결되어 있지만, 자격·사진 연동 전에는 일반 프로필의 그룹 생성이 완료되지 않는다.
+일반 프로필의 ProductionGroupIntegrations는 활성 세션과 제재를 확인한 후 완료된 회원 프로필과 그룹 사진 소유권을 검증한다. 사진은 `DOMEET_SIGNUP_PHOTO_DIRECTORY` 아래 `group-photos` 디렉터리에 별도 저장하며 그룹 생성·가입 및 채팅 참여 기록은 실제 DB에 저장한다.
 
 ## 로컬 fixture 사용
 
@@ -40,8 +40,8 @@ GROUP-001 · 그룹 API·서비스·그룹 테이블. 인증·제재·사진·�
 
 | 계약 | 입력과 책임 | 실패 |
 | --- | --- | --- |
-| GroupCreationEligibility.requireEligible | userId. 현재 제재·계정 이용 범위에서 그룹 생성 허용 여부를 확인한다. users.status의 ACTIVE 검사와 별도 책임 | GROUP_CREATION_FORBIDDEN / GROUP_INTEGRATION_UNAVAILABLE |
-| GroupPhotoAccess.requireOwned | userId·imageKey. 업로드 완료·소유권·사용 가능한 이미지 자산 여부 확인 | INVALID_GROUP_PHOTO / GROUP_INTEGRATION_UNAVAILABLE |
+| GroupCreationEligibility.requireEligible | userId. 활성 세션·제재 검증 뒤 완료된 프로필 여부를 확인한다. | GROUP_CREATION_FORBIDDEN |
+| GroupPhotoAccess.requireOwned | userId·imageKey. 업로드 완료·소유권·사용 가능한 이미지 자산 여부 확인 | INVALID_GROUP_PHOTO / GROUP_PHOTO_UNAVAILABLE |
 | GroupChatCreator.create | groupId·leaderUserId. chat 도메인 JPA 어댑터가 우리 그룹 방과 그룹장 최초 참여 기록을 같은 DB 트랜잭션에 저장 | DB 저장 예외는 전체 그룹 생성을 롤백 |
 | GroupChatMemberAdder.addMember | groupId·userId·joinedAt. 초대 수락 시 기존 우리 그룹 방에 그룹 가입과 같은 시각의 참여 기록을 저장 | 방이 없으면 GROUP_INTEGRATION_UNAVAILABLE, 저장 실패 시 그룹 가입과 초대 소비를 함께 롤백 |
 | GroupChatAccessRemover.removeChatAccess | groupId·userId·leftAt. 그룹 탈퇴와 같은 시각에 우리 그룹 채팅 참여 종료. 활성 참여가 없으면 변경 없음 | 저장 실패 시 그룹 탈퇴 롤백 |
@@ -61,7 +61,7 @@ GROUP-006 정보 수정은 실제 필드가 바뀐 경우에만 투표 반영 �
 
 자격 거절은 GROUP_CREATION_FORBIDDEN, 사진 부적합은 INVALID_GROUP_PHOTO, 연동 미연결·사용 불가는 GROUP_INTEGRATION_UNAVAILABLE로 변환한다. 서비스 예외에는 외부 응답·토큰·파일 경로를 노출하지 않는다.
 
-실제 구현 클래스는 소유 도메인에 두고 위 인터페이스를 구현하거나 얇은 연결 클래스로 위임한다. 실제 빈을 활성화할 때 `!group-mock`의 UnavailableGroupIntegrations를 제거하거나 실제 빈이 선택되도록 등록 조건을 바꾼다. 여러 구현을 동시에 등록해 임의 선택하게 하지 않는다. 그룹 API·입력·한도 로직을 다시 작성할 필요는 없다.
+실제 구현 클래스는 소유 도메인에 두고 위 인터페이스를 구현하거나 얇은 연결 클래스로 위임한다. 일반 프로필은 ProductionGroupIntegrations를 사용하고 group-mock은 명시적 fixture를 사용한다.
 
 ## 트랜잭션·잠금·재시도 계약
 
@@ -75,7 +75,7 @@ GROUP-006 정보 수정은 실제 필드가 바뀐 경우에만 투표 반영 �
 
 ## 남은 실제 연동 확인 항목
 
-CHAT-006의 방·최초 참여 같은 커밋 저장, 저장 실패 롤백, 재시도·동시 생성 동작은 PostgreSQL 통합 테스트에서 확인한다. 회원 제재와 운영 사진 소유권 검증은 아직 연결되지 않았다. 이 연동 전에는 GROUP-001의 운영 준비 완료로 표시하지 않는다.
+CHAT-006의 방·최초 참여 같은 커밋 저장, 저장 실패 롤백, 재시도·동시 생성 동작은 PostgreSQL 통합 테스트에서 확인한다. 운영 배포에서는 그룹 사진 저장 디렉터리의 영속 볼륨과 접근 권한을 확인한다. 그룹 정보 변경 알림과 탐색 제한 상태 연동은 별도 작업이다.
 
 ## 자동 테스트
 

@@ -30,7 +30,9 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 
 | API | 현재 구현 범위 |
 | --- | --- |
-| `POST /api/v1/groups` | 그룹·최초 가입·관심사와 그룹 채팅방·최초 참여 기록 실제 저장. 회원 생성 자격·사진 검증은 명시적 group-mock fixture이며 일반 환경은 관련 연동 전 503 |
+| `POST /api/v1/groups` | 그룹·최초 가입·관심사와 그룹 채팅방·최초 참여 기록 실제 저장. 활성 회원 프로필·제재·사진 소유권 검증 |
+| `POST /api/v1/groups/photos` | 그룹 사진 업로드 및 소유 사진 키 발급 |
+| `GET /api/v1/groups/{groupId}/photo` | 인증된 활성 회원의 현재 활성 그룹 사진 조회 |
 | `GET /api/v1/groups/{groupId}` | 활성 회원의 활성 그룹 상세 조회. 비멤버도 조회 가능하며 해체 그룹은 동일 404. 멤버는 닉네임·사진 키만 반환 |
 | `POST /api/v1/groups/{targetGroupId}/match-requests` | MATCH-001 자격 검증 후 매칭 요청·양측 투표 그룹·자격 스냅샷 생성. MY-001에 저장된 현재 그룹을 사용하며, 미선택·유효하지 않은 경우 충돌 처리 |
 | `POST /api/v1/match-requests/{matchRequestId}/votes` | MATCH-002 고정 자격 회원의 APPROVE/REJECT 저장, MATCH-003 진행 중 요청에서 마지막 선택 변경, MATCH-006 양측 각각 `ceil(n / 2)` 찬성 시 성공·투표 잠금 및 MATCH-007 공식 채팅방·성공 이벤트 생성. 자격 변경 후 기준 재판정. 제출 응답에는 선택값을 포함하지 않는 제안 계약 |
@@ -73,7 +75,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | `PUT /api/v1/auth/signup/profile` | 프로필 초안 저장 및 관심사 단계 이동 |
 | `POST /api/v1/auth/signup/completions` | 관심사 제출 및 가입 완료 |
 
-- [group-001.yaml](group-001.yaml)은 GROUP-001의 승인·구현 계약이다. 우리 그룹 채팅방·그룹장 최초 참여는 실제 저장한다. 사진 소유권·회원 제재 검증은 미연동이며 [연동 안내](../integration/group-creation.md)의 교체 지점을 따른다.
+- [group-001.yaml](group-001.yaml)은 GROUP-001의 승인·구현 계약이다. 우리 그룹 채팅방·그룹장 최초 참여는 실제 저장한다. 일반 프로필에서 완료된 회원 프로필과 제재·그룹 사진 소유권을 검증한다.
 - [group-002.yaml](group-002.yaml)은 GROUP-002 상세 조회의 경로·접근·응답 계약이다. `isFavorite`은 현재 인증 사용자 기준이며 성공 시 사용자별 최근 조회 기록도 갱신한다.
 - [discover-003.yaml](discover-003.yaml)은 DISCOVER-003 관심 등록·해제 계약이다. 원본 API 명세에 세부 경로가 없어 `/users/me/favorite-groups/{groupId}`를 제안해 구현했으며 모바일 연동 전에 경로를 함께 확인한다.
 - [my-001.yaml](my-001.yaml)은 MY-001 현재 그룹 조회·선택 제안 계약이다. 선택은 계정 단위로 저장하고, 최초 조회와 선택 그룹 이탈 후 최근 활성 그룹을 기본으로 사용한다. 원본 Notion API 명세를 확인할 수 없어 앱 연동 전에 경로·필드를 확인해야 한다.
@@ -89,7 +91,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - [discover-recent-groups.yaml](discover-recent-groups.yaml)은 DISCOVER-001 최근 기록 조회·삭제의 모바일 연동 제안 계약이다.
 - [group-006.yaml](group-006.yaml)은 GROUP-006의 미정 API 경로·본문·응답을 제안한 계약이다. 투표 대상·표·마감은 변경하지 않으며 실제 알림 연동은 아직 없다.
 - [group-007.yaml](group-007.yaml)은 GROUP-007·008의 Notion API 계약이 없어 본인 탈퇴 API와 마지막 멤버 자동 해체 동작을 제안한 계약이다. 일반 탈퇴 시 채팅 접근 종료와 매칭 투표 자격 갱신은 모든 프로필에서 동작한다. 마지막 멤버의 자동 해체는 별도 해체 연동이 필요해 일반 프로필에서 503을 반환한다.
-- [group-004.yaml](group-004.yaml)은 초대 발급·공개 미리보기·명시적 수락의 실제 구현 계약이다. 초대 토큰은 URL에서 자격 증명처럼 보호하고 접근 로그에 남기지 않는다. 실제 제재 연동은 아직이며 group-mock 프로필에서만 allowlist를 제공하고 일반 프로필은 503으로 실패 처리한다. 그룹 생성 시 방·최초 참여 저장은 실제 DB를 사용한다.
+- [group-004.yaml](group-004.yaml)은 초대 발급·공개 미리보기·명시적 수락의 실제 구현 계약이다. 초대 토큰은 URL에서 자격 증명처럼 보호하고 접근 로그에 남기지 않는다. 일반 프로필은 활성 세션·제재 및 완료된 회원 프로필을 검증하고 그룹 가입과 채팅 참여 기록을 저장한다.
 - [auth-002.yaml](auth-002.yaml)은 Google·카카오 로그인과 카카오·Apple 로그인 시도 발급 계약을 포함한다. 카카오는 `DOMEET_KAKAO_CLIENT_ID`와 `domeet.auth.social-login-attempts-enabled=true` 설정이 필요하다. Apple 로그인 완료 연동은 후속 작업이다.
 - [auth-001.yaml](auth-001.yaml)은 현재 가입 검증 API의 계약이다. 관심사 제출 성공 시 회원을 활성화한다. 세션 발급은 기존 회원의 AUTH-002 로그인에서 수행한다.
 - [terms.yaml](terms.yaml)은 COMMON-005에서 추가한 초안 목록 조회 계약이다. 정식 문서 설정 시 본문과 내용 기반 버전을 제공한다. 기존 Notion API 명세의 가입 네 API 경로·응답은 변경하지 않는다.

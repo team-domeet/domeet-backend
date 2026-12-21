@@ -6,6 +6,23 @@ info:
     2026-12-07 승인 계약 초안. 그룹 ID·활성 로그인 검증 후 현재 ACTIVE 그룹 상세를 반환한다.
     비멤버도 조회할 수 있고, 존재하지 않거나 해체된 그룹은 같은 404로 응답한다.
 paths:
+  /api/v1/groups/{groupId}/photo:
+    get:
+      operationId: getGroupPhoto
+      summary: 현재 활성 그룹 사진 조회
+      security: [{accessBearer: []}]
+      parameters:
+        - {in: path, name: groupId, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 현재 그룹 JPEG 사진, Cache-Control no-store
+          content:
+            image/jpeg:
+              schema: {type: string, format: binary}
+        '401': {description: 유효하지 않은 세션}
+        '403': {description: 계정 이용 제한}
+        '404': {description: 그룹 또는 사진 없음}
+        '503': {description: 사진 저장소 사용 불가}
   /api/v1/groups/{groupId}:
     get:
       operationId: getGroupDetail
