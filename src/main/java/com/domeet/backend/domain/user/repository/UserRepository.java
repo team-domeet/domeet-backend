@@ -19,7 +19,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 	Optional<Long> lockActiveSuccessionCandidate(long id);
 
 	boolean existsByIdAndVerifiedAt(long id, Instant verifiedAt);
-	boolean existsByVerifiedIdentityKeyAndIdNot(String key, long id);
+	Optional<User> findByVerifiedIdentityKeyAndIdNot(String key, long id);
 
 	@Modifying
 	@Query(value = """

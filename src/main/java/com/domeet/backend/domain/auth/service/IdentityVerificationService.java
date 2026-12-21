@@ -9,6 +9,7 @@ import com.domeet.backend.domain.auth.entity.SignupProgress;
 import com.domeet.backend.domain.terms.service.TermsService;
 import com.domeet.backend.domain.auth.repository.IdentityVerificationRepository;
 import com.domeet.backend.domain.auth.repository.SignupProgressRepository;
+import com.domeet.backend.domain.auth.repository.SocialAccountRepository;
 import com.domeet.backend.domain.auth.service.SignupTokenIssuer.VerifiedSignupToken;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
@@ -36,6 +37,7 @@ public class IdentityVerificationService {
 	private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
 
 	private final UserRepository users;
+	private final SocialAccountRepository socialAccounts;
 	private final TermsService terms;
 	private final String hmacSecret;
 	private final IdentityVerificationRepository verifications;
@@ -46,8 +48,10 @@ public class IdentityVerificationService {
 
 	public IdentityVerificationService(IdentityVerificationRepository verifications, SignupProgressRepository progress,
 			PortOneClient portOne, DatabaseClock clock, PlatformTransactionManager transactionManager,
-			UserRepository users, TermsService terms, @Value("${DOMEET_IDENTITY_HMAC_SECRET:}") String hmacSecret) {
+			UserRepository users, SocialAccountRepository socialAccounts, TermsService terms,
+			@Value("${DOMEET_IDENTITY_HMAC_SECRET:}") String hmacSecret) {
 		this.users = users;
+		this.socialAccounts = socialAccounts;
 		this.terms = terms;
 		this.hmacSecret = hmacSecret;
 		this.verifications = verifications;
@@ -102,9 +106,19 @@ public class IdentityVerificationService {
 		requireCurrentConsent(signup, now);
 		long userId = signup.getUserId();
 		users.releaseExpiredSignupIdentity(key);
-		if (users.existsByVerifiedIdentityKeyAndIdNot(key, userId)) {
-			throw new CustomException(ErrorCode.SIGNUP_IDENTITY_DUPLICATE);
-		}
+		users.findByVerifiedIdentityKeyAndIdNot(key, userId).ifPresent(existing -> {
+			var providers = socialAccounts.findProviders(existing.getId());
+			if (providers.isEmpty()) {
+				throw new CustomException(ErrorCode.SIGNUP_IDENTITY_DUPLICATE);
+			}
+			String names = String.join("·", providers.stream().map(provider -> switch (provider) {
+				case GOOGLE -> "Google";
+				case KAKAO -> "카카오";
+				case APPLE -> "Apple";
+			}).toList());
+			throw new CustomException(ErrorCode.SIGNUP_IDENTITY_DUPLICATE,
+					"이미 가입한 계정이 있습니다. " + names + " 계정으로 로그인해 주세요.", null);
+		});
 		if (!token.expiresAt().isAfter(clock.statementTime())
 				|| verifications.confirmIfActive(id, token.provider().name(), token.subject(), true, true) != 1) {
 			throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);

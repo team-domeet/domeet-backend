@@ -43,6 +43,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = "DOMEET_IDENTITY_HMAC_SECRET=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
@@ -123,6 +124,28 @@ class SignupIdentityVerificationPostgresTests {
 				SELECT p.step FROM signup_progress p
 				JOIN signup_identity_verification_attempts a ON a.user_id = p.user_id WHERE a.id = :id
 				""").param("id", id).query(String.class).single());
+	}
+
+	@Test
+	void duplicateIdentityOnlyRevealsLinkedProviderNamesAfterVerification() throws Exception {
+		String existing = createSignup();
+		String duplicate = createSignup();
+		UUID first = UUID.fromString(startAttempt(existing).get("identityVerificationId").asString());
+		UUID second = UUID.fromString(startAttempt(duplicate).get("identityVerificationId").asString());
+		var fields = Optional.of(new VerifiedFields("2000-01-01", "duplicate-ci-" + first));
+		when(portOne.findVerifiedFields(first)).thenReturn(fields);
+		when(portOne.findVerifiedFields(second)).thenReturn(fields);
+		confirm(existing, first).andExpect(status().isOk());
+		jdbc.sql("""
+				INSERT INTO social_accounts (user_id,provider,provider_user_id)
+				SELECT user_id,'KAKAO',:subject FROM signup_identity_verification_attempts WHERE id=:id
+				""").param("id", first).param("subject", UUID.randomUUID().toString()).update();
+		confirm(duplicate, second).andExpect(status().isConflict())
+				.andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(jsonPath("$.code").value("SIGNUP_IDENTITY_DUPLICATE"))
+				.andExpect(jsonPath("$.message").value("이미 가입한 계정이 있습니다. Google·카카오 계정으로 로그인해 주세요."))
+				.andExpect(jsonPath("$.ci").doesNotExist())
+				.andExpect(jsonPath("$.userId").doesNotExist());
 	}
 
 	@Test

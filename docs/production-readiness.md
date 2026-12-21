@@ -15,6 +15,7 @@
 | `PORTONE_IDENTITY_VERIFICATION_CHANNEL_TYPE=LIVE` | 운영 결과만 수용. 개발 기본값은 TEST |
 | `DOMEET_TERMS_DIRECTORY`, `DOMEET_DRAFT_TERMS_ENABLED=false` | 확정 이용약관·개인정보 문서 등록 |
 | `DOMEET_SIGNUP_PHOTO_DIRECTORY` | 영속 볼륨에 프로필 사진 저장 |
+| `DOMEET_NICKNAME_RESERVED_NAMES`, `DOMEET_NICKNAME_BLOCKED_WORDS` | 기본 금칙어 외 운영 확정 목록. 쉼표로 구분하며 전자는 정규화된 전체 이름, 후자는 포함 여부 검사 |
 | `DOMEET_FCM_ENABLED=true`, `DOMEET_FCM_PROJECT_ID` | Android 푸시 발송 설정 |
 | Google Application Default Credentials | FCM HTTP v1 메시지 발송 권한 |
 | `DOMEET_API_DOCS_ENABLED=false` | 공개 운영 환경의 API 문서 비활성화 |

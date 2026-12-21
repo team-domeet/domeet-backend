@@ -305,13 +305,13 @@ components:
             INVALID_TERMS_CONSENTS:
               value: {"code": "INVALID_TERMS_CONSENTS", "message": "필수 약관 목록 또는 버전이 일치하지 않습니다."}
     IdentityVerificationConflict:
-      description: 시도 만료·가입 상태 충돌·포트원 인증 미완료
+      description: 시도 만료·가입 상태 충돌·포트원 인증 미완료·중복 가입. 중복 가입은 본인확인 후 연결된 제공자 이름만 메시지에 안내한다.
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ErrorResponse'}
           examples:
             duplicateIdentity:
-              value: {code: SIGNUP_IDENTITY_DUPLICATE, message: 이미 가입한 계정이 있습니다. 기존 계정으로 로그인해 주세요.}
+              value: {code: SIGNUP_IDENTITY_DUPLICATE, message: 이미 가입한 계정이 있습니다. Google·카카오 계정으로 로그인해 주세요.}
             IDENTITY_VERIFICATION_ATTEMPT_EXPIRED:
               value: {"code": "IDENTITY_VERIFICATION_ATTEMPT_EXPIRED", "message": "본인인증 시도가 만료되었습니다."}
             SIGNUP_STATE_CONFLICT:
