@@ -22,9 +22,36 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
 
 @Tag(name = "그룹")
 public interface GroupApi {
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "uploadGroupPhoto", summary = "그룹 사진 업로드")
+	@ApiResponse(responseCode = "201", description = "본인 소유 그룹 사진 키", content = @Content(schema = @Schema(implementation = GroupResponse.UploadedPhoto.class)))
+	@ApiResponse(responseCode = "400", description = "규격에 맞지 않는 사진", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 세션", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "403", description = "그룹 생성 자격 없음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "503", description = "사진 저장소 사용 불가", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@PostMapping(value = "/api/v1/groups/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	ResponseEntity<GroupResponse.UploadedPhoto> uploadPhoto(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@RequestPart("photo") MultipartFile photo);
+
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "getGroupPhoto", summary = "현재 활성 그룹 사진 조회")
+	@ApiResponse(responseCode = "200", description = "현재 그룹 JPEG 사진",
+			content = @Content(mediaType = MediaType.IMAGE_JPEG_VALUE, schema = @Schema(type = "string", format = "binary")))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 세션", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "403", description = "계정 이용 제한", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "활성 그룹 또는 사진 없음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "503", description = "사진 저장소 사용 불가", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping(value = "/api/v1/groups/{groupId}/photo", produces = MediaType.IMAGE_JPEG_VALUE)
+	ResponseEntity<byte[]> getGroupPhoto(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("groupId") long groupId);
+
 	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "getGroupMemberPublicPhoto", summary = "그룹 구성원 현재 공개 프로필 사진 조회")
 	@ApiResponse(responseCode = "200", description = "현재 공개 프로필 JPEG 사진",
@@ -78,7 +105,7 @@ public interface GroupApi {
 
 	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "createGroup", summary = "그룹 생성",
-			description = "같은 회원·생성 키·본문 재시도는 최초 ID와 시각을 반환합니다. 그룹 채팅방과 그룹장 최초 참여 기록은 그룹과 같은 DB 트랜잭션에서 저장합니다. 회원 생성 자격과 사진 소유권은 group-mock fixture로 검증하며 일반 환경은 관련 연동 전 503입니다.")
+			description = "같은 회원·생성 키·본문 재시도는 최초 ID와 시각을 반환합니다. 그룹 채팅방과 그룹장 최초 참여 기록은 그룹과 같은 DB 트랜잭션에서 저장합니다. 활성 회원의 프로필 및 사진 소유권을 검증합니다.")
 	@ApiResponse(responseCode = "201", description = "최초 생성 또는 동일 요청 재시도",
 			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
 			content = @Content(schema = @Schema(implementation = GroupResponse.Created.class)))

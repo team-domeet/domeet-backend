@@ -21,6 +21,10 @@ public final class GroupResponse {
 	private GroupResponse() {
 	}
 
+	@Schema(name = "UploadedGroupPhotoResponse")
+	public record UploadedPhoto(@Schema(description = "그룹 생성·수정에 사용할 본인 소유 사진 키") String profileImageKey) {
+	}
+
 	@Schema(name = "CreatedGroupResponse")
 	public record Created(
 			@Schema(description = "생성된 그룹 ID") long id,

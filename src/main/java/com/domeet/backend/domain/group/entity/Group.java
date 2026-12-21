@@ -75,6 +75,10 @@ public class Group extends BaseTimeEntity {
 		return id;
 	}
 
+	public String getProfileImageKey() {
+		return profileImageKey;
+	}
+
 	public Long getLeaderUserId() { return leaderUserId; }
 
 	public boolean isRegularLeader(long userId) {

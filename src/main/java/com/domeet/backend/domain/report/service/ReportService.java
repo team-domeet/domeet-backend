@@ -3,6 +3,7 @@ package com.domeet.backend.domain.report.service;
 import com.domeet.backend.domain.auth.service.LoginSessionService;
 import com.domeet.backend.domain.report.repository.ReportRepository;
 import com.domeet.backend.domain.user.service.ProfilePhotoStorage;
+import com.domeet.backend.domain.group.service.GroupPhotoStorage;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
@@ -16,13 +17,15 @@ public class ReportService {
 	private final ReportRepository reports;
 	private final LoginSessionService sessions;
 	private final ProfilePhotoStorage photos;
+	private final GroupPhotoStorage groupPhotos;
 	private final DatabaseClock clock;
 
-	public ReportService(ReportRepository reports, LoginSessionService sessions, ProfilePhotoStorage photos,
+	public ReportService(ReportRepository reports, LoginSessionService sessions, ProfilePhotoStorage photos, GroupPhotoStorage groupPhotos,
 			DatabaseClock clock) {
 		this.reports = reports;
 		this.sessions = sessions;
 		this.photos = photos;
+		this.groupPhotos = groupPhotos;
 		this.clock = clock;
 	}
 
@@ -39,7 +42,8 @@ public class ReportService {
 		long reportId = insertReport(reporter, target.name(), targetId, reason, description, at);
 		long evidenceId = reports.insertProfileEvidence(reportId, target.name() + "_PROFILE", profile.getSnapshot(), at);
 		if (profile.getImageKey() != null) {
-			reports.insertProfileEvidencePhoto(evidenceId, photos.copyForReport(profile.getImageKey()));
+			reports.insertProfileEvidencePhoto(evidenceId, target == ProfileTarget.GROUP
+					? groupPhotos.copyForReport(profile.getImageKey()) : photos.copyForReport(profile.getImageKey()));
 		}
 		return reportId;
 	}
