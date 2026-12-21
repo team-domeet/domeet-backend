@@ -38,5 +38,5 @@
 - 가입 지역·관심사 데이터 및 운영자 계정을 준비한다. `GET /api/v1/users/profile-options`는 활성 읍면동과 관심사 마스터를 제공하므로 출시 전 승인된 지역 코드 및 20개 관심사를 운영 DB에 등록하고 목록을 확인한다.
 - 확정 약관, 운영 OAuth·포트원·Firebase 자격, HTTPS 배포 주소, Android 업로드 키 및 스토어 심사 준비를 완료한다.
 - 카카오 연결 해제 설정을 활성화한 뒤 테스트 계정으로 탈퇴 및 재동의를 확인한다. 외부 호출 실패 시 탈퇴 트랜잭션을 롤백하고 재시도하며, 이미 연결이 끊긴 응답은 성공으로 처리한다. 개발 환경에서는 기본 비활성화한다. [카카오 연결 끊기](https://developers.kakao.com/docs/ko/kakaologin/rest-api#unlink)
-- Google은 현재 ID Token 인증을 사용한다. OAuth 토큰 폐기에 필요한 인증 방식과 실제 계정 동의 철회를 별도로 검증한다. [Google 토큰 폐기](https://developers.google.com/identity/openid-connect/reference#revocation)
+- Google Android 탈퇴는 서버가 응답으로 반환한 본인 계정 식별자를 통해 기기 SDK에서 권한을 철회한다. 기기에 계정 정보가 없거나 철회가 실패하면 Google 계정 관리에서 마무리할 수 있도록 안내한다. 운영 Android 기기에서 연결된 Google 계정의 철회 및 재동의를 검증한다. [Google AuthorizationClient](https://developers.google.com/android/reference/com/google/android/gms/auth/api/identity/AuthorizationClient)
 - Apple 로그인 및 iOS 푸시는 별도 출시 검증 범위다.
