@@ -256,13 +256,14 @@ public interface AuthApi {
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ErrorResponse.class),
 					examples = @ExampleObject(value = "{\"code\":\"IDENTITY_VERIFICATION_ATTEMPT_NOT_FOUND\",\"message\":\"본인인증 시도를 찾을 수 없습니다.\"}")))
-	@ApiResponse(responseCode = "409", description = "시도 만료·가입 상태 충돌·포트원 인증 미완료·중복 가입",
+	@ApiResponse(responseCode = "409", description = "시도 만료·가입 상태 충돌·포트원 인증 미완료·중복 가입. 본인확인 후 연결된 제공자 이름을 안내한다.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ErrorResponse.class),
 					examples = {
 						@ExampleObject(name = "만료", value = "{\"code\":\"IDENTITY_VERIFICATION_ATTEMPT_EXPIRED\",\"message\":\"본인인증 시도가 만료되었습니다.\"}"),
 						@ExampleObject(name = "가입 상태 충돌", value = "{\"code\":\"SIGNUP_STATE_CONFLICT\",\"message\":\"현재 가입 단계에서 처리할 수 없습니다.\"}"),
-						@ExampleObject(name = "인증 미완료", value = "{\"code\":\"IDENTITY_VERIFICATION_NOT_COMPLETED\",\"message\":\"본인인증이 완료되지 않았습니다.\"}")
+						@ExampleObject(name = "인증 미완료", value = "{\"code\":\"IDENTITY_VERIFICATION_NOT_COMPLETED\",\"message\":\"본인인증이 완료되지 않았습니다.\"}"),
+						@ExampleObject(name = "중복 가입", value = "{\"code\":\"SIGNUP_IDENTITY_DUPLICATE\",\"message\":\"이미 가입한 계정이 있습니다. Google·카카오 계정으로 로그인해 주세요.\"}")
 					}))
 	@ApiResponse(responseCode = "503", description = "포트원 본인인증 채널·조회 또는 저장소 사용 불가",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,

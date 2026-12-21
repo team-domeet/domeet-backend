@@ -43,10 +43,11 @@ public class SignupService {
 	private final UserProfileRepository profiles;
 	private final ProfilePhotoStorage photos;
 	private final SignupExpirationService expiration;
+	private final NicknamePolicy nicknames;
 
 	public SignupService(TermsService terms, UserService users, SocialAccountRepository socialAccounts,
 			SignupProgressRepository progress, DatabaseClock clock, UserRepository userRepository,
-			UserProfileRepository profiles, ProfilePhotoStorage photos, SignupExpirationService expiration) {
+			UserProfileRepository profiles, ProfilePhotoStorage photos, SignupExpirationService expiration, NicknamePolicy nicknames) {
 		this.terms = terms;
 		this.users = users;
 		this.socialAccounts = socialAccounts;
@@ -56,6 +57,7 @@ public class SignupService {
 		this.profiles = profiles;
 		this.photos = photos;
 		this.expiration = expiration;
+		this.nicknames = nicknames;
 	}
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
@@ -123,7 +125,7 @@ public class SignupService {
 		String imageKey = photos.requireOwnedPhoto(user.getId(), input.photoId());
 		var fields = new HashMap<String, String>();
 		fields.put("imageKey", imageKey);
-		fields.put("nickname", NicknamePolicy.validate(input.nickname()));
+		fields.put("nickname", nicknames.validate(input.nickname()));
 		fields.put("gender", input.gender());
 		fields.put("regionCode", input.regionCode());
 		if (input.bio() != null) {
@@ -152,7 +154,7 @@ public class SignupService {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
 		var now = clock.statementTime();
-		profiles.save(new UserProfile(user.getId(), NicknamePolicy.validate(saved.profileField("nickname")),
+		profiles.save(new UserProfile(user.getId(), nicknames.validate(saved.profileField("nickname")),
 				saved.profileField("imageKey"), saved.profileField("gender"), region,
 				saved.profileField("bio"), interests, now));
 		user.activate();

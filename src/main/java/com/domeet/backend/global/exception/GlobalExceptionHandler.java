@@ -26,8 +26,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		if (errorCode == ErrorCode.INVALID_SIGNUP_TOKEN || errorCode == ErrorCode.INVALID_ACCESS_TOKEN) {
 			response.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
 		}
+		if (errorCode == ErrorCode.SIGNUP_IDENTITY_DUPLICATE) {
+			response.header(HttpHeaders.CACHE_CONTROL, "no-store");
+		}
 		addInvitationHeaders(response, invitationPath(request));
-		return response.body(ErrorResponse.from(errorCode));
+		return response.body(new ErrorResponse(errorCode.name(), exception.getMessage()));
 	}
 
 	@Override

@@ -9,7 +9,11 @@ public class CustomException extends RuntimeException {
 	}
 
 	public CustomException(ErrorCode errorCode, Throwable cause) {
-		super(errorCode.getMessage(), cause);
+		this(errorCode, errorCode.getMessage(), cause);
+	}
+
+	public CustomException(ErrorCode errorCode, String safeMessage, Throwable cause) {
+		super(safeMessage, cause);
 		this.errorCode = errorCode;
 	}
 

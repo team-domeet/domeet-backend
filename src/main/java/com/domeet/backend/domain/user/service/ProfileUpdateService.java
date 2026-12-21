@@ -21,15 +21,17 @@ public class ProfileUpdateService {
 	private final UserService userService;
 	private final DatabaseClock clock;
 	private final ProfilePhotoStorage photos;
+	private final NicknamePolicy nicknames;
 
 	public ProfileUpdateService(ProfileAccess access, UserRepository users, UserProfileRepository profiles,
-			UserService userService, DatabaseClock clock, ProfilePhotoStorage photos) {
+			UserService userService, DatabaseClock clock, ProfilePhotoStorage photos, NicknamePolicy nicknames) {
 		this.access = access;
 		this.users = users;
 		this.profiles = profiles;
 		this.userService = userService;
 		this.clock = clock;
 		this.photos = photos;
+		this.nicknames = nicknames;
 	}
 
 	@Transactional
@@ -60,7 +62,7 @@ public class ProfileUpdateService {
 		if (input.photoId() != null) {
 			profile.replacePhoto(photos.requireOwnedPhoto(userId, input.photoId()));
 		}
-		profile.updateDetails(NicknamePolicy.validate(input.nickname()), input.gender(), input.regionCode(), input.bio(), interests, clock.statementTime());
+		profile.updateDetails(nicknames.validate(input.nickname()), input.gender(), input.regionCode(), input.bio(), interests, clock.statementTime());
 		profiles.flush();
 		return userService.getProfileForEdit(userId);
 	}

@@ -118,7 +118,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 
 `global/exception`의 `ErrorCode`, `CustomException`, `ErrorResponse`, `GlobalExceptionHandler`를 모든 도메인이 공통으로 사용한다. 오류 응답은 `code`·`message` 두 필드로 통일한다.
 
-- 업무 오류: enum 이름과 고정 메시지. 예: `SIGNUP_STATE_CONFLICT` / `현재 가입 단계에서 처리할 수 없습니다.`
+- 업무 오류: enum 이름과 사용자 안내 메시지. 예: `SIGNUP_STATE_CONFLICT` / `현재 가입 단계에서 처리할 수 없습니다.` 본인확인 후 중복 가입 오류는 기존 계정의 제공자 이름만 안내한다.
 - MVC 오류: `HTTP_400`, `HTTP_405`, `HTTP_415` 등 상태 기반 코드. 4xx 메시지는 `요청을 처리할 수 없습니다.`이다.
 - MVC 5xx: `HTTP_500` 등 상태 기반 코드와 `서버 내부 오류입니다.` 메시지.
 - 예상하지 못한 예외: `INTERNAL_SERVER_ERROR` / `서버 내부 오류입니다.`
