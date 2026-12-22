@@ -11,12 +11,20 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class SignupEligibilityAgeTests {
 
 	@Test
-	void usesKoreanNewYearAndIgnoresBirthdayWithinTheBirthYear() {
-		Instant before = Instant.parse("2025-12-31T14:59:59Z");
-		Instant newYear = Instant.parse("2025-12-31T15:00:00Z");
+	void acceptsFromMidnightInKoreaOnNineteenthBirthday() {
+		assertAgeBoundary("2007-12-31", "2026-12-30T15:00:00Z", (short) 2007);
+	}
+
+	@Test
+	void acceptsLeapDayBirthOnMarchFirstInNonLeapYear() {
+		assertAgeBoundary("2008-02-29", "2027-02-28T15:00:00Z", (short) 2008);
+	}
+
+	private void assertAgeBoundary(String birthDate, String cutoff, short expectedYear) {
+		Instant eligibleAt = Instant.parse(cutoff);
 		assertEquals(ErrorCode.SIGNUP_AGE_NOT_ELIGIBLE, assertThrows(CustomException.class,
-				() -> IdentityVerificationService.eligibleBirthYear("2007-12-31", before)).getErrorCode());
-		assertEquals((short) 2007, IdentityVerificationService.eligibleBirthYear("2007-12-31", newYear));
+				() -> IdentityVerificationService.eligibleBirthYear(birthDate, eligibleAt.minusNanos(1))).getErrorCode());
+		assertEquals(expectedYear, IdentityVerificationService.eligibleBirthYear(birthDate, eligibleAt));
 	}
 
 	@Test

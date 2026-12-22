@@ -150,7 +150,7 @@ public class IdentityVerificationService {
 		if (birthDate.getYear() < 1 || birthDate.isAfter(today)) {
 			throw new CustomException(ErrorCode.IDENTITY_BIRTH_DATE_INVALID);
 		}
-		if (today.getYear() - birthDate.getYear() < 19) {
+		if (birthDate.isAfter(today.minusYears(19))) {
 			throw new CustomException(ErrorCode.SIGNUP_AGE_NOT_ELIGIBLE);
 		}
 		return (short) birthDate.getYear();
