@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.auth.service;
 
+import com.domeet.backend.domain.auth.dto.AuthRequest;
 import com.domeet.backend.domain.auth.enums.SocialProvider;
 import com.domeet.backend.domain.auth.enums.SignupStep;
 import com.domeet.backend.domain.terms.service.TermsService.Term;
@@ -13,19 +14,35 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistrar;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.security.oauth2.jwt.JwtEncodingException;
+import org.springframework.test.web.servlet.MockMvc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+		"DOMEET_SIGNUP_TOKEN_SECRET=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+		"DOMEET_ACCESS_TOKEN_SECRET=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+})
+@AutoConfigureMockMvc
 class SignupCompletionPostgresTests {
 
 	@Autowired
@@ -34,8 +51,21 @@ class SignupCompletionPostgresTests {
 	@Autowired
 	private JdbcClient jdbc;
 
-	@Test
-	void savesProfileForResumeAndAppliesOneCompletion() throws Exception {
+	@Autowired
+	private AuthService auth;
+
+	@Autowired
+	private SignupTokenIssuer tokens;
+
+	@Autowired
+	private MockMvc mvc;
+
+	@MockitoSpyBean
+	private LoginSessionService sessions;
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void savesProfileForResumeAndAppliesOneCompletion(boolean issueSession) throws Exception {
 		String subject = UUID.randomUUID().toString();
 		String region = subject.substring(0, 20);
 		short interest = 32767;
@@ -69,12 +99,49 @@ class SignupCompletionPostgresTests {
 					() -> signup.complete(new SignupTokenIssuer.VerifiedSignupToken(SocialProvider.GOOGLE, subject, Instant.EPOCH),
 							List.of(interest))).getErrorCode());
 
-			try (var executor = Executors.newFixedThreadPool(2)) {
-				var first = executor.submit(() -> signup.complete(token, List.of(interest)));
-				var second = executor.submit(() -> signup.complete(token, List.of(interest)));
-				first.get(10, TimeUnit.SECONDS);
-				second.get(10, TimeUnit.SECONDS);
+			String authorization = "Bearer " + tokens.issue(SocialProvider.GOOGLE, subject);
+			var request = new AuthRequest.CompleteSignup(List.of(interest), issueSession);
+			if (issueSession) {
+				doThrow(new JwtEncodingException("Simulated token issuance failure")).doCallRealMethod().when(sessions).issue(userId);
+				assertEquals(ErrorCode.SIGNUP_COMPLETION_UNAVAILABLE, assertThrows(CustomException.class,
+						() -> auth.completeSignup(authorization, request)).getErrorCode());
+				assertEquals(SignupStep.INTERESTS, signup.resumeStep(userId).orElseThrow());
+				assertEquals("PENDING", jdbc.sql("SELECT status FROM users WHERE id = :id")
+						.param("id", userId).query(String.class).single());
+				assertEquals(0, jdbc.sql("SELECT count(*) FROM user_profiles WHERE user_id = :id")
+						.param("id", userId).query(Integer.class).single());
 			}
+
+			try (var executor = Executors.newFixedThreadPool(2)) {
+				var first = executor.submit(() -> auth.completeSignup(authorization, request));
+				var second = executor.submit(() -> auth.completeSignup(authorization, request));
+				var results = List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
+				var issued = results.stream().filter(result -> result.accessToken() != null).toList();
+				assertEquals(issueSession ? 1 : 0, issued.size());
+				for (var result : results) {
+					assertEquals("SIGNUP_COMPLETED", result.result());
+				}
+				if (issueSession) {
+					var result = issued.getFirst();
+					assertNotNull(result.refreshToken());
+					assertEquals(userId, sessions.requireActiveMember("Bearer " + result.accessToken()));
+					assertEquals(userId, sessions.requireActiveMember("Bearer " + sessions.refresh(result.refreshToken()).accessToken()));
+				}
+			}
+			var replay = auth.completeSignup(authorization, new AuthRequest.CompleteSignup(List.of(interest), true));
+			assertNull(replay.accessToken());
+			assertNull(replay.refreshToken());
+			assertNull(replay.accessTokenExpiresIn());
+			mvc.perform(post("/api/v1/auth/signup/completions")
+					.header("Authorization", authorization).contentType("application/json")
+					.content("{\"interestIds\":[" + interest + "]}"))
+					.andExpect(status().isOk())
+					.andExpect(header().string("Cache-Control", "no-store"))
+					.andExpect(jsonPath("$.result").value("SIGNUP_COMPLETED"))
+					.andExpect(jsonPath("$.accessToken").doesNotExist())
+					.andExpect(jsonPath("$.refreshToken").doesNotExist());
+			assertEquals(issueSession ? 1 : 0, jdbc.sql("SELECT count(*) FROM user_sessions WHERE user_id = :id")
+					.param("id", userId).query(Integer.class).single());
 			assertEquals("ACTIVE", jdbc.sql("SELECT status FROM users WHERE id = :id")
 					.param("id", userId).query(String.class).single());
 			assertEquals(1, jdbc.sql("SELECT count(*) FROM user_interests WHERE user_id = :id")
@@ -82,7 +149,7 @@ class SignupCompletionPostgresTests {
 			assertEquals("Tester", jdbc.sql("SELECT nickname FROM user_profiles WHERE user_id = :id")
 					.param("id", userId).query(String.class).single());
 		} finally {
-			for (String table : List.of("user_interests", "user_profiles", "signup_progress", "social_accounts")) {
+			for (String table : List.of("user_sessions", "user_interests", "user_profiles", "signup_progress", "social_accounts")) {
 				jdbc.sql("DELETE FROM " + table + " WHERE user_id = :id").param("id", userId).update();
 			}
 			jdbc.sql("DELETE FROM users WHERE id = :id").param("id", userId).update();

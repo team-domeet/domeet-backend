@@ -4,7 +4,7 @@ info:
   version: 0.2.0
   description: |
     약관 동의와 포트원 본인인증 API의 계약이다.
-    프로필 초안 저장, 관심사 제출 및 가입 완료를 제공한다. 세션은 AUTH-002 기존 회원 로그인에서 발급한다. 현재 구현 문서는 /v3/api-docs에서 제공한다.
+    프로필 초안 저장, 관심사 제출 및 가입 완료를 제공한다. 최초 가입 완료 요청에서 세션 발급을 선택할 수 있다. 현재 구현 문서는 /v3/api-docs에서 제공한다.
 paths:
   /api/v1/auth/signup/terms-consents:
     post:
@@ -211,7 +211,7 @@ paths:
     post:
       operationId: completeSignup
       summary: 관심사 제출 및 가입 완료
-      description: 같은 관심사 집합의 재제출에는 현재 가입 토큰이 유효한 동안 동일한 결과를 반환한다.
+      description: issueSession=true인 최초 완료 요청은 가입 완료와 기기별 로그인 세션 발급을 원자적으로 처리한다. 동일 관심사 재제출에는 가입 완료 결과만 반환한다. 세션 토큰을 받지 못한 경우 기존 소셜 로그인으로 새 세션을 발급받는다.
       security: [{SignupToken: []}]
       requestBody:
         required: true
@@ -227,6 +227,7 @@ paths:
                   maxItems: 5
                   uniqueItems: true
                   items: {type: integer, minimum: 1, maximum: 32767}
+                issueSession: {type: boolean, default: false, description: 최초 가입 완료 시 세션 발급 요청}
       responses:
         '200':
           description: 가입 완료
@@ -237,9 +238,13 @@ paths:
                 required: [result]
                 properties:
                   result: {type: string, enum: [SIGNUP_COMPLETED]}
+                  accessToken: {type: string, description: 최초 완료 시 발급한 액세스 토큰}
+                  refreshToken: {type: string, description: 최초 완료 시 발급한 리프레시 토큰}
+                  accessTokenExpiresIn: {type: integer, format: int64, description: 액세스 토큰 유효기간(초)}
         '400': {description: 관심사 입력값 오류 또는 비활성 지역}
         '401': {description: 유효하지 않은 가입 토큰}
         '409': {description: 가입 단계 충돌}
+        '503': {description: 가입 완료 또는 세션 발급 실패. 가입 상태 롤백}
 components:
   schemas:
     ErrorResponse:

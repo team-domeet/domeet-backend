@@ -104,7 +104,8 @@ public interface AuthApi {
 			@Valid @RequestBody AuthRequest.ProfileDraft draft);
 
 	@SecurityRequirement(name = "signupBearer")
-	@Operation(operationId = "completeSignup", summary = "관심사 제출 및 회원가입 완료")
+	@Operation(operationId = "completeSignup", summary = "관심사 제출 및 회원가입 완료",
+			description = "issueSession=true인 최초 완료 요청은 로그인 세션을 함께 발급한다. 완료된 가입의 재제출에는 가입 완료 결과만 반환한다.")
 	@PostMapping(path = "/signup/completions", consumes = MediaType.APPLICATION_JSON_VALUE)
 	ResponseEntity<AuthResponse.SignupCompleted> completeSignup(
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,

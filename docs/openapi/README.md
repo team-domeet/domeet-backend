@@ -73,7 +73,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | `POST /api/v1/auth/signup/identity-verifications/{id}/confirm` | 포트원 결과 확인. 가입 완료와 세션 발급은 포함하지 않음 |
 | `POST /api/v1/auth/signup/profile-photos` | 가입 프로필 사진 업로드 |
 | `PUT /api/v1/auth/signup/profile` | 프로필 초안 저장 및 관심사 단계 이동 |
-| `POST /api/v1/auth/signup/completions` | 관심사 제출 및 가입 완료 |
+| `POST /api/v1/auth/signup/completions` | 관심사 제출 및 가입 완료. `issueSession=true`인 최초 완료 요청에서 세션 발급, 재제출은 완료 결과 반환 |
 
 - [group-001.yaml](group-001.yaml)은 GROUP-001의 승인·구현 계약이다. 우리 그룹 채팅방·그룹장 최초 참여는 실제 저장한다. 일반 프로필에서 완료된 회원 프로필과 제재·그룹 사진 소유권을 검증한다.
 - [group-002.yaml](group-002.yaml)은 GROUP-002 상세 조회의 경로·접근·응답 계약이다. `isFavorite`은 현재 인증 사용자 기준이며 성공 시 사용자별 최근 조회 기록도 갱신한다.
