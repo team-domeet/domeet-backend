@@ -22,6 +22,15 @@ class ProfileOptionsPostgresTests {
 	@Autowired JdbcClient jdbc;
 
 	@Test
+	void servesSeededSignupInterestsInDisplayOrder() throws Exception {
+		mvc.perform(get("/api/v1/users/profile-options"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.interests[?(@.id >= 30001 && @.id <= 30016)].name").value(
+						org.hamcrest.Matchers.contains("맛집", "카페", "영화", "여행", "운동", "게임", "음악", "술자리",
+								"전시", "독서", "캠핑", "스포츠", "요리", "사진", "반려동물", "노래방")));
+	}
+
+	@Test
 	void servesActiveNeighborhoodsWithHierarchyAndActiveInterestsWithoutAuthentication() throws Exception {
 		jdbc.sql("""
 				INSERT INTO regions (code, name, level, is_active, parent_code) VALUES
