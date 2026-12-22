@@ -39,7 +39,7 @@ public class AuthService implements ProfileAccess {
 	private final TermsService terms;
 	private final LoginSessionService sessions;
 	private final SocialLoginAttemptService loginAttempts;
-	private final TransactionTemplate loginTransaction;
+	private final TransactionTemplate authTransaction;
 
 	public AuthService(OAuthClientFactory oauthClients, SocialLoginUserLookup users, SignupTokenIssuer tokens,
 			SignupService signup, IdentityVerificationService identity,
@@ -53,7 +53,7 @@ public class AuthService implements ProfileAccess {
 		this.terms = terms;
 		this.sessions = sessions;
 		this.loginAttempts = loginAttempts;
-		this.loginTransaction = new TransactionTemplate(transactionManager);
+		this.authTransaction = new TransactionTemplate(transactionManager);
 	}
 
 	public LoginResult login(SocialLogin request) {
@@ -68,7 +68,7 @@ public class AuthService implements ProfileAccess {
 		var verified = client.authenticate(request.idToken());
 		try {
 			if (provider == SocialProvider.KAKAO) {
-				return loginTransaction.execute(status -> {
+				return authTransaction.execute(status -> {
 					loginAttempts.consume(request.attemptId(), provider, verified.nonce());
 					return completeLogin(provider, verified.providerUserId());
 				});
@@ -207,8 +207,20 @@ public class AuthService implements ProfileAccess {
 	}
 
 	public AuthResponse.SignupCompleted completeSignup(String authorization, AuthRequest.CompleteSignup request) {
-		signup.complete(verifySignupToken(authorization), request.interestIds());
-		return new AuthResponse.SignupCompleted("SIGNUP_COMPLETED");
+		try {
+			var token = verifySignupToken(authorization);
+			return authTransaction.execute(status -> {
+				var completedUser = signup.complete(token, request.interestIds());
+				if (!Boolean.TRUE.equals(request.issueSession()) || completedUser.isEmpty()) {
+					return new AuthResponse.SignupCompleted("SIGNUP_COMPLETED");
+				}
+				var issued = sessions.issue(completedUser.getAsLong());
+				return new AuthResponse.SignupCompleted("SIGNUP_COMPLETED", issued.accessToken(),
+						issued.refreshToken(), issued.accessTokenExpiresIn());
+			});
+		} catch (DataAccessException | JwtEncodingException | TransactionException exception) {
+			throw new CustomException(ErrorCode.SIGNUP_COMPLETION_UNAVAILABLE, exception);
+		}
 	}
 
 	private VerifiedSignupToken verifySignupToken(String authorization) {

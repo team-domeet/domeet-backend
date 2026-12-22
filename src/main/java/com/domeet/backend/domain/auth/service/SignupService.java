@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -135,7 +136,7 @@ public class SignupService {
 	}
 
 	@Transactional
-	public void complete(SignupTokenIssuer.VerifiedSignupToken token, List<Short> interestIds) {
+	public OptionalLong complete(SignupTokenIssuer.VerifiedSignupToken token, List<Short> interestIds) {
 		var saved = lockProgress(token);
 		var user = verifiedUser(saved);
 		var interests = Set.copyOf(interestIds);
@@ -144,7 +145,8 @@ public class SignupService {
 		}
 		if (user.getStatus() == UserStatus.ACTIVE && saved.getStep() == SignupStep.COMPLETED
 				&& profiles.findById(user.getId()).filter(profile -> profile.hasInterests(interests)).isPresent()) {
-			return;
+			// A completed signup token may acknowledge a retry but must never issue another session.
+			return OptionalLong.empty();
 		}
 		if (user.getStatus() != UserStatus.PENDING || saved.getStep() != SignupStep.INTERESTS) {
 			throw new CustomException(ErrorCode.SIGNUP_STATE_CONFLICT);
@@ -159,6 +161,7 @@ public class SignupService {
 				saved.profileField("bio"), interests, now));
 		user.activate();
 		saved.complete(now);
+		return OptionalLong.of(user.getId());
 	}
 
 	@Transactional

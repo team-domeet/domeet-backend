@@ -94,7 +94,8 @@ public final class AuthRequest {
 	@Schema(name = "SignupCompletionRequest")
 	public record CompleteSignup(
 			@Schema(description = "등록된 관심사 ID 1~5개")
-			@NotNull @Size(min = 1, max = 5) List<@NotNull @Positive Short> interestIds
+			@NotNull @Size(min = 1, max = 5) List<@NotNull @Positive Short> interestIds,
+			@Schema(description = "최초 가입 완료 시 로그인 세션 발급 요청", defaultValue = "false") Boolean issueSession
 	) {
 	}
 

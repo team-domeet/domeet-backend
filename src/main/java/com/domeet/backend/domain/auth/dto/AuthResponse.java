@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.auth.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -35,7 +36,20 @@ public final class AuthResponse {
 	}
 
 	@Schema(name = "SignupCompletedResponse")
-	public record SignupCompleted(@Schema(description = "가입 완료 결과", allowableValues = "SIGNUP_COMPLETED") String result) {
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	public record SignupCompleted(
+			@Schema(description = "가입 완료 결과", allowableValues = "SIGNUP_COMPLETED") String result,
+			@Schema(description = "최초 가입 완료 시 발급한 액세스 토큰") String accessToken,
+			@Schema(description = "최초 가입 완료 시 발급한 리프레시 토큰") String refreshToken,
+			@Schema(description = "액세스 토큰 유효기간(초)") Long accessTokenExpiresIn) {
+		public SignupCompleted(String result) {
+			this(result, null, null, null);
+		}
+
+		@Override
+		public String toString() {
+			return "SignupCompleted[result=" + result + "]";
+		}
 	}
 
 	@Schema(name = "TokenRefreshResponse")
