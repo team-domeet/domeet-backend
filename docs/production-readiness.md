@@ -36,7 +36,7 @@
 ## 출시 전 남은 연동 확인
 
 - 일반 프로필의 그룹 생성·가입은 활성 세션, 제재, 회원 프로필을 검증한다. 그룹 사진은 `DOMEET_SIGNUP_PHOTO_DIRECTORY` 아래 그룹 전용 디렉터리에 JPEG로 저장하므로 영속 볼륨을 유지한다. 운영 탐색 상태·인접 지역·정보 변경 안내 연동을 추가 확인한다.
-- 가입 지역·관심사 데이터 및 운영자 계정을 준비한다. `GET /api/v1/users/profile-options`는 활성 읍면동과 관심사 마스터를 제공하므로 출시 전 승인된 지역 코드 및 20개 관심사를 운영 DB에 등록하고 목록을 확인한다.
+- 가입 지역·관심사 데이터 및 운영자 계정을 준비한다. `GET /api/v1/users/profile-options`는 활성 읍면동과 관심사 마스터를 제공한다. V46으로 현재 가입 화면의 관심사 16개를 등록하며, 출시 전 승인된 지역 코드 및 최종 관심사 목록을 확인한다.
 - 확정 약관, 운영 OAuth·포트원·Firebase 자격, HTTPS 배포 주소, Android 업로드 키 및 스토어 심사 준비를 완료한다.
 - 카카오 연결 해제 설정을 활성화한 뒤 테스트 계정으로 탈퇴 및 재동의를 확인한다. 외부 호출 실패 시 탈퇴 트랜잭션을 롤백하고 재시도하며, 이미 연결이 끊긴 응답은 성공으로 처리한다. 개발 환경에서는 기본 비활성화한다. [카카오 연결 끊기](https://developers.kakao.com/docs/ko/kakaologin/rest-api#unlink)
 - Google Android 탈퇴는 서버가 응답으로 반환한 본인 계정 식별자를 통해 기기 SDK에서 권한을 철회한다. 기기에 계정 정보가 없거나 철회가 실패하면 Google 계정 관리에서 마무리할 수 있도록 안내한다. 운영 Android 기기에서 연결된 Google 계정의 철회 및 재동의를 검증한다. [Google AuthorizationClient](https://developers.google.com/android/reference/com/google/android/gms/auth/api/identity/AuthorizationClient)
