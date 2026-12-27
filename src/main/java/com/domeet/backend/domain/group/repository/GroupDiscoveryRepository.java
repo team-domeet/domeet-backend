@@ -47,8 +47,17 @@ public class GroupDiscoveryRepository {
 
 	public List<GroupCardRow> findCards(String name, List<String> regionCodes, String preferredRegionCode,
 			GroupGenderFilter gender, List<Short> interestIds, Short minAge, Short maxAge, Cursor cursor) {
-		String priorityExpression = preferredRegionCode == null ? "0"
-				: "CASE WHEN g.region_code = :preferredRegion THEN 0 ELSE 1 END";
+		boolean searching = name != null && !name.isBlank();
+		String priorityExpression = "0";
+		if (searching) {
+			priorityExpression = """
+					CASE WHEN lower(g.name) = lower(:name) THEN 0
+					     WHEN position(lower(:name) in lower(g.name)) > 0 THEN 1
+					     ELSE 2 END
+					""";
+		} else if (preferredRegionCode != null) {
+			priorityExpression = "CASE WHEN g.region_code = :preferredRegion THEN 0 ELSE 1 END";
+		}
 		var sql = new StringBuilder();
 		if (!regionCodes.isEmpty() && preferredRegionCode == null) {
 			sql.append("""
@@ -66,7 +75,7 @@ public class GroupDiscoveryRepository {
 					members.photo_keys,
 					COALESCE(interest_data.interests, '[]'::jsonb)::text AS interests,
 					g.created_at,
-				""").append(priorityExpression).append(" AS region_priority ").append("""
+				""").append(priorityExpression).append(" AS sort_priority ").append("""
 				FROM groups g
 				JOIN regions r ON r.code=g.region_code
 				CROSS JOIN LATERAL (
@@ -85,13 +94,18 @@ public class GroupDiscoveryRepository {
 				) members
 				LEFT JOIN LATERAL (
 					SELECT jsonb_agg(jsonb_build_object('id', i.id, 'name', i.name) ORDER BY i.id) AS interests
+				""");
+		if (searching) {
+			sql.append(", bool_or(position(lower(:name) in lower(i.name)) > 0) AS matches_keyword ");
+		}
+		sql.append("""
 					FROM group_interests gi JOIN interests i ON i.id=gi.interest_id AND i.is_active=true
 					WHERE gi.group_id=g.id
 				) interest_data ON TRUE
 				WHERE g.status='ACTIVE' AND g.discovery_hidden=false
 				""");
-		if (name != null && !name.isBlank()) {
-			sql.append(" AND position(lower(:name) in lower(g.name)) > 0");
+		if (searching) {
+			sql.append(" AND (position(lower(:name) in lower(g.name)) > 0 OR interest_data.matches_keyword)");
 		}
 		if (!regionCodes.isEmpty()) {
 			sql.append(preferredRegionCode == null ? " AND g.region_code IN (SELECT code FROM selected_regions)"
@@ -110,12 +124,12 @@ public class GroupDiscoveryRepository {
 			}
 		}
 		if (cursor != null) {
-			sql.append(" AND (").append(priorityExpression).append(" > :regionPriority OR (")
-					.append(priorityExpression).append(" = :regionPriority AND (g.created_at < :createdAt OR (g.created_at = :createdAt AND g.id < :id))))");
+			sql.append(" AND (").append(priorityExpression).append(" > :sortPriority OR (")
+					.append(priorityExpression).append(" = :sortPriority AND (g.created_at < :createdAt OR (g.created_at = :createdAt AND g.id < :id))))");
 		}
-		sql.append(" ORDER BY region_priority, g.created_at DESC, g.id DESC LIMIT 21");
+		sql.append(" ORDER BY sort_priority, g.created_at DESC, g.id DESC LIMIT 21");
 		var query = jdbc.sql(sql.toString());
-		if (name != null && !name.isBlank()) {
+		if (searching) {
 			query = query.param("name", name.trim());
 		}
 		if (!regionCodes.isEmpty()) {
@@ -135,13 +149,13 @@ public class GroupDiscoveryRepository {
 			if (maxAge < 60) query = query.param("maxAge", maxAge);
 		}
 		if (cursor != null) {
-			query = query.param("regionPriority", cursor.regionPriority())
+			query = query.param("sortPriority", cursor.sortPriority())
 					.param("createdAt", java.sql.Timestamp.from(cursor.createdAt())).param("id", cursor.id());
 		}
 		return query.query((rs, rowNum) -> new GroupCardRow(rs.getLong("id"), rs.getString("name"),
 				rs.getString("profile_image_key"), rs.getString("region_code"), rs.getString("region_name"),
 				rs.getInt("member_count"), rs.getString("interests"), rs.getTimestamp("created_at").toInstant(),
-				rs.getInt("region_priority"), rs.getString("description"), rs.getObject("average_age", Integer.class),
+				rs.getInt("sort_priority"), rs.getString("description"), rs.getObject("average_age", Integer.class),
 				List.of((String[]) rs.getArray("photo_keys").getArray()))).list();
 	}
 
@@ -168,11 +182,11 @@ public class GroupDiscoveryRepository {
 				""").param("cutoff", java.sql.Timestamp.from(cutoff)).param("batchSize", batchSize).update();
 	}
 
-	public record Cursor(Instant createdAt, long id, int regionPriority) {
+	public record Cursor(Instant createdAt, long id, int sortPriority) {
 	}
 
 	public record GroupCardRow(long id, String name, String profileImageKey, String regionCode, String regionName,
-			int memberCount, String interests, Instant createdAt, int regionPriority,
+			int memberCount, String interests, Instant createdAt, int sortPriority,
 			String description, Integer averageAge, List<String> memberProfileImageKeys) {
 	}
 

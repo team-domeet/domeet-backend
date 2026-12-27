@@ -64,6 +64,72 @@ class GroupDiscoveryPostgresTests extends GroupTestSupport {
 	}
 
 	@Test
+	void searchesActiveInterestNamesOncePerGroupAndKeepsExplicitFilters() throws Exception {
+		long exact = seedGroup(900000001);
+		long partial = seedGroup(900000002);
+		long byInterest = seedGroup(900000003);
+		long inactive = seedGroup(900000004);
+		long hidden = seedGroup(900000005);
+		jdbc.sql("UPDATE groups SET name='Camp' WHERE id=:id").param("id", exact).update();
+		jdbc.sql("UPDATE groups SET name='Summer CAMP' WHERE id=:id").param("id", partial).update();
+		jdbc.sql("UPDATE groups SET discovery_hidden=true WHERE id=:id").param("id", hidden).update();
+		jdbc.sql("UPDATE interests SET name='Camping' WHERE id=31001").update();
+		jdbc.sql("UPDATE interests SET name='Camp fire' WHERE id=31002").update();
+		jdbc.sql("UPDATE interests SET name='Camp disabled', is_active=false WHERE id=31006").update();
+		jdbc.sql("""
+				INSERT INTO group_interests(group_id,interest_id) VALUES
+				(:partial,31001),(:card,31001),(:card,31002),(:inactive,31006),(:hidden,31001)
+				""").param("partial", partial).param("card", byInterest).param("inactive", inactive).param("hidden", hidden).update();
+		String auth = "Bearer " + sessions.issue(900000006).accessToken();
+		mvc.perform(get("/api/v1/groups").param("name", " cAMP ").param("regionCode", "test-g34-neighbor")
+				.header("Authorization", auth)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.groups.length()").value(3))
+				.andExpect(jsonPath("$.groups[0].id").value(exact))
+				.andExpect(jsonPath("$.groups[1].id").value(partial))
+				.andExpect(jsonPath("$.groups[2].id").value(byInterest))
+				.andExpect(jsonPath("$.groups[2].interests.length()").value(2));
+		mvc.perform(get("/api/v1/groups").param("name", "camp").param("interestId", "31002")
+				.header("Authorization", auth)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.groups.length()").value(1))
+				.andExpect(jsonPath("$.groups[0].id").value(byInterest));
+		mvc.perform(get("/api/v1/groups").param("name", "%").header("Authorization", auth))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(0));
+	}
+
+	@Test
+	void continuesFromNameMatchesIntoInterestOnlyPagesWithoutRepeatingGroups() throws Exception {
+		long exact = seedGroup(900000001);
+		long partial = seedGroup(900000002);
+		jdbc.sql("UPDATE groups SET name='캠핑' WHERE id=:id").param("id", exact).update();
+		jdbc.sql("UPDATE groups SET name='주말 캠핑' WHERE id=:id").param("id", partial).update();
+		jdbc.sql("UPDATE interests SET name='캠핑 여행' WHERE id=31006").update();
+		var ids = new java.util.ArrayList<Long>();
+		for (int i = 0; i < 40; i++) {
+			long group = seedGroup(900000001 + i % 2);
+			ids.add(group);
+			jdbc.sql("INSERT INTO group_interests(group_id,interest_id) VALUES (:id,31006)").param("id", group).update();
+		}
+		jdbc.sql("UPDATE groups SET created_at='2026-01-03T00:00:00Z' WHERE id IN (:ids)").param("ids", ids).update();
+		var expected = new java.util.ArrayList<>(List.of(exact, partial));
+		expected.addAll(ids.reversed());
+		String auth = "Bearer " + sessions.issue(900000003).accessToken();
+		String cursor = null;
+		for (int start = 0; start < expected.size(); start += 20) {
+			var request = get("/api/v1/groups").param("name", "캠핑").header("Authorization", auth);
+			if (cursor != null) {
+				request.param("cursor", cursor);
+			}
+			var result = mvc.perform(request).andExpect(status().isOk()).andReturn();
+			var page = tools.jackson.databind.json.JsonMapper.shared().readTree(result.getResponse().getContentAsByteArray());
+			var actual = new java.util.ArrayList<Long>();
+			page.path("groups").forEach(card -> actual.add(card.path("id").asLong()));
+			assertEquals(expected.subList(start, Math.min(start + 20, expected.size())), actual);
+			cursor = page.path("nextCursor").asString(null);
+			assertEquals(start + 20 < expected.size(), cursor != null);
+		}
+	}
+
+	@Test
 	void rejectsMalformedCursorAndRequiresAuthentication() throws Exception {
 		mvc.perform(get("/api/v1/groups").param("cursor", "bad"))
 				.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_ACCESS_TOKEN"));

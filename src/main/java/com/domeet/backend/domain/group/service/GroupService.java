@@ -214,7 +214,7 @@ public class GroupService {
 			regionCodes = java.util.stream.Stream.concat(java.util.stream.Stream.of(preferredRegionCode), adjacent.stream())
 					.distinct().toList();
 		}
-		var cursor = decodeCursor(cursorValue);
+		var cursor = decodeCursor(cursorValue, name != null);
 		var rows = discovery.findCards(name, regionCodes, preferredRegionCode, genderFilter, interestIds,
 				allAges ? null : minAge, allAges ? null : maxAge, cursor);
 		boolean hasNext = rows.size() > 20;
@@ -226,7 +226,7 @@ public class GroupService {
 		return new GroupPage(cards, next);
 	}
 
-	private GroupDiscoveryRepository.Cursor decodeCursor(String value) {
+	private GroupDiscoveryRepository.Cursor decodeCursor(String value, boolean searching) {
 		if (value == null) {
 			return null;
 		}
@@ -239,12 +239,12 @@ public class GroupService {
 			if (fields.length != 2 && fields.length != 3) {
 				throw new IllegalArgumentException();
 			}
-			int regionPriority = fields.length == 3 ? Integer.parseInt(fields[2]) : 0;
+			int sortPriority = fields.length == 3 ? Integer.parseInt(fields[2]) : 0;
 			var cursor = new GroupDiscoveryRepository.Cursor(Instant.parse(fields[0]), Long.parseLong(fields[1]),
-					regionPriority);
+					sortPriority);
 			String canonical = fields.length == 2 ? encodeLegacyCursor(cursor.createdAt(), cursor.id())
-					: encodeCursor(cursor.createdAt(), cursor.id(), regionPriority);
-			if (cursor.id() <= 0 || regionPriority < 0 || regionPriority > 1
+					: encodeCursor(cursor.createdAt(), cursor.id(), sortPriority);
+			if (cursor.id() <= 0 || sortPriority < 0 || sortPriority > (searching ? 2 : 1)
 					|| !canonical.equals(value)) {
 				throw new IllegalArgumentException();
 			}
@@ -255,11 +255,11 @@ public class GroupService {
 	}
 
 	private String encodeCursor(GroupDiscoveryRepository.GroupCardRow row) {
-		return encodeCursor(row.createdAt(), row.id(), row.regionPriority());
+		return encodeCursor(row.createdAt(), row.id(), row.sortPriority());
 	}
 
-	private String encodeCursor(Instant createdAt, long id, int regionPriority) {
-		return Base64.getUrlEncoder().withoutPadding().encodeToString((createdAt + "|" + id + "|" + regionPriority)
+	private String encodeCursor(Instant createdAt, long id, int sortPriority) {
+		return Base64.getUrlEncoder().withoutPadding().encodeToString((createdAt + "|" + id + "|" + sortPriority)
 				.getBytes(java.nio.charset.StandardCharsets.UTF_8));
 	}
 

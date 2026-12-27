@@ -95,7 +95,7 @@ public interface GroupApi {
 	@GetMapping("/api/v1/groups")
 	ResponseEntity<GroupResponse.Page> list(
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
-			@Parameter(description = "전국 그룹명 부분 검색. 지역 필터보다 우선") @RequestParam(value = "name", required = false) String name,
+			@Parameter(description = "전국 그룹명·활성 관심사명 검색. 그룹명 완전 일치, 부분 일치, 관심사 일치 순으로 정렬") @RequestParam(value = "name", required = false) String name,
 			@Parameter(description = "행정구역 코드. 여러 코드 반복 입력") @RequestParam(value = "regionCode", required = false) java.util.List<String> regionCodes,
 			@Parameter(description = "그룹 실제 멤버 성별 구성") @RequestParam(value = "gender", required = false) String gender,
 			@Parameter(description = "하나 이상 일치할 관심사 ID. 여러 ID는 반복 입력") @RequestParam(value = "interestId", required = false) java.util.List<Short> interestIds,
