@@ -51,7 +51,8 @@ public class GroupController implements GroupApi, GroupInvitationApi, GroupDepar
 		var page = groups.list(authorization, name, regionCodes, gender, interestIds, minAge, maxAge, cursor);
 		var cards = page.groups().stream().map(item -> new GroupResponse.Card(item.id(), item.name(), item.profileImageKey(),
 				new GroupResponse.Region(item.region().code(), item.region().name()), item.memberCount(),
-				item.interests().stream().map(interest -> new GroupResponse.Interest(interest.id(), interest.name())).toList())).toList();
+				item.interests().stream().map(interest -> new GroupResponse.Interest(interest.id(), interest.name())).toList(),
+				item.description(), item.averageAge(), item.memberProfileImageKeys())).toList();
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new GroupResponse.Page(cards, page.nextCursor()));
 	}
 

@@ -70,6 +70,15 @@ public interface NotificationApi {
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@Parameter(description = "알림 ID") @PathVariable("notificationId") long notificationId);
 
+	@Operation(operationId = "getMyUnreadNotificationStatus", summary = "홈 미확인 알림 여부 조회",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "200", description = "본인의 미만료 알림 중 미확인 여부")
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 세션")
+	@ApiResponse(responseCode = "403", description = "이용 제한 계정")
+	@GetMapping("/api/v1/notifications/unread-status")
+	ResponseEntity<NotificationResponse.UnreadStatus> unreadStatus(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
+
 	@Operation(operationId = "listMyNotifications", summary = "내 앱 내 알림 조회",
 			description = "유효한 본인 알림을 ID 내림차순으로 최대 30건씩 조회한다.",
 			security = @SecurityRequirement(name = "accessBearer"))

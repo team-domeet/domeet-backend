@@ -50,6 +50,12 @@ public class NotificationController implements NotificationApi {
 	}
 
 	@Override
+	public ResponseEntity<NotificationResponse.UnreadStatus> unreadStatus(String authorization) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new NotificationResponse.UnreadStatus(notifications.hasUnread(authorization)));
+	}
+
+	@Override
 	public ResponseEntity<NotificationResponse.InboxPage> list(String authorization, Long beforeId) {
 		var page = notifications.listInbox(authorization, beforeId);
 		var items = page.notifications().stream().map(item -> new NotificationResponse.InboxItem(item.id(),

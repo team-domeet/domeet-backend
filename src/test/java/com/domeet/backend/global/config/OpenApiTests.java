@@ -63,7 +63,7 @@ class OpenApiTests {
 				"/api/v1/users/me/profile", "/api/v1/users/me/profile/photo",
 				"/api/v1/users/me/profile/edit-details",
 				"/api/v1/users/me/profile/photos",
-				"/api/v1/notifications",
+				"/api/v1/notifications", "/api/v1/notifications/unread-status",
 				"/api/v1/notifications/push-token",
 				"/api/v1/notifications/push-settings",
 				"/api/v1/notifications/{notificationId}/read",

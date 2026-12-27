@@ -37,6 +37,14 @@ public class GroupDiscoveryRepository {
 				.param("codes", codes).query(String.class).list();
 	}
 
+	public List<String> findAdjacentRegionCodes(String code) {
+		return jdbc.sql("""
+				SELECT adjacent_region_code FROM region_adjacencies WHERE region_code = :code
+				UNION ALL
+				SELECT region_code FROM region_adjacencies WHERE adjacent_region_code = :code
+				""").param("code", code).query(String.class).list();
+	}
+
 	public List<GroupCardRow> findCards(String name, List<String> regionCodes, String preferredRegionCode,
 			GroupGenderFilter gender, List<Short> interestIds, Short minAge, Short maxAge, Cursor cursor) {
 		String priorityExpression = preferredRegionCode == null ? "0"
@@ -54,14 +62,27 @@ public class GroupDiscoveryRepository {
 		}
 		sql.append("""
 				SELECT g.id, g.name, g.profile_image_key, g.region_code, r.name AS region_name,
-					COUNT(DISTINCT CASE WHEN m.left_at IS NULL AND u.status='ACTIVE' THEN u.id END)::integer AS member_count,
+					g.description, members.member_count, trunc(members.mean_age)::integer AS average_age,
+					members.photo_keys,
 					COALESCE(interest_data.interests, '[]'::jsonb)::text AS interests,
 					g.created_at,
 				""").append(priorityExpression).append(" AS region_priority ").append("""
 				FROM groups g
 				JOIN regions r ON r.code=g.region_code
-				LEFT JOIN group_members m ON m.group_id=g.id
-				LEFT JOIN users u ON u.id=m.user_id
+				CROSS JOIN LATERAL (
+					SELECT count(*)::integer AS member_count,
+						CASE WHEN count(u.birth_year) = count(*) THEN
+							avg(extract(year FROM statement_timestamp() AT TIME ZONE 'Asia/Seoul') - u.birth_year)
+						END AS mean_age,
+						CASE WHEN count(p.gender) <> count(*) THEN 'UNKNOWN'
+							WHEN count(DISTINCT p.gender) > 1 THEN 'MIXED'
+							ELSE min(p.gender) END AS composition,
+						COALESCE((array_agg(p.profile_image_key ORDER BY m.joined_at, m.id)
+							FILTER (WHERE p.profile_image_key IS NOT NULL))[1: 3], ARRAY[]::varchar[]) AS photo_keys
+					FROM group_members m JOIN users u ON u.id=m.user_id AND u.status='ACTIVE'
+					LEFT JOIN user_profiles p ON p.user_id=m.user_id
+					WHERE m.group_id=g.id AND m.left_at IS NULL
+				) members
 				LEFT JOIN LATERAL (
 					SELECT jsonb_agg(jsonb_build_object('id', i.id, 'name', i.name) ORDER BY i.id) AS interests
 					FROM group_interests gi JOIN interests i ON i.id=gi.interest_id AND i.is_active=true
@@ -77,42 +98,22 @@ public class GroupDiscoveryRepository {
 					: " AND g.region_code IN (:regionCodes)");
 		}
 		if (gender != GroupGenderFilter.ALL) {
-			sql.append(" ").append("""
-					AND (
-						SELECT CASE
-							WHEN COUNT(*)=0 OR COUNT(profile.gender) <> COUNT(*) THEN 'UNKNOWN'
-							WHEN COUNT(DISTINCT profile.gender) > 1 THEN 'MIXED'
-							ELSE MIN(profile.gender)
-						END
-						FROM group_members active_member
-						JOIN users active_user ON active_user.id=active_member.user_id AND active_user.status='ACTIVE'
-						LEFT JOIN user_profiles profile ON profile.user_id=active_user.id
-						WHERE active_member.group_id=g.id AND active_member.left_at IS NULL
-					) = :gender
-					""");
+			sql.append(" AND members.composition = :gender");
 		}
 		if (!interestIds.isEmpty()) {
 			sql.append(" AND EXISTS (SELECT 1 FROM group_interests match_interest JOIN interests active_interest ON active_interest.id=match_interest.interest_id AND active_interest.is_active=true WHERE match_interest.group_id=g.id AND match_interest.interest_id IN (:interestIds))");
 		}
 		if (minAge != null) {
-			sql.append(" ").append("""
-					AND EXISTS (
-						SELECT 1 FROM group_members age_member
-						JOIN users age_user ON age_user.id=age_member.user_id AND age_user.status='ACTIVE'
-						WHERE age_member.group_id=g.id AND age_member.left_at IS NULL
-						HAVING COUNT(*) > 0 AND COUNT(age_user.birth_year)=COUNT(*)
-							AND AVG(EXTRACT(YEAR FROM statement_timestamp() AT TIME ZONE 'Asia/Seoul') - age_user.birth_year) >= :minAge
-					""");
+			sql.append(" AND members.mean_age >= :minAge");
 			if (maxAge < 60) {
-				sql.append(" AND AVG(EXTRACT(YEAR FROM statement_timestamp() AT TIME ZONE 'Asia/Seoul') - age_user.birth_year) <= :maxAge");
+				sql.append(" AND members.mean_age <= :maxAge");
 			}
-			sql.append(")");
 		}
 		if (cursor != null) {
 			sql.append(" AND (").append(priorityExpression).append(" > :regionPriority OR (")
 					.append(priorityExpression).append(" = :regionPriority AND (g.created_at < :createdAt OR (g.created_at = :createdAt AND g.id < :id))))");
 		}
-		sql.append(" GROUP BY g.id, g.region_code, r.name, interest_data.interests ORDER BY region_priority, g.created_at DESC, g.id DESC LIMIT 21");
+		sql.append(" ORDER BY region_priority, g.created_at DESC, g.id DESC LIMIT 21");
 		var query = jdbc.sql(sql.toString());
 		if (name != null && !name.isBlank()) {
 			query = query.param("name", name.trim());
@@ -140,7 +141,8 @@ public class GroupDiscoveryRepository {
 		return query.query((rs, rowNum) -> new GroupCardRow(rs.getLong("id"), rs.getString("name"),
 				rs.getString("profile_image_key"), rs.getString("region_code"), rs.getString("region_name"),
 				rs.getInt("member_count"), rs.getString("interests"), rs.getTimestamp("created_at").toInstant(),
-				rs.getInt("region_priority"))).list();
+				rs.getInt("region_priority"), rs.getString("description"), rs.getObject("average_age", Integer.class),
+				List.of((String[]) rs.getArray("photo_keys").getArray()))).list();
 	}
 
 	public void recordView(long userId, long groupId, Instant viewedAt) {
@@ -170,7 +172,8 @@ public class GroupDiscoveryRepository {
 	}
 
 	public record GroupCardRow(long id, String name, String profileImageKey, String regionCode, String regionName,
-			int memberCount, String interests, Instant createdAt, int regionPriority) {
+			int memberCount, String interests, Instant createdAt, int regionPriority,
+			String description, Integer averageAge, List<String> memberProfileImageKeys) {
 	}
 
 	public record RegionRow(String code, String level) {
