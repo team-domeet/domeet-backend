@@ -1,0 +1,112 @@
+openapi: 3.1.0
+info:
+  title: DISCOVER-002 전국 지역 목록과 지도
+  version: '2026-10-01'
+  description: 행정구역 코드는 문자열이다. 좌표계는 WGS84이고 위치는 동의한 사용자만 일시 제출한다.
+security: [{accessBearer: []}]
+paths:
+  /api/v1/regions:
+    get:
+      operationId: listRegions
+      summary: 시·도 / 직속 하위 목록 / 지역명 검색
+      description: 기본은 시도 목록. parentCode는 해당 지역의 직속 하위만 조회한다. q는 전국 전체 이름 부분 검색이며 parentCode가 있으면 직속 하위로 한정한다. 경계는 제외한다.
+      parameters:
+        - {name: parentCode, in: query, schema: {type: string, minLength: 1, maxLength: 20}, example: '11440'}
+        - {name: q, in: query, schema: {type: string, minLength: 1, maxLength: 100}, example: 서교동}
+      responses:
+        '200':
+          description: 코드 오름차순. 일치하는 지역이 없으면 빈 배열.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [regions]
+                properties:
+                  regions: {type: array, items: {$ref: '#/components/schemas/MapRegion'}}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+  /api/v1/regions/{code}/boundary:
+    get:
+      operationId: getRegionBoundary
+      summary: 선택한 지역 한 곳의 GeoJSON 경계
+      parameters:
+        - {name: code, in: path, required: true, schema: {type: string}, example: '1144066000'}
+      responses:
+        '200':
+          description: 지역 1개의 경계. 좌표는 [경도, 위도] 순서. 캐시 키는 코드와 자료 기준일을 조합한다.
+          headers:
+            Cache-Control: {schema: {type: string, example: 'max-age=86400, private'}}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [type, id, properties, geometry]
+                properties:
+                  type: {type: string, const: Feature}
+                  id: {type: string, description: 선택에 사용할 행정구역 코드}
+                  properties:
+                    type: object
+                    required: [code, version, attribution]
+                    properties:
+                      code: {type: string}
+                      version: {type: string, format: date}
+                      attribution: {type: string}
+                  geometry:
+                    type: object
+                    required: [type, coordinates]
+                    properties:
+                      type: {type: string, enum: [Polygon, MultiPolygon]}
+                      coordinates: {type: array, items: {type: array}, description: RFC 7946의 Polygon 또는 MultiPolygon 좌표 배열}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+  /api/v1/regions/resolve:
+    post:
+      operationId: resolveRegion
+      summary: 지도 탭 또는 선택적 현재 위치에서 읍면동 조회
+      description: GPS 권한 불필요. 좌표 및 선택 결과 저장 없음. 육상 행정경계 밖이면 주변 지역으로 임의 보정하지 않는다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [longitude, latitude]
+              properties:
+                longitude: {type: number, format: double, minimum: -180, maximum: 180, example: 126.92379}
+                latitude: {type: number, format: double, minimum: -90, maximum: 90, example: 37.55491}
+      responses:
+        '200':
+          description: 해당 행정 읍면동. 중첩 시 코드 오름차순 첫 결과.
+          headers:
+            Cache-Control: {schema: {type: string, example: no-store}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MapRegion'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+components:
+  securitySchemes:
+    accessBearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  responses:
+    Invalid: {description: INVALID_REQUEST 또는 HTTP_400. 빈 검색어, 좌표 누락·범위 오류}
+    Unauthorized: {description: 유효하지 않은 세션}
+    Forbidden: {description: 이용 제한}
+    Missing: {description: REGION_NOT_FOUND. 활성 경계 없음 또는 제공 범위 밖}
+  schemas:
+    MapRegion:
+      type: object
+      required: [code, name, fullName, level, longitude, latitude, version]
+      properties:
+        code: {type: string, example: '1144066000'}
+        name: {type: string, example: 서교동}
+        fullName: {type: string, example: 서울특별시 마포구 서교동}
+        level: {type: string, enum: [SIDO, SIGUNGU, EUPMYEONDONG]}
+        parentCode: {type: [string, 'null'], example: '11440'}
+        longitude: {type: number, format: double, description: 내부 대표 경도}
+        latitude: {type: number, format: double, description: 내부 대표 위도}
+        version: {type: string, format: date, example: '2026-10-01'}

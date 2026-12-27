@@ -77,6 +77,7 @@ class OpenApiTests {
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/reject", "/api/v1/chat-rooms",
 				"/api/v1/users/me/favorite-groups", "/api/v1/users/me/favorite-groups/{groupId}", "/api/v1/users/me/groups",
 				"/api/v1/users/me/recent-groups", "/api/v1/users/me/recent-groups/{groupId}",
+				"/api/v1/regions", "/api/v1/regions/{code}/boundary", "/api/v1/regions/resolve",
 				"/api/v1/users/me/discover-filter", "/api/v1/users/me/discover-filter-options",
 				"/api/v1/users/me/groups/selected", "/api/v1/groups/{targetGroupId}/match-requests",
 				"/api/v1/chat-rooms/{roomId}/messages", "/api/v1/chat-rooms/{roomId}/read-position",

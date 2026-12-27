@@ -70,5 +70,8 @@ components:
         gender: {type: string, enum: [ALL, MALE, FEMALE, MIXED]}
         minAge: {type: [integer, 'null'], minimum: 19, maximum: 60}
         maxAge: {type: [integer, 'null'], minimum: 19, maximum: 60, description: 60이면 상한 없음}
-        regionCodes: {type: array, items: {type: string}}
+        regionCodes:
+          description: 전체는 빈 배열. 문자열 코드를 중복 제거하고 선택된 상위 구역으로 통합. 적용 전에 목록과 지도의 임시 선택은 앱에서 관리.
+          type: array
+          items: {type: string, maxLength: 20}
         interestIds: {type: array, items: {type: integer}}

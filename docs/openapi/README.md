@@ -87,7 +87,8 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - [match-001.yaml](match-001.yaml)은 MATCH-001 신청과 양측 투표 시작의 제안 계약이다. 세부 경로·응답은 원본 API 명세에 없어 모바일 연동 전에 확인한다. 찬반 입력은 MATCH-002에서 연결한다.
 - [match-002.yaml](match-002.yaml)은 MATCH-002 최초 찬반 제출, MATCH-003 진행 중 투표 변경, MATCH-006 양측 그룹별 찬성 기준 성공 판정과 자격 변경 후 기준 재판정의 제안 계약이다. MATCH-008/MY-004 90일 이력 정리는 포함하지 않는다. 계정 정지 상태는 현재 UserStatus에 없어 별도 상태 도입 전까지 투표 제한에 반영할 수 없다.
 - [match-004.yaml](match-004.yaml)은 MATCH-004 그룹별 투표 현황 및 MATCH-005 잔여 시간 조회 제안 계약이다. 원본 API 명세에서 경로와 응답을 확인할 수 없어 모바일 연동 전 확인이 필요하며, 응답은 그룹별 합계·본인의 유효한 선택·DB 기준 잔여 초만 제공한다.
-- [group-discover-001.yaml](group-discover-001.yaml)은 DISCOVER-001·002 홈 목록 계약이다. 전국 그룹명·활성 관심사명 통합검색, 소개·평균 연 나이(소수점 버림)·멤버 사진 키 최대 3개를 제공한다. 필터는 원래 평균으로 판정한다. 공개 활성 그룹만 제공한다. 단일 동은 V47 인접 관계가 필요하다.
+- [group-discover-001.yaml](group-discover-001.yaml)은 DISCOVER-001·002 홈 목록 계약이다. 전국 그룹명·활성 관심사명 통합검색, 소개·평균 연 나이(소수점 버림)·멤버 사진 키 최대 3개를 제공한다. 필터는 원래 평균으로 판정한다. 공개 활성 그룹만 제공한다. 단일 동 인접은 V47·V49·V50 기준이다. 이웃이 없는 섬은 선택 범위만 제공한다.
+- [지역 지도 API](regions.yaml) · DISCOVER-002 활성 지역 계층 및 부분 검색, 단건 GeoJSON, 좌표 역조회. [데이터 출처·갱신](../database/region-map.md) · [모바일 연동](../integration/region-map.md)
 - [discover-filter.yaml](discover-filter.yaml)은 DISCOVER-002의 계정별 마지막 적용값 저장 및 활성 선택 목록 계약이다. 전체 연령은 null, 상한 60은 60세 이상을 포함한다. 탈퇴 시 저장 필터가 삭제된다.
 - 그룹 상세 조회 시 사용자별 최근 조회 기록을 최대 30개 유지한다. 30일이 지난 기록은 상세 조회와 별개로 매분 최대 500개씩 정리한다.
 - [discover-recent-groups.yaml](discover-recent-groups.yaml)은 DISCOVER-001 최근 기록 조회·삭제의 모바일 연동 제안 계약이다.
