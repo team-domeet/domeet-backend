@@ -190,15 +190,11 @@ public class GroupService {
 		if (!interestIds.isEmpty() && interests.countActiveInterests(new HashSet<>(interestIds)) != interestIds.size()) {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
-		var regionSelection = discovery.resolveRegionSelection(regionCodes);
-		if (!regionSelection.valid()) {
-			throw new CustomException(ErrorCode.INVALID_REQUEST);
-		}
-		// 그룹명 검색은 저장된 지역 필터와 관계없이 전국에서 수행한다.
-		if (name != null) {
-			regionCodes = List.of();
-		}
-		String preferredRegionCode = name == null ? regionSelection.singleDongCode() : null;
+		var selection = DiscoverFilterService.normalizeRegions(regions, regionCodes);
+		// 전국 검색에서도 지정된 지역 코드의 유효성은 검사한다.
+		regionCodes = name == null ? selection.stream().map(RegionRepository.SelectionRow::getCode).toList() : List.of();
+		String preferredRegionCode = name == null && selection.size() == 1
+				&& "EUPMYEONDONG".equals(selection.getFirst().getLevel()) ? selection.getFirst().getCode() : null;
 		if (preferredRegionCode != null) {
 			var configuredAdjacent = regionAdjacency.adjacentRegionCodes(preferredRegionCode);
 			if (configuredAdjacent == null || configuredAdjacent.stream()

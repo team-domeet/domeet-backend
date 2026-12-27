@@ -28,6 +28,7 @@ public enum ErrorCode {
 	// Common
 	SIGNUP_PHOTO_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "가입 사진 저장소를 사용할 수 없습니다."),
 	SIGNUP_COMPLETION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "가입을 완료할 수 없습니다. 잠시 후 다시 시도해 주세요."),
+	REGION_NOT_FOUND(HttpStatus.NOT_FOUND, "해당 위치 또는 코드에 맞는 지역을 찾을 수 없습니다."),
 	INVALID_REQUEST(HttpStatus.BAD_REQUEST, "잘못된 요청입니다."),
 	NICKNAME_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "사용할 수 없는 닉네임입니다."),
 	PROFILE_SIGNUP_REQUIRED(HttpStatus.FORBIDDEN, "회원가입을 완료해 주세요."),

@@ -20,7 +20,7 @@ public class DatabaseRegionAdjacencyProvider implements RegionAdjacencyProvider 
 	@Override
 	public List<String> adjacentRegionCodes(String regionCode) {
 		var adjacent = discovery.findAdjacentRegionCodes(regionCode);
-		if (adjacent.isEmpty()) {
+		if (adjacent.isEmpty() && !discovery.hasBoundary(regionCode)) {
 			throw new CustomException(ErrorCode.GROUP_INTEGRATION_UNAVAILABLE);
 		}
 		return adjacent;

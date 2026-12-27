@@ -15,26 +15,17 @@ public class GroupDiscoveryRepository {
 		this.jdbc = jdbc;
 	}
 
-	public RegionSelection resolveRegionSelection(List<String> regionCodes) {
-		if (regionCodes.isEmpty()) {
-			return new RegionSelection(true, null);
-		}
-		var selected = jdbc.sql("SELECT code, level FROM regions WHERE code IN (:codes) AND is_active=true")
-				.param("codes", regionCodes).query((rs, rowNum) -> new RegionRow(rs.getString("code"), rs.getString("level"))).list();
-		if (selected.size() != regionCodes.size()) {
-			return new RegionSelection(false, null);
-		}
-		String singleDong = selected.size() == 1 && "EUPMYEONDONG".equals(selected.getFirst().level())
-				? selected.getFirst().code() : null;
-		return new RegionSelection(true, singleDong);
-	}
-
 	public List<String> findActiveDongCodes(List<String> codes) {
 		if (codes.isEmpty()) {
 			return List.of();
 		}
 		return jdbc.sql("SELECT code FROM regions WHERE code IN (:codes) AND is_active=true AND level='EUPMYEONDONG'")
 				.param("codes", codes).query(String.class).list();
+	}
+
+	public boolean hasBoundary(String code) {
+		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM region_boundaries WHERE code=:code)")
+				.param("code", code).query(Boolean.class).single();
 	}
 
 	public List<String> findAdjacentRegionCodes(String code) {
@@ -188,11 +179,5 @@ public class GroupDiscoveryRepository {
 	public record GroupCardRow(long id, String name, String profileImageKey, String regionCode, String regionName,
 			int memberCount, String interests, Instant createdAt, int sortPriority,
 			String description, Integer averageAge, List<String> memberProfileImageKeys) {
-	}
-
-	public record RegionRow(String code, String level) {
-	}
-
-	public record RegionSelection(boolean valid, String singleDongCode) {
 	}
 }
