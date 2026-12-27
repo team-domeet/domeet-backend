@@ -106,6 +106,33 @@ class GroupDiscoveryPostgresTests extends GroupTestSupport {
 	}
 
 	@Test
+	void showsOnlyThreeCurrentProfilePhotosAndSearchesNationwide() throws Exception {
+		long group = seedGroup(900000001);
+		jdbc.sql("UPDATE groups SET name='Home Preview',description='카드 소개' WHERE id=:id").param("id", group).update();
+		for (long id = 900000001; id <= 900000006; id++) {
+			if (id != 900000001) {
+				addMember(group, id);
+			}
+			seedProfile(id, "member" + (id - 900000000), "MALE");
+			jdbc.sql("UPDATE user_profiles SET profile_image_key=:key WHERE user_id=:id")
+					.param("key", "profile/" + id + ".jpg").param("id", id).update();
+		}
+		jdbc.sql("UPDATE group_members SET left_at=statement_timestamp(), leave_reason='LEFT' WHERE group_id=:id AND user_id=900000002")
+				.param("id", group).update();
+		String auth = "Bearer " + sessions.issue(900000007).accessToken();
+		mvc.perform(get("/api/v1/groups").param("name", "HOME preview").param("regionCode", "test-g34-neighbor")
+				.header("Authorization", auth)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.groups.length()").value(1))
+				.andExpect(jsonPath("$.groups[0].description").value("카드 소개"))
+				.andExpect(jsonPath("$.groups[0].memberCount").value(5))
+				.andExpect(jsonPath("$.groups[0].memberProfileImageKeys.length()").value(3))
+				.andExpect(jsonPath("$.groups[0].memberProfileImageKeys[0]").value("profile/900000001.jpg"))
+				.andExpect(jsonPath("$.groups[0].memberProfileImageKeys[1]").value("profile/900000003.jpg"))
+				.andExpect(jsonPath("$.groups[0].memberProfileImageKeys[2]").value("profile/900000004.jpg"))
+				.andExpect(jsonPath("$.groups[0].averageAge").doesNotExist());
+	}
+
+	@Test
 	void filtersAverageAgeWithoutRoundingAndExcludesUnknownAges() throws Exception {
 		long group = seedGroup(900000001);
 		long unknown = seedGroup(900000002);
@@ -125,7 +152,8 @@ class GroupDiscoveryPostgresTests extends GroupTestSupport {
 				.andExpect(jsonPath("$.groups.length()").value(0));
 		mvc.perform(get("/api/v1/groups").param("name", "Age filter test").param("minAge", "24").param("maxAge", "25")
 				.header("Authorization", authorization)).andExpect(status().isOk())
-				.andExpect(jsonPath("$.groups.length()").value(1)).andExpect(jsonPath("$.groups[0].id").value(group));
+				.andExpect(jsonPath("$.groups.length()").value(1)).andExpect(jsonPath("$.groups[0].id").value(group))
+				.andExpect(jsonPath("$.groups[0].averageAge").value(24));
 		mvc.perform(get("/api/v1/groups").param("name", "Age filter test").param("minAge", "19").param("maxAge", "60")
 				.header("Authorization", authorization)).andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(2));
 	}

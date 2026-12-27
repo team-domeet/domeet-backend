@@ -12,6 +12,10 @@ public final class NotificationResponse {
 	private NotificationResponse() {
 	}
 
+	@Schema(name = "NotificationUnreadStatus")
+	public record UnreadStatus(@Schema(description = "미만료 미확인 알림 존재 여부") boolean hasUnread) {
+	}
+
 	@Schema(name = "NotificationInboxPage")
 	public record InboxPage(
 			@Schema(description = "현재 계정의 알림 목록") List<InboxItem> notifications,

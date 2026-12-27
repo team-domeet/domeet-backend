@@ -3,6 +3,25 @@ info:
   title: 두밋 매칭 투표 시작·결과 앱 내 알림
   version: v1
 paths:
+  /api/v1/notifications/unread-status:
+    get:
+      operationId: getMyUnreadNotificationStatus
+      summary: 홈 미확인 알림 여부
+      security: [{accessBearer: []}]
+      responses:
+        '200':
+          description: 본인에게 발송한 미만료 알림 전체에서 읽지 않은 항목이 있는지 조회. 읽음 상태 유지.
+          headers:
+            Cache-Control: {schema: {type: string, example: no-store}}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hasUnread]
+                properties:
+                  hasUnread: {type: boolean}
+        '401': {description: 유효하지 않은 세션}
+        '403': {description: 이용 제한 계정}
   /api/v1/notifications:
     get:
       operationId: listMyNotifications

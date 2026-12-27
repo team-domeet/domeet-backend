@@ -197,7 +197,11 @@ public class GroupService {
 		if (!regionSelection.valid()) {
 			throw new CustomException(ErrorCode.INVALID_REQUEST);
 		}
-		String preferredRegionCode = regionSelection.singleDongCode();
+		// 그룹명 검색은 저장된 지역 필터와 관계없이 전국에서 수행한다.
+		if (name != null) {
+			regionCodes = List.of();
+		}
+		String preferredRegionCode = name == null ? regionSelection.singleDongCode() : null;
 		if (preferredRegionCode != null) {
 			var configuredAdjacent = regionAdjacency.adjacentRegionCodes(preferredRegionCode);
 			if (configuredAdjacent == null || configuredAdjacent.stream()
@@ -219,7 +223,8 @@ public class GroupService {
 		boolean hasNext = rows.size() > 20;
 		var visible = rows.stream().limit(20).toList();
 		var cards = visible.stream().map(row -> new GroupCard(row.id(), row.name(), row.profileImageKey(),
-				new RegionDetail(row.regionCode(), row.regionName()), row.memberCount(), parseInterests(row.interests()))).toList();
+				new RegionDetail(row.regionCode(), row.regionName()), row.memberCount(), parseInterests(row.interests()),
+				row.description(), row.averageAge(), row.memberProfileImageKeys())).toList();
 		String next = hasNext ? encodeCursor(visible.getLast()) : null;
 		return new GroupPage(cards, next);
 	}
@@ -448,7 +453,7 @@ public class GroupService {
 	}
 
 	public record GroupCard(long id, String name, String profileImageKey, RegionDetail region, int memberCount,
-			List<InterestDetail> interests) {
+			List<InterestDetail> interests, String description, Integer averageAge, List<String> memberProfileImageKeys) {
 	}
 
 	public record GroupPage(List<GroupCard> groups, String nextCursor) {

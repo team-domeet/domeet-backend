@@ -41,3 +41,11 @@
 - 카카오 연결 해제 설정을 활성화한 뒤 테스트 계정으로 탈퇴 및 재동의를 확인한다. 외부 호출 실패 시 탈퇴 트랜잭션을 롤백하고 재시도하며, 이미 연결이 끊긴 응답은 성공으로 처리한다. 개발 환경에서는 기본 비활성화한다. [카카오 연결 끊기](https://developers.kakao.com/docs/ko/kakaologin/rest-api#unlink)
 - Google Android 탈퇴는 서버가 응답으로 반환한 본인 계정 식별자를 통해 기기 SDK에서 권한을 철회한다. 기기에 계정 정보가 없거나 철회가 실패하면 Google 계정 관리에서 마무리할 수 있도록 안내한다. 운영 Android 기기에서 연결된 Google 계정의 철회 및 재동의를 검증한다. [Google AuthorizationClient](https://developers.google.com/android/reference/com/google/android/gms/auth/api/identity/AuthorizationClient)
 - Apple 로그인 및 iOS 푸시는 별도 출시 검증 범위다.
+
+### 홈 탐색 배포 확인 (#254)
+
+- 그룹 노출 제한 연동(#239) 전에는 일반 프로필에서 목록 조회가 503으로 차단된다. 운영 환경에서 group-mock을 사용하지 않는다.
+- V47의 region_adjacencies에는 검증된 직접 인접 읍면동 코드만 작은 코드, 큰 코드 순서로 한 번 등록한다. 구역 변경 시 양쪽 활성 상태와 경계를 재검증하고 같은 트랜잭션에서 관계를 갱신한다.
+- 단일 동 선택 시 인접 데이터가 없거나 비활성 코드가 포함되면 503으로 응답한다. 실제 경계 데이터 공급과 인접 지역이 없는 섬의 처리 기준은 #241에서 확인한다.
+
+로컬 목록 검증에만 Spring 프로필 `group-mock`과 `domeet.group.mock.discovery-allow-all=true`를 함께 사용한다. 단일 동 필터는 같은 프로필에서 `domeet.group.mock.adjacency-fixtures=선택동코드=인접동코드1,인접동코드2`를 지정한다. 실제 활성 코드를 사용하고, 인접 지역이 없는 테스트 동은 `선택동코드=`로 지정한다. 이 프로필은 다른 그룹 연동도 모의 처리하므로 운영 배포에서 제외한다.

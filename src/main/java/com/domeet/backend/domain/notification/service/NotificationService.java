@@ -158,6 +158,12 @@ public class NotificationService {
 	}
 
 	@Transactional(readOnly = true)
+	public boolean hasUnread(String authorization) {
+		long userId = sessions.requireActiveMember(authorization);
+		return inbox.existsByUserIdAndReadAtIsNullAndExpiresAtAfter(userId, clock.statementTime());
+	}
+
+	@Transactional(readOnly = true)
 	public InboxPage listInbox(String authorization, Long beforeId) {
 		long userId = sessions.requireActiveMember(authorization);
 		if (beforeId != null && beforeId <= 0) {

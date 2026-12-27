@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface InboxNotificationRepository extends JpaRepository<InboxNotification, Long> {
+	boolean existsByUserIdAndReadAtIsNullAndExpiresAtAfter(long userId, Instant now);
+
 	// Materialize the locked batch so the delete cannot reevaluate its limit during execution.
 	@Modifying(flushAutomatically = true)
 	@Query(value = """

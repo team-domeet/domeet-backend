@@ -75,6 +75,9 @@ public final class GroupResponse {
 			@Schema(description = "그룹 사진 키", nullable = true) String profileImageKey,
 			@Schema(description = "지역") Region region,
 			@Schema(description = "활성 멤버 수") int memberCount,
-			@Schema(description = "관심사") List<Interest> interests) {
+			@Schema(description = "관심사") List<Interest> interests,
+			@Schema(description = "그룹 소개", nullable = true) String description,
+			@Schema(description = "활성 멤버 평균 연 나이 소수점 버림. 계산 불가 시 null", nullable = true) Integer averageAge,
+			@Schema(description = "가입 순서 기준 멤버 사진 키 최대 3개") List<String> memberProfileImageKeys) {
 	}
 }
