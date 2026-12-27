@@ -28,6 +28,12 @@ public class AdminController implements AdminApi {
 	}
 
 	@Override
+	public ResponseEntity<Void> setDiscoveryVisibility(String authorization, long groupId, AdminRequest.DiscoveryVisibility request) {
+		operators.setDiscoveryHidden(authorization, groupId, request.hidden());
+		return ResponseEntity.noContent().build();
+	}
+
+	@Override
 	public ResponseEntity<AdminResponse.OperatorSession> readOperatorSession(String authorization) {
 		var session = operators.session(authorization);
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new AdminResponse.OperatorSession(session.id(), session.role()));

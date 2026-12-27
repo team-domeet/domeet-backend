@@ -55,7 +55,7 @@ class OpenApiTests {
 				"/api/v1/users/me/sanctions/{sanctionId}/appeal-identity-verifications",
 				"/api/v1/users/me/sanctions/{sanctionId}/appeals",
 				"/api/v1/admin/sanction-appeals",
-				"/api/v1/admin/session", "/api/v1/admin/sanction-appeals/{appealId}",
+				"/api/v1/admin/groups/{groupId}/discovery-visibility", "/api/v1/admin/session", "/api/v1/admin/sanction-appeals/{appealId}",
 				"/api/v1/admin/sanction-appeals/{appealId}/extensions",
 				"/api/v1/admin/sanction-appeals/{appealId}/decisions",
 				"/api/v1/admin/sanction-appeals/{appealId}/attachment",

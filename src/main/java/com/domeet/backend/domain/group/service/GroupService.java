@@ -51,7 +51,6 @@ public class GroupService {
 	private final GroupRepository groups;
 	private final FavoriteGroupRepository favorites;
 	private final GroupDiscoveryRepository discovery;
-	private final GroupDiscoveryVisibility discoveryVisibility;
 	private final RegionAdjacencyProvider regionAdjacency;
 	private final GroupMemberRepository members;
 	private final RegionRepository regions;
@@ -68,7 +67,7 @@ public class GroupService {
 
 	public GroupService(LoginSessionService sessions, ProfileAccess profileAccess, UserRepository users, GroupRepository groups,
 			FavoriteGroupRepository favorites,
-			GroupDiscoveryRepository discovery, GroupDiscoveryVisibility discoveryVisibility,
+			GroupDiscoveryRepository discovery,
 			RegionAdjacencyProvider regionAdjacency, GroupMemberRepository members,
 			RegionRepository regions, InterestRepository interests,
 			GroupCreationEligibility eligibility, GroupPhotoAccess photos, GroupPhotoStorage groupPhotos,
@@ -81,7 +80,6 @@ public class GroupService {
 		this.groups = groups;
 		this.favorites = favorites;
 		this.discovery = discovery;
-		this.discoveryVisibility = discoveryVisibility;
 		this.regionAdjacency = regionAdjacency;
 		this.members = members;
 		this.regions = regions;
@@ -172,7 +170,6 @@ public class GroupService {
 	public GroupPage list(String authorization, String name, List<String> regionCodes, String gender,
 			List<Short> interestIds, Short minAge, Short maxAge, String cursorValue) {
 		sessions.requireActiveMember(authorization);
-		discoveryVisibility.requireAvailable();
 		DiscoverFilterService.validateAge(minAge, maxAge);
 		boolean allAges = minAge != null && minAge == 19 && maxAge == 60;
 		regionCodes = regionCodes == null ? List.of() : regionCodes.stream().distinct().toList();

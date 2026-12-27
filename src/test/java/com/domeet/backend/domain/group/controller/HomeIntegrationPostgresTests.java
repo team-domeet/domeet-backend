@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -25,9 +26,13 @@ class HomeIntegrationPostgresTests extends GroupTestSupport {
 	RegionAdjacencyProvider adjacency;
 
 	@Test
-	void requiresVisibilityIntegrationAndResolvesBothDirectionsOfOneBoundary() throws Exception {
+	void listsGroupsWithoutMockAndResolvesBothDirectionsOfOneBoundary() throws Exception {
 		String auth = "Bearer " + sessions.issue(900000001).accessToken();
-		mvc.perform(get("/api/v1/groups").header("Authorization", auth)).andExpect(status().isServiceUnavailable())
+		long groupId = seedGroup(900000002);
+		mvc.perform(get("/api/v1/groups").header("Authorization", auth)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.groups[0].id").value(groupId));
+		mvc.perform(get("/api/v1/groups").param("regionCode", "test-g34-dong").header("Authorization", auth))
+				.andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.code").value("GROUP_INTEGRATION_UNAVAILABLE"));
 		assertEquals(ErrorCode.GROUP_INTEGRATION_UNAVAILABLE,
 				assertThrows(CustomException.class, () -> adjacency.adjacentRegionCodes("test-g34-dong")).getErrorCode());
@@ -35,6 +40,43 @@ class HomeIntegrationPostgresTests extends GroupTestSupport {
 		jdbc.sql("INSERT INTO region_adjacencies VALUES ('test-g34-dong','test-g34-zz')").update();
 		assertEquals(List.of("test-g34-zz"), adjacency.adjacentRegionCodes("test-g34-dong"));
 		assertEquals(List.of("test-g34-dong"), adjacency.adjacentRegionCodes("test-g34-zz"));
+	}
+
+	@Test
+	void onlyActiveOperatorsCanHideAndRestoreAnActiveGroup() throws Exception {
+		long group = seedGroup(900000001);
+		String path = "/api/v1/admin/groups/{groupId}/discovery-visibility";
+		String owner = "Bearer " + sessions.issue(900000001).accessToken();
+		String operator = "Bearer " + sessions.issue(900000002).accessToken();
+		jdbc.sql("INSERT INTO admin_accounts(user_id, role, is_active) VALUES (900000002,'ADMIN',false)").update();
+		String hide = "{\"hidden\":true}";
+		mvc.perform(put(path, group).contentType("application/json").content(hide)).andExpect(status().isUnauthorized());
+		for (String auth : List.of(owner, operator)) {
+			mvc.perform(put(path, group).header("Authorization", auth).contentType("application/json").content(hide))
+					.andExpect(status().isForbidden());
+		}
+		jdbc.sql("UPDATE admin_accounts SET is_active=true WHERE user_id=900000002").update();
+		mvc.perform(put(path, group).header("Authorization", operator).contentType("application/json").content("{}"))
+				.andExpect(status().isBadRequest());
+		for (int attempt = 0; attempt < 2; attempt++) {
+			mvc.perform(put(path, group).header("Authorization", operator).contentType("application/json").content(hide))
+					.andExpect(status().isNoContent());
+		}
+		mvc.perform(get("/api/v1/groups").header("Authorization", owner)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.groups.length()").value(0));
+		String name = jdbc.sql("SELECT name FROM groups WHERE id=:id").param("id", group).query(String.class).single();
+		mvc.perform(get("/api/v1/groups").header("Authorization", owner).param("name", name))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(0));
+		mvc.perform(put(path, group).header("Authorization", operator).contentType("application/json").content("{\"hidden\":false}"))
+				.andExpect(status().isNoContent());
+		mvc.perform(get("/api/v1/groups").header("Authorization", owner).param("name", name))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.groups[0].id").value(group));
+		assertEquals(List.of("HIDE_GROUP_FROM_DISCOVERY", "RESTORE_GROUP_TO_DISCOVERY"), jdbc.sql("""
+				SELECT action FROM admin_audit_logs WHERE target_id=:id AND target_type='GROUP' ORDER BY id
+				""").param("id", group).query(String.class).list());
+		jdbc.sql("UPDATE groups SET status='DISBANDED',disbanded_at=now() WHERE id=:id").param("id", group).update();
+		mvc.perform(put(path, group).header("Authorization", operator).contentType("application/json").content(hide))
+				.andExpect(status().isNotFound());
 	}
 
 	@Test

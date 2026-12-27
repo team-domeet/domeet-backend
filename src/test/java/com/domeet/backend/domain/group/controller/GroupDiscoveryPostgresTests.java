@@ -24,7 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {"domeet.group.mock.allowed-user-ids=900000001,900000002", "domeet.group.mock.discovery-allow-all=true",
+@SpringBootTest(properties = {"domeet.group.mock.allowed-user-ids=900000001,900000002",
 		"domeet.group.mock.adjacency-fixtures=test-g34-dong=test-g34-neighbor"})
 @AutoConfigureMockMvc
 @ActiveProfiles("group-mock")
@@ -270,13 +270,14 @@ class GroupDiscoveryPostgresTests extends GroupTestSupport {
 	@Test
 	void returnsAtMostTwentyGroupsAndProvidesNextCursor() throws Exception {
 		var groupIds = new java.util.ArrayList<Long>();
-		for (int i = 0; i < 21; i++) {
+		for (int i = 0; i < 22; i++) {
 			groupIds.add(seedGroup(900000001 + (i % 2)));
 		}
 		jdbc.sql("UPDATE groups SET created_at='2026-01-03T00:00:00Z' WHERE id IN (:ids)").param("ids", groupIds).update();
 		for (long groupId : groupIds) {
 			jdbc.sql("INSERT INTO group_interests(group_id,interest_id) VALUES (:id,31006)").param("id", groupId).update();
 		}
+		jdbc.sql("UPDATE groups SET discovery_hidden=true WHERE id=:id").param("id", groupIds.get(1)).update();
 		String authorization = "Bearer " + sessions.issue(900000003).accessToken();
 		var page = mvc.perform(get("/api/v1/groups").param("interestIds", "31006").header("Authorization", authorization))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.groups.length()").value(20))

@@ -10,6 +10,10 @@ import jakarta.validation.constraints.Size;
 import java.util.UUID;
 
 public final class AdminRequest {
+	@Schema(name = "AdminGroupDiscoveryVisibilityRequest")
+	public record DiscoveryVisibility(@Schema(description = "홈 목록 및 검색 숨김 여부") @NotNull Boolean hidden) {
+	}
+
 	private AdminRequest() {
 	}
 

@@ -3,6 +3,29 @@ info:
   title: 두밋 운영자 관리 조회
   version: v1
 paths:
+  /api/v1/admin/groups/{groupId}/discovery-visibility:
+    put:
+      operationId: setDiscoveryVisibility
+      summary: 활성 그룹의 홈 목록 및 검색 노출 관리
+      description: 활성 운영자 전용. 동일 상태 요청은 변경 이력을 중복 기록하지 않는다. 그룹 해산과 멤버십에 영향을 주지 않는다.
+      security: [{accessBearer: []}]
+      parameters:
+        - {in: path, name: groupId, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hidden]
+              properties:
+                hidden: {type: boolean, description: true로 숨김, false로 복원}
+      responses:
+        '204': {description: 적용 완료}
+        '400': {description: 그룹 ID 또는 숨김 여부 오류}
+        '401': {description: 인증 실패}
+        '403': {description: 운영자 권한 없음 또는 이용 제한}
+        '404': {description: 활성 그룹 없음}
   /api/v1/admin/session:
     get:
       operationId: readOperatorSession
