@@ -88,7 +88,7 @@ public class GroupDiscoveryRepository {
 					FROM group_interests gi JOIN interests i ON i.id=gi.interest_id AND i.is_active=true
 					WHERE gi.group_id=g.id
 				) interest_data ON TRUE
-				WHERE g.status='ACTIVE'
+				WHERE g.status='ACTIVE' AND g.discovery_hidden=false
 				""");
 		if (name != null && !name.isBlank()) {
 			sql.append(" AND position(lower(:name) in lower(g.name)) > 0");

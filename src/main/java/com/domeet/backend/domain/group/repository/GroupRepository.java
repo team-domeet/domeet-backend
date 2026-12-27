@@ -41,6 +41,13 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
 		Instant getViewedAt();
 	}
 
+	@Modifying
+	@Query(value = """
+			INSERT INTO admin_audit_logs(admin_id, action, target_type, target_id, created_at)
+			VALUES (:adminId, :action, 'GROUP', :groupId, statement_timestamp())
+			""", nativeQuery = true)
+	void auditDiscoveryChange(long adminId, long groupId, String action);
+
 	long countByLeaderUserIdAndStatus(long userId, GroupStatus status);
 
 	boolean existsByIdAndStatus(long id, GroupStatus status);

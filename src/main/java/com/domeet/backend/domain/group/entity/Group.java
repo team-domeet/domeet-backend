@@ -43,6 +43,8 @@ public class Group extends BaseTimeEntity {
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 20)
 	private GroupStatus status;
+	@Column(name = "discovery_hidden", nullable = false)
+	private boolean discoveryHidden;
 	@Column(name = "disbanded_at")
 	private Instant disbandedAt;
 	@Column(name = "creation_request_id", nullable = false, updatable = false)
@@ -88,6 +90,14 @@ public class Group extends BaseTimeEntity {
 	public void vacateLeadership() {
 		leaderUserId = null;
 		actingLeaderUserId = null;
+	}
+
+	public boolean changeDiscoveryHidden(boolean hidden) {
+		if (discoveryHidden == hidden) {
+			return false;
+		}
+		discoveryHidden = hidden;
+		return true;
 	}
 
 	public boolean isActive() {

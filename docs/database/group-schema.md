@@ -79,3 +79,9 @@ GROUP-008은 V7에 이미 있는 groups.status=DISBANDED와 disbanded_at을 재�
 ## 지난 매칭 투표 조회 인덱스
 
 기존 V22 인덱스 이력만 적용된 개발 DB에서는 새 V22 채팅 마이그레이션과 checksum 충돌이 발생한다. 해당 DB는 V22 이력과 실제 스키마를 확인하고 백업한 뒤 최신 migration 파일로 Flyway `repair`를 실행한다. 이어 V23을 적용하면 이미 존재하는 투표 인덱스는 유지하고 누락된 채팅 컬럼·제약을 보완한다.
+
+## DISCOVER-001 홈 노출 관리 (#256)
+
+- V48에서 groups.discovery_hidden BOOLEAN NOT NULL DEFAULT FALSE 추가. 기존 및 신규 그룹은 기본 공개하며 ACTIVE 상태와 공개 여부를 동시에 검사한다.
+- 운영자의 홈 숨김은 홈 목록과 전국 그룹명 검색에만 적용한다. 해산·멤버십·관심 기록·초대 상태는 별개다.
+- 실제 변경 시 admin_audit_logs에 대상 GROUP, 운영자, HIDE_GROUP_FROM_DISCOVERY 또는 RESTORE_GROUP_TO_DISCOVERY, 변경 시각을 같은 트랜잭션으로 기록한다.
