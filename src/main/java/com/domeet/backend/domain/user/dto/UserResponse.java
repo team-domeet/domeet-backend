@@ -5,6 +5,12 @@ import java.util.List;
 
 public final class UserResponse {
 
+	@Schema(name = "MyProfileVisibilityResponse")
+	public record Visibility(
+			@Schema(description = "연 나이 공개 여부") boolean agePublic,
+			@Schema(description = "성별 공개 여부") boolean genderPublic) {
+	}
+
 	@Schema(name = "UploadedMyProfilePhotoResponse")
 	public record UploadedPhoto(@Schema(description = "프로필 저장에 사용할 사진 ID") java.util.UUID photoId) {
 	}

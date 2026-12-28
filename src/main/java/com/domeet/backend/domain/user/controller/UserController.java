@@ -32,6 +32,21 @@ public class UserController implements UserApi {
 	}
 
 	@Override
+	public ResponseEntity<UserResponse.Visibility> getMyProfileVisibility(String authorization) {
+		return visibilityResponse(users.getVisibility(access.requireProfileMember(authorization)));
+	}
+
+	@Override
+	public ResponseEntity<UserResponse.Visibility> updateMyProfileVisibility(String authorization, UserRequest.Visibility request) {
+		return visibilityResponse(updates.updateVisibility(authorization, request.agePublic(), request.genderPublic()));
+	}
+
+	private ResponseEntity<UserResponse.Visibility> visibilityResponse(UserService.Visibility visibility) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new UserResponse.Visibility(visibility.agePublic(), visibility.genderPublic()));
+	}
+
+	@Override
 	public ResponseEntity<UserResponse.ProfileOptions> getProfileOptions() {
 		var options = users.getProfileOptions();
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new UserResponse.ProfileOptions(

@@ -22,6 +22,8 @@ public class UserProfile {
 	private String nickname;
 	private String profileImageKey;
 	private String gender;
+	private boolean agePublic;
+	private boolean genderPublic;
 	private String regionCode;
 	private String bio;
 	private Instant updatedAt;
@@ -48,6 +50,20 @@ public class UserProfile {
 
 	public boolean hasInterests(Set<Short> submitted) {
 		return interests.equals(submitted);
+	}
+
+	public boolean isAgePublic() {
+		return agePublic;
+	}
+
+	public boolean isGenderPublic() {
+		return genderPublic;
+	}
+
+	public void changeVisibility(boolean agePublic, boolean genderPublic, Instant now) {
+		this.agePublic = agePublic;
+		this.genderPublic = genderPublic;
+		this.updatedAt = now;
 	}
 
 	public void replacePhoto(String imageKey) {

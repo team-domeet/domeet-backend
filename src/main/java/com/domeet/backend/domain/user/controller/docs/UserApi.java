@@ -26,6 +26,23 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RequestMapping("/api/v1/users")
 public interface UserApi {
+	@Operation(operationId = "getMyProfileVisibility", summary = "내 나이·성별 공개 설정 조회",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "200", description = "본인 공개 설정. 기본값 모두 비공개")
+	@GetMapping("/me/profile/visibility")
+	ResponseEntity<UserResponse.Visibility> getMyProfileVisibility(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
+
+	@Operation(operationId = "updateMyProfileVisibility", summary = "내 나이·성별 공개 설정 변경",
+			description = "모든 그룹의 구성원 공개 프로필에 적용. 두 항목을 모두 지정한다.",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "200", description = "저장한 공개 설정")
+	@ApiResponse(responseCode = "400", description = "필수 설정 누락 또는 잘못된 입력")
+	@PutMapping("/me/profile/visibility")
+	ResponseEntity<UserResponse.Visibility> updateMyProfileVisibility(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Valid @RequestBody UserRequest.Visibility request);
+
 	@Operation(operationId = "getMyProfilePhoto", summary = "내 프로필 사진 조회",
 			security = @SecurityRequirement(name = "accessBearer"))
 	@ApiResponse(responseCode = "200", description = "현재 프로필 JPEG 사진",
