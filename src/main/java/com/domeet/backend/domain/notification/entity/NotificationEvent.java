@@ -23,6 +23,12 @@ public class NotificationEvent {
 	protected NotificationEvent() {
 	}
 
+	public static NotificationEvent forGroupChange(long matchId, long groupId, Instant at) {
+		var event = forMatch(matchId, NotificationType.MATCH_GROUP_UPDATED, at);
+		event.eventKey += ":" + groupId + ":" + at;
+		return event;
+	}
+
 	public static NotificationEvent forMatch(long matchId, NotificationType type, Instant at) {
 		return create(type, "MATCH_REQUEST", matchId, at);
 	}
@@ -36,6 +42,10 @@ public class NotificationEvent {
 		event.createdAt = at;
 		event.processedAt = at;
 		return event;
+	}
+
+	public String getEventKey() {
+		return eventKey;
 	}
 
 	public long getId() {

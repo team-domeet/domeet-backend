@@ -23,6 +23,15 @@ import org.springframework.web.bind.annotation.RequestHeader;
 
 @Tag(name = "그룹 탈퇴·위임")
 public interface GroupDepartureApi {
+	@GetMapping("/api/v1/groups/{groupId}/management")
+	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "getGroupManagement", summary = "소속 그룹 관리 권한과 위임 후보 조회")
+	@ApiResponse(responseCode = "200", description = "현재 본인 권한과 위임 후보")
+	@ApiResponse(responseCode = "404", description = "활성 그룹 또는 소속 없음")
+	ResponseEntity<GroupDepartureResponse.Management> management(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable("groupId") long groupId);
+
 
 	@GetMapping("/api/v1/groups/{groupId}/leadership-delegations/pending")
 	@SecurityRequirement(name = "accessBearer")

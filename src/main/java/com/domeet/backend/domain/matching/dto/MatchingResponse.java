@@ -54,6 +54,8 @@ public final class MatchingResponse {
 	@Schema(name = "MatchVoteGroupStatus")
 	public record VoteGroupStatus(
 			@Schema(description = "그룹 ID", requiredMode = Schema.RequiredMode.REQUIRED) long groupId,
+			@Schema(description = "활성 그룹의 현재 이름. 해체 시 없음", nullable = true) String groupName,
+			@Schema(description = "활성 그룹의 현재 소개", nullable = true) String groupDescription,
 			@Schema(description = "현재 유효 투표자 수", requiredMode = Schema.RequiredMode.REQUIRED) long eligibleVoterCount,
 			@Schema(description = "찬성 수", requiredMode = Schema.RequiredMode.REQUIRED) long approveCount,
 			@Schema(description = "반대 수", requiredMode = Schema.RequiredMode.REQUIRED) long rejectCount,

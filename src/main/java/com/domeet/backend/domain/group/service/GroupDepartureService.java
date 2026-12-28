@@ -50,6 +50,26 @@ public class GroupDepartureService {
 		this.leadership = leadership;
 	}
 
+	public record Management(boolean canManage, boolean isLeader, long memberCount, List<Candidate> candidates) {}
+	public record Candidate(long userId, String nickname) {}
+
+	@Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+	public Management management(String authorization, long groupId) {
+		long userId = sessions.requireActiveMember(authorization);
+		var group = groups.findById(groupId).filter(Group::isActive)
+				.orElseThrow(() -> new CustomException(ErrorCode.GROUP_NOT_FOUND));
+		var roster = members.findManagementMembers(groupId, UserStatus.ACTIVE);
+		if (roster.stream().noneMatch(row -> row.getUserId() == userId)) {
+			throw new CustomException(ErrorCode.GROUP_NOT_FOUND);
+		}
+		boolean leader = group.isRegularLeader(userId);
+		boolean canManage = leader || java.util.Objects.equals(
+				leadership.effectiveActingLeader(group, clock.statementTime()), userId);
+		var candidates = roster.stream().filter(row -> leader && row.getUserId() != userId)
+				.map(row -> new Candidate(row.getUserId(), row.getNickname())).toList();
+		return new Management(canManage, leader, roster.size(), candidates);
+	}
+
 	@Transactional
 	public void leave(String authorization, long groupId) {
 		long userId = sessions.requireActiveMember(authorization);

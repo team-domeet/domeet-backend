@@ -146,9 +146,22 @@ public class NotificationService {
 		recordMatchNotification(matchId, NotificationType.MATCH_EXPIRED, null, null, recipients, endedAt);
 	}
 
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void recordGroupChange(long matchId, long groupId, List<Long> recipients, Instant at) {
+		var event = NotificationEvent.forGroupChange(matchId, groupId, at);
+		if (!events.existsByEventKey(event.getEventKey())) {
+			deliverMatchNotification(event, NotificationType.MATCH_GROUP_UPDATED, "MATCH_REQUEST", matchId, recipients, at);
+		}
+	}
+
 	private void recordMatchNotification(long matchId, NotificationType type, String targetType,
 			Long targetId, List<Long> recipients, Instant occurredAt) {
-		var event = events.save(NotificationEvent.forMatch(matchId, type, occurredAt));
+		deliverMatchNotification(NotificationEvent.forMatch(matchId, type, occurredAt), type, targetType, targetId, recipients, occurredAt);
+	}
+
+	private void deliverMatchNotification(NotificationEvent source, NotificationType type, String targetType,
+			Long targetId, List<Long> recipients, Instant occurredAt) {
+		var event = events.save(source);
 		for (long userId : recipients) {
 			var notice = inbox.save(InboxNotification.create(userId, event.getId(), type, targetType, targetId, occurredAt));
 			if (pushEnabled && type != NotificationType.CHAT_ROOM_CLOSED) {

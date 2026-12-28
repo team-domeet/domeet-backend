@@ -53,7 +53,8 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | `GET /api/v1/users/me/discover-filter` | 계정별 마지막 적용 필터 조회 |
 | `PUT /api/v1/users/me/discover-filter` | 지역·성별·평균 연령·관심사 필터 저장 |
 | `GET /api/v1/users/me/discover-filter-options` | 활성 행정구역 계층 및 관심사 조회 |
-| `PUT /api/v1/groups/{groupId}` | GROUP-006 정식 또는 임시 그룹장의 전체 정보 수정. 투표 반영 adapter 연결 전에는 일반 환경 503 |
+| `PUT /api/v1/groups/{groupId}` | GROUP-006 정식·임시 그룹장 정보 수정 및 투표 참여자 알림 |
+| `GET /api/v1/groups/{groupId}/management` | 소속 멤버의 수정·초대 권한 및 정식 그룹장 위임 후보 |
 | `DELETE /api/v1/groups/{groupId}/members/me` | GROUP-007 일반 탈퇴·위임 및 GROUP-008 마지막 멤버 탈퇴 시 자동 해체 |
 | `/api/v1/groups/{groupId}/leadership-delegations/**` | 그룹장 위임 생성·대상 조회·수락·거절. 제안 API 계약으로 명세와 구현을 동기화 |
 | `POST /api/v1/groups/{groupId}/invitations` | 정식 또는 임시 그룹장의 7일 일회용 링크 발급. 32-byte base64url 토큰은 한 번만 반환하고 DB에는 SHA-256 해시만 저장 |
@@ -86,14 +87,14 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - [my-004.yaml](my-004.yaml)은 MY-004 본인 완료 투표 이력과 cursor 제안 계약이다. 타인의 개별 선택은 제외하며, 90일 정리·개인 투표 보존 기간은 미정 정책으로 구현하지 않았다.
 - [match-001.yaml](match-001.yaml)은 MATCH-001 신청과 양측 투표 시작의 제안 계약이다. 세부 경로·응답은 원본 API 명세에 없어 모바일 연동 전에 확인한다. 찬반 입력은 MATCH-002에서 연결한다.
 - [match-002.yaml](match-002.yaml)은 MATCH-002 최초 찬반 제출, MATCH-003 진행 중 투표 변경, MATCH-006 양측 그룹별 찬성 기준 성공 판정과 자격 변경 후 기준 재판정의 제안 계약이다. MATCH-008/MY-004 90일 이력 정리는 포함하지 않는다. 계정 정지 상태는 현재 UserStatus에 없어 별도 상태 도입 전까지 투표 제한에 반영할 수 없다.
-- [match-004.yaml](match-004.yaml)은 MATCH-004 그룹별 투표 현황 및 MATCH-005 잔여 시간 조회 제안 계약이다. 원본 API 명세에서 경로와 응답을 확인할 수 없어 모바일 연동 전 확인이 필요하며, 응답은 그룹별 합계·본인의 유효한 선택·DB 기준 잔여 초만 제공한다.
+- [match-004.yaml](match-004.yaml)은 MATCH-004 그룹별 투표 현황 및 MATCH-005 잔여 시간 조회 제안 계약이다. 원본 API 명세에서 경로와 응답을 확인할 수 없어 모바일 연동 전 확인이 필요하며, 응답은 활성 그룹별 최신 이름·소개, 그룹별 합계, 본인의 유효한 선택과 DB 기준 잔여 초를 제공한다.
 - [group-discover-001.yaml](group-discover-001.yaml)은 DISCOVER-001·002 홈 목록 계약이다. 전국 그룹명·활성 관심사명 통합검색, 소개·평균 연 나이(소수점 버림)·멤버 사진 키 최대 3개를 제공한다. 필터는 원래 평균으로 판정한다. 공개 활성 그룹만 제공한다. 단일 동 인접은 V47·V49·V50 기준이다. 이웃이 없는 섬은 선택 범위만 제공한다.
 - [지역 지도 API](regions.yaml) · DISCOVER-002 활성 지역 계층 및 부분 검색, 단건 GeoJSON, 좌표 역조회. [데이터 출처·갱신](../database/region-map.md) · [모바일 연동](../integration/region-map.md)
 - [discover-filter.yaml](discover-filter.yaml)은 DISCOVER-002의 계정별 마지막 적용값 저장 및 활성 선택 목록 계약이다. 전체 연령은 null, 상한 60은 60세 이상을 포함한다. 탈퇴 시 저장 필터가 삭제된다.
 - 그룹 상세 조회 시 사용자별 최근 조회 기록을 최대 30개 유지한다. 30일이 지난 기록은 상세 조회와 별개로 매분 최대 500개씩 정리한다.
 - [discover-recent-groups.yaml](discover-recent-groups.yaml)은 DISCOVER-001 최근 기록 조회·삭제의 모바일 연동 제안 계약이다.
-- [group-006.yaml](group-006.yaml)은 GROUP-006의 미정 API 경로·본문·응답을 제안한 계약이다. 투표 대상·표·마감은 변경하지 않으며 실제 알림 연동은 아직 없다.
-- [group-007.yaml](group-007.yaml)은 GROUP-007·008의 Notion API 계약이 없어 본인 탈퇴 API와 마지막 멤버 자동 해체 동작을 제안한 계약이다. 일반 탈퇴 시 채팅 접근 종료와 매칭 투표 자격 갱신은 모든 프로필에서 동작한다. 마지막 멤버의 자동 해체는 별도 해체 연동이 필요해 일반 프로필에서 503을 반환한다.
+- [GROUP-006](../openapi/group-006.yaml) 실제 변경이 있을 때 마감 전 진행 투표별로 양측 유효 참여자에게 MATCH_GROUP_UPDATED를 저장한다. 알림함에서 해당 투표로 이동하며 푸시 발송 전 자격·기한을 재검사한다. 표와 마감은 유지한다. 일반 프로필에서 알림 저장 실패 시 수정도 롤백한다.
+- [group-007.yaml](group-007.yaml)은 탈퇴·위임·마지막 멤버 해체와 본인 관리 권한 조회 계약이다.
 - [group-004.yaml](group-004.yaml)은 초대 발급·공개 미리보기·명시적 수락의 실제 구현 계약이다. 초대 토큰은 URL에서 자격 증명처럼 보호하고 접근 로그에 남기지 않는다. 일반 프로필은 활성 세션·제재 및 완료된 회원 프로필을 검증하고 그룹 가입과 채팅 참여 기록을 저장한다.
 - [auth-002.yaml](auth-002.yaml)은 Google·카카오 로그인과 카카오·Apple 로그인 시도 발급 계약을 포함한다. 카카오는 `DOMEET_KAKAO_CLIENT_ID`와 `domeet.auth.social-login-attempts-enabled=true` 설정이 필요하다. Apple 로그인 완료 연동은 후속 작업이다.
 - [auth-001.yaml](auth-001.yaml)은 현재 가입 검증 API의 계약이다. 관심사 제출 성공 시 회원을 활성화한다. 세션 발급은 기존 회원의 AUTH-002 로그인에서 수행한다.

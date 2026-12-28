@@ -56,7 +56,7 @@ public interface PushDeliveryRepository extends JpaRepository<PushDelivery, Long
 			    WHEN event.reference_type IN ('CHAT_PARTICIPATION', 'CHAT_MESSAGE') THEN room.match_request_id END
 			CROSS JOIN LATERAL (
 			    SELECT LEAST(n.created_at + interval '15 minutes', n.expires_at,
-			        CASE WHEN n.type IN ('MATCH_VOTING_STARTED', 'MATCH_VOTING_REMINDER')
+			        CASE WHEN n.type IN ('MATCH_VOTING_STARTED', 'MATCH_VOTING_REMINDER', 'MATCH_GROUP_UPDATED')
 			             THEN request.expires_at END) AS deadline
 			) lifetime
 			WHERE d.id = :id AND d.lease_id = :leaseId AND d.available_at > :now
@@ -91,7 +91,7 @@ public interface PushDeliveryRepository extends JpaRepository<PushDelivery, Long
 			      AND EXISTS (SELECT 1 FROM group_members member JOIN groups g ON g.id = member.group_id
 			          WHERE member.user_id = u.id AND member.left_at IS NULL AND g.status = 'ACTIVE'
 			            AND g.id IN (request.requester_group_id, request.target_group_id)))
-			    OR ((n.type = 'MATCH_VOTING_REMINDER' AND request.status = 'VOTING'
+			    OR ((n.type IN ('MATCH_VOTING_REMINDER', 'MATCH_GROUP_UPDATED') AND request.status = 'VOTING'
 			          OR n.type = 'MATCH_FAILED' AND request.status = 'FAILED' AND request.failure_reason = 'INSUFFICIENT_VOTERS'
 			          OR n.type = 'MATCH_EXPIRED' AND request.status = 'FAILED' AND request.failure_reason = 'EXPIRED')
 			      AND EXISTS (SELECT 1 FROM match_vote_eligibilities e

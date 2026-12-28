@@ -10,6 +10,19 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.Lock;
 
 public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> {
+	@Query("""
+			select m.userId as userId, p.nickname as nickname
+			from GroupMember m join User u on u.id=m.userId
+			left join UserProfile p on p.userId=m.userId
+			where m.groupId=:groupId and m.leftAt is null and u.status=:status
+			order by m.joinedAt, m.id
+			""")
+	List<ManagementMember> findManagementMembers(long groupId, UserStatus status);
+
+	interface ManagementMember {
+		long getUserId();
+		String getNickname();
+	}
 
 	@Query("""
 			select count(m) from GroupMember m, Group g

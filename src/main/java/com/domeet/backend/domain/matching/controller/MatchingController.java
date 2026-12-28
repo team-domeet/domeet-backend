@@ -56,7 +56,8 @@ public class MatchingController implements MatchingApi {
 	public ResponseEntity<MatchingResponse.VoteStatus> voteStatus(String authorization, long matchRequestId) {
 		var status = matchRequests.findVoteStatus(authorization, matchRequestId);
 		var groups = status.groups().stream()
-				.map(group -> new MatchingResponse.VoteGroupStatus(group.groupId(), group.eligibleVoterCount(),
+				.map(group -> new MatchingResponse.VoteGroupStatus(group.groupId(), group.groupName(), group.groupDescription(),
+						group.eligibleVoterCount(),
 						group.approveCount(), group.rejectCount(), group.pendingCount()))
 				.toList();
 		return ResponseEntity.ok()

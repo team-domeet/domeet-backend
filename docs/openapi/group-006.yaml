@@ -4,7 +4,7 @@ info:
   version: v1
   description: >-
     Notion API 명세에 GROUP-006 경로·본문·응답 계약이 없어 구현을 위한 제안 계약이다.
-    투표·알림 도메인의 실제 연동 전에는 group-mock에서 호출 요청만 기록하고 일반 환경은 503으로 실패한다.
+    일반 환경에서는 양쪽 유효 투표자에게 변경 안내를 발송한다. group-mock은 호출만 기록한다.
 servers:
   - url: http://localhost:8080
 paths:
@@ -62,7 +62,6 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '404': {$ref: '#/components/responses/NotFound'}
-        '503': {$ref: '#/components/responses/Unavailable'}
 components:
   securitySchemes:
     accessBearer:
@@ -77,11 +76,6 @@ components:
           schema: {$ref: '#/components/schemas/ErrorResponse'}
     NotFound:
       description: GROUP_NOT_FOUND
-      content:
-        application/json:
-          schema: {$ref: '#/components/schemas/ErrorResponse'}
-    Unavailable:
-      description: GROUP_INTEGRATION_UNAVAILABLE. 투표·알림 adapter가 연결되지 않음
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ErrorResponse'}

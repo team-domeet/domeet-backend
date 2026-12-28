@@ -137,7 +137,8 @@ public class MatchRequestService {
 			throw new CustomException(ErrorCode.MATCH_VOTE_FORBIDDEN);
 		}
 		var groups = voteGroups.findVoteStatus(matchRequestId, MatchVoteChoice.APPROVE, MatchVoteChoice.REJECT).stream()
-				.map(group -> new VoteGroupStatus(group.getGroupId(), group.getEligibleVoterCount(), group.getApproveCount(),
+				.map(group -> new VoteGroupStatus(group.getGroupId(), group.getGroupName(), group.getGroupDescription(),
+						group.getEligibleVoterCount(), group.getApproveCount(),
 						group.getRejectCount(), group.getEligibleVoterCount() - group.getApproveCount() - group.getRejectCount()))
 				.toList();
 		var myChoice = votes.findEligibleChoiceByMatchRequestIdAndUserId(matchRequestId, userId).orElse(null);
@@ -389,7 +390,8 @@ public class MatchRequestService {
 			List<VoteGroupStatus> groups) {
 	}
 
-	public record VoteGroupStatus(long groupId, long eligibleVoterCount, long approveCount, long rejectCount,
+	public record VoteGroupStatus(long groupId, String groupName, String groupDescription,
+			long eligibleVoterCount, long approveCount, long rejectCount,
 			long pendingCount) {
 	}
 
