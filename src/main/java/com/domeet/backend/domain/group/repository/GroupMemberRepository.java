@@ -99,6 +99,9 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 
 	@Query("""
 			select m.id as membershipId, p.nickname as nickname, p.profileImageKey as profileImageKey,
+				case when p.agePublic = true then u.birthYear else null end as publicBirthYear,
+				case when p.genderPublic = true then p.gender else null end as publicGender,
+				case when g.leaderUserId = m.userId then true else false end as groupLeader,
 				p.bio as bio, i.id as interestId, i.name as interestName
 			from GroupMember m
 			join Group g on g.id = m.groupId
@@ -114,6 +117,9 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
 
 	interface PublicProfileRow extends MemberDetailRow {
 		Long getMembershipId();
+		Short getPublicBirthYear();
+		String getPublicGender();
+		boolean getGroupLeader();
 		String getBio();
 		Short getInterestId();
 		String getInterestName();

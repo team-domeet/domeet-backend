@@ -96,7 +96,8 @@ public class GroupController implements GroupApi, GroupInvitationApi, GroupDepar
 	public ResponseEntity<GroupResponse.PublicProfiles> getPublicMemberProfiles(String authorization, long groupId) {
 		var profiles = groups.getPublicMemberProfiles(authorization, groupId).stream()
 				.map(profile -> new GroupResponse.PublicProfile(profile.nickname(), profile.profileImageKey(), profile.bio(),
-						profile.interests().stream().map(interest -> new GroupResponse.Interest(interest.id(), interest.name())).toList()))
+						profile.interests().stream().map(interest -> new GroupResponse.Interest(interest.id(), interest.name())).toList(),
+						profile.age(), profile.gender(), profile.isLeader()))
 				.toList();
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new GroupResponse.PublicProfiles(profiles));
 	}

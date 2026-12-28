@@ -81,8 +81,11 @@ components:
           items: {$ref: '#/components/schemas/GroupMemberPublicProfileResponse'}
     GroupMemberPublicProfileResponse:
       type: object
-      required: [nickname, profileImageKey, bio, interests]
+      required: [nickname, profileImageKey, bio, interests, isLeader]
       properties:
+        isLeader: {type: boolean, description: 조회한 그룹의 정식 그룹장 여부}
+        age: {type: integer, description: 한국 기준 연 나이. 비공개 또는 출생 연도 미등록 시 키 생략}
+        gender: {type: string, enum: [MALE, FEMALE], description: 비공개 시 키 생략}
         nickname: {type: string}
         profileImageKey: {type: string}
         bio: {type: [string, 'null']}

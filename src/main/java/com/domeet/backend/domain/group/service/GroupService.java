@@ -146,6 +146,7 @@ public class GroupService {
 		if (!groups.existsByIdAndStatus(groupId, GroupStatus.ACTIVE)) {
 			throw new CustomException(ErrorCode.GROUP_NOT_FOUND);
 		}
+		int year = clock.statementTime().atZone(java.time.ZoneId.of("Asia/Seoul")).getYear();
 		var rowsByMember = members.findPublicProfiles(groupId, UserStatus.ACTIVE).stream()
 				.collect(Collectors.groupingBy(GroupMemberRepository.PublicProfileRow::getMembershipId,
 						LinkedHashMap::new, Collectors.toList()));
@@ -153,7 +154,9 @@ public class GroupService {
 			var profile = rows.getFirst();
 			var profileInterests = rows.stream().filter(row -> row.getInterestId() != null)
 					.map(row -> new InterestDetail(row.getInterestId(), row.getInterestName())).toList();
-			return new PublicMemberProfile(profile.getNickname(), profile.getProfileImageKey(), profile.getBio(), profileInterests);
+			return new PublicMemberProfile(profile.getNickname(), profile.getProfileImageKey(), profile.getBio(),
+					profileInterests, profile.getPublicBirthYear() == null ? null : year - profile.getPublicBirthYear(),
+					profile.getPublicGender(), profile.getGroupLeader());
 		}).toList();
 	}
 
@@ -461,6 +464,7 @@ public class GroupService {
 	public record MemberDetail(String nickname, String profileImageKey) {
 	}
 
-	public record PublicMemberProfile(String nickname, String profileImageKey, String bio, List<InterestDetail> interests) {
+	public record PublicMemberProfile(String nickname, String profileImageKey, String bio,
+			List<InterestDetail> interests, Integer age, String gender, boolean isLeader) {
 	}
 }

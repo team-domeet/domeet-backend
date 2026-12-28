@@ -35,11 +35,25 @@ public class ProfileUpdateService {
 	}
 
 	@Transactional
-	public UUID uploadPhoto(String authorization, MultipartFile photo) {
+	public UserService.Visibility updateVisibility(String authorization, boolean agePublic, boolean genderPublic) {
+		long userId = lockProfileMember(authorization);
+		var profile = profiles.findById(userId).orElseThrow(() -> new CustomException(ErrorCode.USER_PROFILE_NOT_FOUND));
+		profile.changeVisibility(agePublic, genderPublic, clock.statementTime());
+		return new UserService.Visibility(profile.isAgePublic(), profile.isGenderPublic());
+	}
+
+	// 세션 폐기와 같은 회원 잠금을 잡은 뒤 인증 상태를 다시 확인한다.
+	private long lockProfileMember(String authorization) {
 		long userId = access.requireProfileMember(authorization);
 		users.lockById(userId).filter(user -> user.getStatus() == UserStatus.ACTIVE)
 				.orElseThrow(() -> new CustomException(ErrorCode.INVALID_ACCESS_TOKEN));
 		access.requireProfileMember(authorization);
+		return userId;
+	}
+
+	@Transactional
+	public UUID uploadPhoto(String authorization, MultipartFile photo) {
+		long userId = lockProfileMember(authorization);
 		if (!profiles.existsById(userId)) {
 			throw new CustomException(ErrorCode.USER_PROFILE_NOT_FOUND);
 		}
@@ -48,11 +62,7 @@ public class ProfileUpdateService {
 
 	@Transactional
 	public UserService.ProfileEditDetails update(String authorization, Details input) {
-		long userId = access.requireProfileMember(authorization);
-		// Revalidate under the member lock shared with session revocation.
-		users.lockById(userId).filter(user -> user.getStatus() == UserStatus.ACTIVE)
-				.orElseThrow(() -> new CustomException(ErrorCode.INVALID_ACCESS_TOKEN));
-		access.requireProfileMember(authorization);
+		long userId = lockProfileMember(authorization);
 		var profile = profiles.findById(userId).orElseThrow(() -> new CustomException(ErrorCode.USER_PROFILE_NOT_FOUND));
 		var interests = Set.copyOf(input.interestIds());
 		if (interests.size() != input.interestIds().size() || !profiles.isActiveNeighborhood(input.regionCode())

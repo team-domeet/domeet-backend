@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.group.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -15,7 +16,13 @@ public final class GroupResponse {
 			@Schema(description = "닉네임") String nickname,
 			@Schema(description = "프로필 사진 키") String profileImageKey,
 			@Schema(description = "자기소개", nullable = true) String bio,
-			@Schema(description = "관심사") List<Interest> interests) {
+			@Schema(description = "관심사") List<Interest> interests,
+			@Schema(description = "공개한 경우 한국 시간 기준 연 나이. 출생 연도 미확보 시 생략")
+			@JsonInclude(JsonInclude.Include.NON_NULL) Integer age,
+			@Schema(description = "공개한 경우에만 표시", allowableValues = {"MALE", "FEMALE"})
+			@JsonInclude(JsonInclude.Include.NON_NULL) String gender,
+			@Schema(description = "조회한 그룹의 정식 그룹장 여부", requiredMode = Schema.RequiredMode.REQUIRED)
+			@com.fasterxml.jackson.annotation.JsonProperty("isLeader") boolean isLeader) {
 	}
 
 	private GroupResponse() {

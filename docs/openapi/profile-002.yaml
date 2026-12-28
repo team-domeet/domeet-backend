@@ -3,6 +3,40 @@ info:
   title: PROFILE-002 내 프로필 수정 화면 초기값 조회
   version: 1.0.0
 paths:
+  /api/v1/users/me/profile/visibility:
+    get:
+      operationId: getMyProfileVisibility
+      summary: 본인 공개 설정 조회
+      security: [{accessBearer: []}]
+      responses:
+        '200': &visibilityResponse
+          description: 모든 그룹에 적용되는 본인 설정. 두 항목 모두 기본 비공개
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MyProfileVisibilityResponse'}
+        '401': {description: 인증 실패}
+        '403': {description: 가입 미완료 또는 접근 제한}
+        '404': {description: 프로필 없음}
+    put:
+      operationId: updateMyProfileVisibility
+      summary: 본인 공개 설정 전체 교체
+      description: 기존 프로필 수정 API는 공개 설정을 유지한다. 그룹 탐색의 집계 조건은 유지한다.
+      security: [{accessBearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateProfileVisibilityRequest'}
+            example: {agePublic: true, genderPublic: false}
+      responses:
+        '200': *visibilityResponse
+        '400': {description: 필수 필드 누락 또는 잘못된 입력}
+        '401': {description: 인증 실패}
+        '403': {description: 가입 미완료 또는 접근 제한}
+        '404': {description: 프로필 없음}
   /api/v1/users/me/profile/photos:
     post:
       operationId: uploadMyProfilePhoto
@@ -136,6 +170,14 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    UpdateProfileVisibilityRequest:
+      type: object
+      required: [agePublic, genderPublic]
+      properties:
+        agePublic: {type: boolean, description: 연 나이 공개}
+        genderPublic: {type: boolean, description: 성별 공개}
+    MyProfileVisibilityResponse:
+      $ref: '#/components/schemas/UpdateProfileVisibilityRequest'
     UploadedMyProfilePhotoResponse:
       type: object
       required: [photoId]

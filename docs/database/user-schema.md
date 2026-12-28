@@ -40,6 +40,7 @@ V6의 `user_sessions`는 사용자 FK, 세션 UUID, Refresh Token의 SHA-256 해
 
 ## 후속 구현 전에 조율할 사항
 
+- PROFILE-002·003 V51은 user_profiles에 age_public, gender_public을 추가한다. 기존 회원과 신규 회원 모두 각 열은 BOOLEAN NOT NULL DEFAULT FALSE다. 가입 시 동의나 기존 성별 입력으로 공개 설정을 변경하지 않는다. 연 나이는 한국 시간 기준 올해에서 users.birth_year를 빼서 계산한다. 리더는 groups.leader_user_id로 판정한다.
 - V5에서 `user_profiles`, `user_interests`, `interests`, `regions`를 추가한다. 가입 프로필 초안은 `signup_progress.draft_data`에 저장하고, 가입 완료 트랜잭션은 프로필·관심사를 저장한 뒤 사용자를 활성화하고 초안을 제거한다. V46은 가입 화면에서 사용하는 관심사 16개(ID 30001~30016)를 기본 등록하며 기존 ID의 설정은 보존한다. 지역 마스터 데이터는 별도로 공급한다.
 - 가입 미완료 정보의 만료 기준은 기능·기술 명세의 **마지막 진행 시점부터 30일**과 테이블 상세의 **최초 진행 시점부터 30일** 문구가 다르다. 현재 auth 동작을 바꾸기 전에 정책을 확인한다.
 - V4는 `users.verified_identity_key`에 UNIQUE 제약을 추가한다. 통과 시 출생 연도와 CI HMAC을 기록한다. 같은 CI의 새 검증에서 만료된 PENDING 예약을 발견하면 기존 식별값과 인증 기록 필드를 비워 예약을 해제한다. 탈퇴에 따른 식별값 처리는 탈퇴 설계에서 정한다.

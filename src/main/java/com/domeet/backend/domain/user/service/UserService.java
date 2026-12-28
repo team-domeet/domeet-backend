@@ -34,6 +34,15 @@ public class UserService {
 		return users.save(User.createPending()).getId();
 	}
 
+	public record Visibility(boolean agePublic, boolean genderPublic) {
+	}
+
+	@Transactional(readOnly = true)
+	public Visibility getVisibility(long userId) {
+		var profile = profiles.findById(userId).orElseThrow(() -> new CustomException(ErrorCode.USER_PROFILE_NOT_FOUND));
+		return new Visibility(profile.isAgePublic(), profile.isGenderPublic());
+	}
+
 	@Transactional(readOnly = true)
 	public Profile getProfile(long userId) {
 		return profileOf(profiles.findProfileDetails(userId));

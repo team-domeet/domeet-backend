@@ -69,7 +69,7 @@ public interface GroupApi {
 
 	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "getGroupMemberPublicProfiles", summary = "그룹 구성원 공개 프로필 조회",
-			description = "가입을 완료한 활성 회원은 소속 그룹과 관계없이 활성 그룹 구성원의 사진·닉네임·관심사·자기소개를 조회할 수 있습니다.")
+			description = "가입을 완료한 활성 회원은 소속 그룹과 관계없이 활성 그룹 구성원의 사진·닉네임·관심사·자기소개와 정식 그룹장 여부를 조회한다. 연 나이·성별은 본인이 공개한 항목만 키를 포함한다.")
 	@ApiResponse(responseCode = "200", description = "구성원 공개 프로필",
 			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
 			content = @Content(schema = @Schema(implementation = GroupResponse.PublicProfiles.class)))

@@ -13,6 +13,12 @@ public final class UserRequest {
 	private UserRequest() {
 	}
 
+	@Schema(name = "UpdateProfileVisibilityRequest")
+	public record Visibility(
+			@Schema(description = "그룹 구성원 프로필에서 연 나이 공개") @NotNull Boolean agePublic,
+			@Schema(description = "그룹 구성원 프로필에서 성별 공개") @NotNull Boolean genderPublic) {
+	}
+
 	@Schema(name = "UpdateMyProfileDetailsRequest")
 	public record UpdateProfileDetails(
 			@Schema(description = "닉네임", minLength = 2, maxLength = 12) @NotBlank @CodePointLength(min = 2, max = 12) String nickname,

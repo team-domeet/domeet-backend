@@ -21,6 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -93,11 +94,63 @@ class GroupDetailPostgresTests extends GroupTestSupport {
 				.andExpect(jsonPath("$.members[0].interests[0].id").value(31001))
 				.andReturn().getResponse();
 		var member = JsonMapper.shared().readTree(response.getContentAsString()).path("members").get(0);
-		assertEquals(Set.of("nickname", "profileImageKey", "bio", "interests"), fieldNames(member));
+		assertEquals(Set.of("nickname", "profileImageKey", "bio", "interests", "isLeader"), fieldNames(member));
 
 		mvc.perform(get(path, Long.MAX_VALUE).header("Authorization", authorization))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("GROUP_NOT_FOUND"));
+	}
+
+	@Test
+	void exposesOnlyOptedInFieldsAndUsesTheCurrentGroupLeader() throws Exception {
+		long groupId = createGroup(900000001);
+		seedProfile(900000001, "leader", "leader.jpg", "MALE", null);
+		seedProfile(900000002, "member", "member.jpg", "FEMALE", null);
+		addMember(groupId, 900000002);
+		jdbc.sql("UPDATE users SET birth_year=2000 WHERE id=900000001").update();
+		String owner = "Bearer " + sessions.issue(900000001).accessToken();
+		String viewer = "Bearer " + sessions.issue(900000003).accessToken();
+		String settings = "/api/v1/users/me/profile/visibility";
+		String path = "/api/v1/groups/{groupId}/member-profiles";
+		mvc.perform(get(settings)).andExpect(status().isUnauthorized());
+		mvc.perform(get(settings).header("Authorization", owner)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.agePublic").value(false)).andExpect(jsonPath("$.genderPublic").value(false));
+		mvc.perform(put(settings).header("Authorization", owner).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"agePublic\":true}")).andExpect(status().isBadRequest());
+		String both = "{\"agePublic\":true,\"genderPublic\":true}";
+		mvc.perform(put(settings).contentType(MediaType.APPLICATION_JSON).content(both))
+				.andExpect(status().isUnauthorized());
+		mvc.perform(put(settings).header("Authorization", owner).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"agePublic\":null,\"genderPublic\":true}")).andExpect(status().isBadRequest());
+		String member = "Bearer " + sessions.issue(900000002).accessToken();
+		mvc.perform(put(settings).header("Authorization", member).contentType(MediaType.APPLICATION_JSON)
+				.content(both)).andExpect(status().isOk());
+		mvc.perform(get(path, groupId).header("Authorization", viewer)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.members[1].age").doesNotHaveJsonPath())
+				.andExpect(jsonPath("$.members[1].gender").value("FEMALE"))
+				.andExpect(jsonPath("$.members[0].gender").doesNotHaveJsonPath());
+		mvc.perform(put(settings).header("Authorization", member).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"agePublic\":false,\"genderPublic\":false}")).andExpect(status().isOk());
+		int year = jdbc.sql("SELECT extract(year FROM statement_timestamp() AT TIME ZONE 'Asia/Seoul')::int")
+				.query(Integer.class).single();
+		for (boolean age : new boolean[]{true, false}) {
+			for (boolean gender : new boolean[]{true, false}) {
+				String body = "{\"agePublic\":" + age + ",\"genderPublic\":" + gender + "}";
+				mvc.perform(put(settings).header("Authorization", owner).contentType(MediaType.APPLICATION_JSON)
+						.content(body)).andExpect(status().isOk()).andExpect(content().json(body));
+				mvc.perform(get(settings).header("Authorization", owner)).andExpect(content().json(body));
+				var response = mvc.perform(get(path, groupId).header("Authorization", viewer))
+						.andExpect(status().isOk()).andExpect(jsonPath("$.members[0].isLeader").value(true))
+						.andExpect(jsonPath("$.members[1].isLeader").value(false))
+						.andExpect(jsonPath("$.members[1].gender").doesNotHaveJsonPath())
+						.andExpect(jsonPath("$.members[1].age").doesNotHaveJsonPath())
+						.andExpect(jsonPath("$.members[0].birthYear").doesNotHaveJsonPath());
+				response.andExpect(age ? jsonPath("$.members[0].age").value(year - 2000)
+						: jsonPath("$.members[0].age").doesNotHaveJsonPath());
+				response.andExpect(gender ? jsonPath("$.members[0].gender").value("MALE")
+						: jsonPath("$.members[0].gender").doesNotHaveJsonPath());
+			}
+		}
 	}
 
 	@Test
