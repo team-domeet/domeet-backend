@@ -72,7 +72,8 @@ class OpenApiTests {
 				"/api/v1/groups/photos", "/api/v1/groups/{groupId}/photo",
 				"/api/v1/groups/{groupId}/member-profiles", "/api/v1/groups/{groupId}/member-profile-photos",
 				"/api/v1/group-invitations/{token}/accept", "/api/v1/groups/{groupId}/members/me",
-				"/api/v1/groups/{groupId}/leadership-delegations", "/api/v1/groups/{groupId}/leadership-delegations/pending",
+				"/api/v1/groups/{groupId}/management", "/api/v1/groups/{groupId}/leadership-delegations",
+				"/api/v1/groups/{groupId}/leadership-delegations/pending",
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/accept",
 				"/api/v1/groups/{groupId}/leadership-delegations/{delegationId}/reject", "/api/v1/chat-rooms",
 				"/api/v1/users/me/favorite-groups", "/api/v1/users/me/favorite-groups/{groupId}", "/api/v1/users/me/groups",
@@ -164,7 +165,7 @@ class OpenApiTests {
 		for (String responseCode : Set.of("400", "401", "403", "404", "500")) {
 			assertEquals("no-store", matchVoteStatus.at("/responses/" + responseCode + "/headers/Cache-Control/schema/example").asString());
 		}
-		assertEquals(Set.of("groupId", "eligibleVoterCount", "approveCount", "rejectCount", "pendingCount"),
+		assertEquals(Set.of("groupId", "groupName", "groupDescription", "eligibleVoterCount", "approveCount", "rejectCount", "pendingCount"),
 				document.at("/components/schemas/MatchVoteGroupStatus/properties").propertyNames());
 		JsonNode myMatchVotes = document.at("/paths/" + pointer("/api/v1/users/me/match-votes") + "/get");
 		assertTrue(myMatchVotes.at("/security/0").has("accessBearer"));

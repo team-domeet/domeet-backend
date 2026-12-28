@@ -10,6 +10,36 @@ info:
 servers:
   - url: http://localhost:8080
 paths:
+  /api/v1/groups/{groupId}/management:
+    get:
+      operationId: getGroupManagement
+      summary: 내 그룹 관리 권한과 위임 후보
+      security: [{accessBearer: []}]
+      parameters:
+        - {name: groupId, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 현재 본인 권한. 모든 변경 요청에서 서버 재검증
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [canManage, isLeader, memberCount, candidates]
+                properties:
+                  canManage: {type: boolean, description: 정식 또는 임시 그룹장 수정 및 초대 가능}
+                  isLeader: {type: boolean, description: 위임 요청 가능한 정식 그룹장}
+                  memberCount: {type: integer, description: 활성 멤버 수}
+                  candidates:
+                    type: array
+                    description: 정식 그룹장에게만 본인을 제외한 활성 멤버 제공
+                    items:
+                      type: object
+                      required: [userId, nickname]
+                      properties:
+                        userId: {type: integer, format: int64}
+                        nickname: {type: [string, 'null']}
+        '401': {description: 인증 만료}
+        '404': {description: 비활성 그룹 또는 소속 없음}
   /api/v1/groups/{groupId}/members/me:
     delete:
       operationId: leaveGroup

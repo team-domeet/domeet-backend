@@ -137,7 +137,6 @@ public interface GroupApi {
 	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "403", description = "GROUP_UPDATE_FORBIDDEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "404", description = "존재하지 않거나 해체된 그룹", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-	@ApiResponse(responseCode = "503", description = "GROUP_INTEGRATION_UNAVAILABLE", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 	@PutMapping(value = "/api/v1/groups/{groupId}", consumes = MediaType.APPLICATION_JSON_VALUE)
 	ResponseEntity<GroupResponse.Detail> update(

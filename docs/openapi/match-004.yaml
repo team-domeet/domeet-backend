@@ -94,6 +94,8 @@ components:
       required: [groupId, eligibleVoterCount, approveCount, rejectCount, pendingCount]
       properties:
         groupId: {type: integer, format: int64}
+        groupName: {type: [string, 'null'], description: 현재 활성 그룹 이름. 해체 시 없음}
+        groupDescription: {type: [string, 'null'], description: 현재 활성 그룹 소개}
         eligibleVoterCount: {type: integer, format: int64}
         approveCount: {type: integer, format: int64}
         rejectCount: {type: integer, format: int64}

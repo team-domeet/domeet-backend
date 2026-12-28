@@ -126,6 +126,15 @@ public class GroupController implements GroupApi, GroupInvitationApi, GroupDepar
 	}
 
 	@Override
+	public ResponseEntity<GroupDepartureResponse.Management> management(String authorization, long groupId) {
+		var info = departures.management(authorization, groupId);
+		var candidates = info.candidates().stream()
+				.map(row -> new GroupDepartureResponse.Candidate(row.userId(), row.nickname())).toList();
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new GroupDepartureResponse.Management(info.canManage(), info.isLeader(), info.memberCount(), candidates));
+	}
+
+	@Override
 	public ResponseEntity<Void> leave(String authorization, long groupId) {
 		departures.leave(authorization, groupId);
 		return ResponseEntity.noContent().build();

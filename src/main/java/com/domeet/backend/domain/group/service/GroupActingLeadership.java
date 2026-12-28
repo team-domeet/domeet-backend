@@ -40,12 +40,19 @@ public class GroupActingLeadership {
 			fillVacantLeadership(group, now);
 			return;
 		}
+		group.assignActingLeader(effectiveActingLeader(group, now));
+	}
+
+	// 권한 미리보기는 그룹장을 새로 임명하지 않는다. 변경 요청은 잠금 아래 다시 검증한다.
+	public Long effectiveActingLeader(Group group, Instant now) {
 		var candidates = members.findActingLeadershipCandidates(group.getId(), now);
-		if (candidates.contains(group.getLeaderUserId())) {
-			group.assignActingLeader(null);
-		} else if (group.getActingLeaderUserId() == null || !candidates.contains(group.getActingLeaderUserId())) {
-			group.assignActingLeader(candidates.isEmpty() ? null : candidates.getFirst());
+		if (group.getLeaderUserId() == null || candidates.contains(group.getLeaderUserId())) {
+			return null;
 		}
+		if (group.getActingLeaderUserId() != null && candidates.contains(group.getActingLeaderUserId())) {
+			return group.getActingLeaderUserId();
+		}
+		return candidates.isEmpty() ? null : candidates.getFirst();
 	}
 
 	private void fillVacantLeadership(Group group, Instant now) {
