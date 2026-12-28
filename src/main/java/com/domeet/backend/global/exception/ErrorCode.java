@@ -24,6 +24,8 @@ public enum ErrorCode {
 	REPORT_PHOTO_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "신고 대상 사진을 보존할 수 없습니다."),
 	REPORT_REVIEW_STATE_CONFLICT(HttpStatus.CONFLICT, "현재 신고 상태에서 처리할 수 없습니다."),
 	REPORT_RETENTION_NOT_EXTENDED(HttpStatus.CONFLICT, "새 만료 시각까지 연장할 수 있는 증거가 없습니다."),
+	USER_BLOCK_SELF_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "자기 자신은 차단할 수 없습니다."),
+	USER_BLOCK_TARGET_NOT_FOUND(HttpStatus.NOT_FOUND, "차단할 회원을 찾을 수 없습니다."),
 
 	// Common
 	SIGNUP_PHOTO_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "가입 사진 저장소를 사용할 수 없습니다."),

@@ -47,7 +47,8 @@ public final class ChatResponse {
 						requiredMode = Schema.RequiredMode.REQUIRED) long unreadParticipantCount,
 			@Schema(description = "다운로드할 사진 수. 텍스트·삭제 메시지는 0") int imageCount,
 			@Schema(description = "모두에게 삭제된 메시지 여부") boolean deleted,
-			@Schema(description = "조회 시점에 현재 참여 이력에서 모두에게 삭제할 수 있는지 여부") boolean canDelete) {
+			@Schema(description = "조회 시점에 현재 참여 이력에서 모두에게 삭제할 수 있는지 여부") boolean canDelete,
+			@Schema(description = "내가 차단한 발신자의 메시지 여부. true면 content는 빈 문자열, imageCount는 0") boolean senderBlocked) {
 	}
 
 	@Schema(name = "ChatPhotoMessageResponse")

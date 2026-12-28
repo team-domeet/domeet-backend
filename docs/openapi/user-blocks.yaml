@@ -1,0 +1,83 @@
+openapi: 3.1.0
+info:
+  title: 두밋 회원 차단
+  version: v1
+  description: |
+    Apple App Review Guideline 1.2 대응 제안 계약. 기능 명세에 없는 항목이라 명세 반영이 필요하다.
+    - 차단은 회원 단위이며 상대에게 알리지 않는다.
+    - 탐색(GET /api/v1/groups)은 조회자와 어느 방향이든 차단 관계인 현재 멤버가 있는 그룹을 제외한다.
+    - 매칭 신청은 두 그룹 현재 멤버 사이에 차단 관계가 있으면 MATCH_TARGET_NOT_FOUND(404)로 거절해 차단 여부를 드러내지 않는다.
+    - 채팅 기록·동기화·검색 응답에서 내가 차단한 발신자의 메시지는 senderBlocked=true, content="", imageCount=0으로 내려가고 사진 조회는 CHAT_MESSAGE_NOT_FOUND(404)다. 그 발신자의 새 메시지 알림도 만들지 않는다.
+paths:
+  /api/v1/users/me/blocks:
+    post:
+      operationId: blockUser
+      security: [{accessBearer: []}]
+      description: 이미 차단한 회원이면 그대로 204를 반환한다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetUserId]
+              properties:
+                targetUserId: {type: integer, format: int64, minimum: 1}
+      responses:
+        '204':
+          description: 차단 완료
+        '400':
+          description: INVALID_REQUEST, USER_BLOCK_SELF_NOT_ALLOWED
+        '401':
+          description: INVALID_ACCESS_TOKEN
+        '404':
+          description: USER_BLOCK_TARGET_NOT_FOUND
+    get:
+      operationId: listBlockedUsers
+      security: [{accessBearer: []}]
+      responses:
+        '200':
+          description: 차단한 회원 목록. 최근 차단 순
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [users]
+                properties:
+                  users:
+                    type: array
+                    items:
+                      type: object
+                      required: [userId, nickname, blockedAt]
+                      properties:
+                        userId: {type: integer, format: int64}
+                        nickname: {type: string, nullable: true, description: 탈퇴 등으로 이용할 수 없는 회원은 null}
+                        blockedAt: {type: string, format: date-time}
+        '401':
+          description: INVALID_ACCESS_TOKEN
+  /api/v1/users/me/blocks/{targetUserId}:
+    delete:
+      operationId: unblockUser
+      security: [{accessBearer: []}]
+      description: 차단하지 않은 회원이어도 204를 반환한다.
+      parameters:
+        - name: targetUserId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '204':
+          description: 차단 해제 완료
+        '400':
+          description: INVALID_REQUEST
+        '401':
+          description: INVALID_ACCESS_TOKEN
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

@@ -36,7 +36,7 @@ public class GroupDiscoveryRepository {
 				""").param("code", code).query(String.class).list();
 	}
 
-	public List<GroupCardRow> findCards(String name, List<String> regionCodes, String preferredRegionCode,
+	public List<GroupCardRow> findCards(long viewerUserId, String name, List<String> regionCodes, String preferredRegionCode,
 			GroupGenderFilter gender, List<Short> interestIds, Short minAge, Short maxAge, Cursor cursor) {
 		boolean searching = name != null && !name.isBlank();
 		String priorityExpression = "0";
@@ -94,6 +94,12 @@ public class GroupDiscoveryRepository {
 					WHERE gi.group_id=g.id
 				) interest_data ON TRUE
 				WHERE g.status='ACTIVE' AND g.discovery_hidden=false
+				AND NOT EXISTS (
+					SELECT 1 FROM group_members blocked_member
+					JOIN user_blocks ub ON (ub.blocker_user_id=:viewerUserId AND ub.blocked_user_id=blocked_member.user_id)
+						OR (ub.blocked_user_id=:viewerUserId AND ub.blocker_user_id=blocked_member.user_id)
+					WHERE blocked_member.group_id=g.id AND blocked_member.left_at IS NULL
+				)
 				""");
 		if (searching) {
 			sql.append(" AND (position(lower(:name) in lower(g.name)) > 0 OR interest_data.matches_keyword)");
@@ -119,7 +125,7 @@ public class GroupDiscoveryRepository {
 					.append(priorityExpression).append(" = :sortPriority AND (g.created_at < :createdAt OR (g.created_at = :createdAt AND g.id < :id))))");
 		}
 		sql.append(" ORDER BY sort_priority, g.created_at DESC, g.id DESC LIMIT 21");
-		var query = jdbc.sql(sql.toString());
+		var query = jdbc.sql(sql.toString()).param("viewerUserId", viewerUserId);
 		if (searching) {
 			query = query.param("name", name.trim());
 		}

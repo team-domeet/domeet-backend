@@ -46,4 +46,15 @@ public final class UserResponse {
 	@Schema(name = "MyProfileInterest")
 	public record Interest(@Schema(description = "관심사 ID") short id, @Schema(description = "관심사 이름") String name) {
 	}
+
+	@Schema(name = "BlockedUserListResponse")
+	public record BlockedUsers(@Schema(description = "차단한 회원. 최근 차단 순") List<BlockedUser> users) {
+	}
+
+	@Schema(name = "BlockedUser")
+	public record BlockedUser(
+			@Schema(description = "차단한 회원 ID") long userId,
+			@Schema(description = "닉네임. 탈퇴 등으로 이용할 수 없는 회원은 null", nullable = true) String nickname,
+			@Schema(description = "차단 시각") java.time.Instant blockedAt) {
+	}
 }

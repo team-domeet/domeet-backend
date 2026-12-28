@@ -6,6 +6,7 @@ import com.domeet.backend.domain.user.dto.UserRequest;
 import com.domeet.backend.domain.user.service.AccountWithdrawalService;
 import com.domeet.backend.domain.user.service.ProfileAccess;
 import com.domeet.backend.domain.user.service.ProfileUpdateService;
+import com.domeet.backend.domain.user.service.UserBlockService;
 import com.domeet.backend.domain.user.service.UserService;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -22,13 +23,15 @@ public class UserController implements UserApi {
 	private final UserService users;
 	private final ProfileUpdateService updates;
 	private final AccountWithdrawalService withdrawal;
+	private final UserBlockService blocks;
 
 	public UserController(ProfileAccess access, UserService users, ProfileUpdateService updates,
-			AccountWithdrawalService withdrawal) {
+			AccountWithdrawalService withdrawal, UserBlockService blocks) {
 		this.access = access;
 		this.users = users;
 		this.updates = updates;
 		this.withdrawal = withdrawal;
+		this.blocks = blocks;
 	}
 
 	@Override
@@ -103,5 +106,24 @@ public class UserController implements UserApi {
 		var interests = profile.interests().stream()
 				.map(interest -> new UserResponse.Interest(interest.id(), interest.name())).toList();
 		return new UserResponse.Profile(profile.nickname(), profile.profileImageKey(), profile.bio(), region, interests);
+	}
+
+	@Override
+	public ResponseEntity<Void> blockUser(String authorization, UserRequest.Block request) {
+		blocks.block(authorization, request.targetUserId());
+		return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+	}
+
+	@Override
+	public ResponseEntity<Void> unblockUser(String authorization, long targetUserId) {
+		blocks.unblock(authorization, targetUserId);
+		return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+	}
+
+	@Override
+	public ResponseEntity<UserResponse.BlockedUsers> listBlockedUsers(String authorization) {
+		var users = blocks.list(authorization).stream()
+				.map(user -> new UserResponse.BlockedUser(user.userId(), user.nickname(), user.blockedAt())).toList();
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new UserResponse.BlockedUsers(users));
 	}
 }

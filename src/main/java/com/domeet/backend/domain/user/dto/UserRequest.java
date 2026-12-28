@@ -29,6 +29,10 @@ public final class UserRequest {
 			@Schema(description = "교체할 본인 업로드 사진 ID. 생략하면 기존 사진 유지") UUID photoId) {
 	}
 
+	@Schema(name = "BlockUserRequest")
+	public record Block(@Schema(description = "차단할 회원 ID") @NotNull @Positive Long targetUserId) {
+	}
+
 	public enum Gender {
 		MALE, FEMALE
 	}

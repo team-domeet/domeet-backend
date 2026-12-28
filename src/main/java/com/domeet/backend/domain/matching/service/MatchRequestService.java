@@ -18,6 +18,7 @@ import com.domeet.backend.domain.matching.repository.MatchVoteGroupRepository;
 import com.domeet.backend.domain.matching.repository.MatchVoteHistoryQueryRepository;
 import com.domeet.backend.domain.matching.repository.MatchVoteRepository;
 import com.domeet.backend.domain.matching.entity.MatchVote;
+import com.domeet.backend.domain.user.repository.UserBlockRepository;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
@@ -55,13 +56,14 @@ public class MatchRequestService {
 	private final MatchOfficialChatCreator officialChats;
 	private final MatchVoteHistoryQueryRepository voteHistory;
 	private final NotificationService notifications;
+	private final UserBlockRepository blocks;
 
 	public MatchRequestService(LoginSessionService sessions, CurrentGroupSelection currentGroupSelection,
 			GroupRepository groups, GroupMemberRepository members,
 			MatchRequestRepository requests, MatchVoteGroupRepository voteGroups,
 			MatchVoteEligibilityRepository eligibilities, MatchVoteRepository votes, DatabaseClock clock,
 			MatchOfficialChatCreator officialChats, MatchVoteHistoryQueryRepository voteHistory,
-			NotificationService notifications) {
+			NotificationService notifications, UserBlockRepository blocks) {
 		this.sessions = sessions;
 		this.currentGroupSelection = currentGroupSelection;
 		this.groups = groups;
@@ -74,6 +76,7 @@ public class MatchRequestService {
 		this.officialChats = officialChats;
 		this.voteHistory = voteHistory;
 		this.notifications = notifications;
+		this.blocks = blocks;
 	}
 
 	@Transactional
@@ -217,6 +220,10 @@ public class MatchRequestService {
 		if (!availableGroupIds.contains(requesterGroupId)
 				|| !members.existsByGroupIdAndUserIdAndLeftAtIsNull(requesterGroupId, userId)) {
 			throw new CustomException(ErrorCode.MATCH_REQUEST_FORBIDDEN);
+		}
+		// 차단 여부를 드러내지 않도록 대상 그룹이 없는 것과 같은 오류로 응답한다.
+		if (blocks.existsBetweenGroups(requesterGroupId, targetGroupId)) {
+			throw new CustomException(ErrorCode.MATCH_TARGET_NOT_FOUND);
 		}
 
 		var snapshotAt = clock.statementTime();
