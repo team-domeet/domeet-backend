@@ -172,7 +172,7 @@ public class GroupService {
 	@Transactional(readOnly = true)
 	public GroupPage list(String authorization, String name, List<String> regionCodes, String gender,
 			List<Short> interestIds, Short minAge, Short maxAge, String cursorValue) {
-		sessions.requireActiveMember(authorization);
+		long userId = sessions.requireActiveMember(authorization);
 		DiscoverFilterService.validateAge(minAge, maxAge);
 		boolean allAges = minAge != null && minAge == 19 && maxAge == 60;
 		regionCodes = regionCodes == null ? List.of() : regionCodes.stream().distinct().toList();
@@ -214,7 +214,7 @@ public class GroupService {
 					.distinct().toList();
 		}
 		var cursor = decodeCursor(cursorValue, name != null);
-		var rows = discovery.findCards(name, regionCodes, preferredRegionCode, genderFilter, interestIds,
+		var rows = discovery.findCards(userId, name, regionCodes, preferredRegionCode, genderFilter, interestIds,
 				allAges ? null : minAge, allAges ? null : maxAge, cursor);
 		boolean hasNext = rows.size() > 20;
 		var visible = rows.stream().limit(20).toList();

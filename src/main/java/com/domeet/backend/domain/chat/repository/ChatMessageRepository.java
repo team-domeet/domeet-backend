@@ -33,6 +33,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 					then null else sender.userId end as senderUserId,
 				message.content as content, message.createdAt as createdAt,
 				message.imageCount as imageCount, message.deleted as deleted,
+				case when sender.userId = viewer.userId then true else false end as mine,
 				case when message.senderParticipantId = viewer.id then true else false end as ownMessage,
 				(select count(recipient.id) from GroupChatMember recipient
 				 left join ChatReadPosition position on position.participantId = recipient.id
@@ -144,6 +145,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 		String getContent();
 		int getImageCount();
 		boolean getDeleted();
+		boolean getMine();
 		boolean getOwnMessage();
 		Instant getCreatedAt();
 		long getUnreadParticipantCount();

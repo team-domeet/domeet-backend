@@ -36,8 +36,11 @@ public interface GroupChatRoomRepository extends JpaRepository<GroupChatRoom, Lo
 			left join ChatReadPosition position on position.participantId = member.id
 			left join position.lastReadMessage lastRead
 			left join lateral (
-				select message.content as content, message.createdAt as createdAt
+				select case when blocked.blockedUserId is not null then '차단한 사용자의 메시지예요.'
+					else message.content end as content, message.createdAt as createdAt
 				from ChatMessage message
+				join GroupChatMember author on author.id = message.senderParticipantId
+				left join UserBlock blocked on blocked.blockerUserId = :userId and blocked.blockedUserId = author.userId
 				where message.chatRoomId = room.id and message.createdAt >= member.joinedAt
 				order by message.createdAt desc, message.id desc
 				limit 1
@@ -75,7 +78,12 @@ public interface GroupChatRoomRepository extends JpaRepository<GroupChatRoom, Lo
 			JOIN group_chat_members participant ON participant.chat_room_id = room.id AND participant.left_at IS NULL
 			JOIN users account ON account.id = participant.user_id AND account.status = :userStatus
 			LEFT JOIN user_profiles profile ON profile.user_id = participant.user_id
-			LEFT JOIN LATERAL (SELECT message.content, message.created_at FROM chat_messages message
+			LEFT JOIN LATERAL (
+				SELECT CASE WHEN blocked.blocked_user_id IS NOT NULL THEN '차단한 사용자의 메시지예요.'
+					ELSE message.content END AS content, message.created_at
+				FROM chat_messages message
+				JOIN group_chat_members author ON author.id = message.sender_participant_id
+				LEFT JOIN user_blocks blocked ON blocked.blocker_user_id = :userId AND blocked.blocked_user_id = author.user_id
 				WHERE message.chat_room_id = room.id AND message.created_at >= member.joined_at
 				ORDER BY message.created_at DESC, message.id DESC LIMIT 1) latest ON TRUE
 			WHERE member.user_id = :userId AND member.left_at IS NULL

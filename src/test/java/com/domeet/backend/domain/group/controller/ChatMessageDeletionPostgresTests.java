@@ -66,6 +66,7 @@ class ChatMessageDeletionPostgresTests extends GroupTestSupport {
 		mvc.perform(get(historyPath + "/sync").param("afterMessageId", Long.toString(older)).header("Authorization", member))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.messages[0].id").value(latest))
+				.andExpect(jsonPath("$.messages[0].isMine").value(false))
 				.andExpect(jsonPath("$.messages[0].deleted").value(true))
 				.andExpect(jsonPath("$.messages[0].canDelete").value(false));
 		mvc.perform(get(historyPath).header("Authorization", member)).andExpect(status().isOk())
@@ -97,9 +98,11 @@ class ChatMessageDeletionPostgresTests extends GroupTestSupport {
 		mvc.perform(get("/api/v1/chat-rooms/{roomId}/messages", room).header("Authorization", leader))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.messages[0].id").value(boundary))
+				.andExpect(jsonPath("$.messages[0].isMine").value(true))
 				.andExpect(jsonPath("$.messages[0].canDelete").value(true))
 				.andExpect(jsonPath("$.messages[0].deleted").value(false))
 				.andExpect(jsonPath("$.messages[1].id").value(expired))
+				.andExpect(jsonPath("$.messages[1].isMine").value(true))
 				.andExpect(jsonPath("$.messages[1].canDelete").value(false));
 		remove(room, expired, leader).andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("CHAT_MESSAGE_DELETE_EXPIRED"));

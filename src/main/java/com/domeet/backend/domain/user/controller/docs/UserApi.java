@@ -11,11 +11,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -137,4 +139,35 @@ public interface UserApi {
 	ResponseEntity<UserResponse.ProfileEdit> updateMyProfileDetails(
 			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@Valid @RequestBody UserRequest.UpdateProfileDetails request);
+
+	@Operation(operationId = "blockUser", summary = "회원 차단",
+			description = "이미 차단한 회원이면 그대로 성공한다. 상대에게 알리지 않는다.",
+			security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "204", description = "차단 완료")
+	@ApiResponse(responseCode = "400", description = "INVALID_REQUEST, USER_BLOCK_SELF_NOT_ALLOWED",
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "USER_BLOCK_TARGET_NOT_FOUND", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@PostMapping(path = "/me/blocks", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<Void> blockUser(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Valid @RequestBody UserRequest.Block request);
+
+	@Operation(operationId = "unblockUser", summary = "회원 차단 해제",
+			description = "차단하지 않은 회원이어도 그대로 성공한다.", security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "204", description = "차단 해제 완료")
+	@ApiResponse(responseCode = "400", description = "INVALID_REQUEST", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@DeleteMapping("/me/blocks/{targetUserId}")
+	ResponseEntity<Void> unblockUser(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@PathVariable @Positive long targetUserId);
+
+	@Operation(operationId = "listBlockedUsers", summary = "내 차단 목록 조회", security = @SecurityRequirement(name = "accessBearer"))
+	@ApiResponse(responseCode = "200", description = "차단한 회원 목록",
+			headers = @Header(name = HttpHeaders.CACHE_CONTROL, schema = @Schema(type = "string", example = "no-store")))
+	@ApiResponse(responseCode = "401", description = "INVALID_ACCESS_TOKEN", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping(path = "/me/blocks", produces = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<UserResponse.BlockedUsers> listBlockedUsers(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization);
 }

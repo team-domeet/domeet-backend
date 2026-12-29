@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.chat.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -47,7 +48,10 @@ public final class ChatResponse {
 						requiredMode = Schema.RequiredMode.REQUIRED) long unreadParticipantCount,
 			@Schema(description = "다운로드할 사진 수. 텍스트·삭제 메시지는 0") int imageCount,
 			@Schema(description = "모두에게 삭제된 메시지 여부") boolean deleted,
-			@Schema(description = "조회 시점에 현재 참여 이력에서 모두에게 삭제할 수 있는지 여부") boolean canDelete) {
+			@Schema(description = "로그인 회원이 작성한 메시지인지 여부. 삭제 가능 기한과 무관", requiredMode = Schema.RequiredMode.REQUIRED)
+			@JsonProperty("isMine") boolean isMine,
+			@Schema(description = "조회 시점에 현재 참여 이력에서 모두에게 삭제할 수 있는지 여부") boolean canDelete,
+			@Schema(description = "내가 차단한 발신자의 메시지 여부. true면 content는 빈 문자열, imageCount는 0") boolean senderBlocked) {
 	}
 
 	@Schema(name = "ChatPhotoMessageResponse")
@@ -79,7 +83,7 @@ public final class ChatResponse {
 					requiredMode = Schema.RequiredMode.REQUIRED) long participantCount,
 			@Schema(description = "현재 참여자의 공개 프로필. 입장 시각순", requiredMode = Schema.RequiredMode.REQUIRED)
 			List<RoomParticipant> participants,
-			@Schema(description = "조회 가능한 최근 텍스트 메시지 본문", nullable = true) String lastMessagePreview,
+			@Schema(description = "최근 메시지 미리보기. 내가 차단한 발신자이면 차단 안내 문구, 메시지가 없으면 null", nullable = true) String lastMessagePreview,
 			@Schema(description = "조회 가능한 최근 메시지 전송 시각", nullable = true) Instant lastMessageAt) {
 	}
 

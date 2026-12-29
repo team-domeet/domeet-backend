@@ -54,6 +54,7 @@ class ChatMessageHistoryPostgresTests extends GroupTestSupport {
 		var entry = body(history(roomId, member, null)).path("messages").get(0);
 		assertEquals(message, entry.path("id").asLong());
 		assertTrue(entry.path("senderUserId").isNull());
+		assertTrue(entry.path("isMine").isBoolean() && !entry.path("isMine").asBoolean());
 		assertEquals("withdrawn author message", entry.path("content").asText());
 	}
 
@@ -89,9 +90,11 @@ class ChatMessageHistoryPostgresTests extends GroupTestSupport {
 		mvc.perform(get(search, roomId).header("Authorization", member).param("keyword", " % "))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.messages.length()").value(1))
+				.andExpect(jsonPath("$.messages[0].isMine").value(false))
 				.andExpect(jsonPath("$.messages[0].id").value(visible));
 		mvc.perform(get(source, roomId, visible).header("Authorization", member))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.content").value("current % text"));
+				.andExpect(status().isOk()).andExpect(jsonPath("$.isMine").value(false))
+				.andExpect(jsonPath("$.content").value("current % text"));
 		mvc.perform(get(source, roomId, earlier).header("Authorization", member))
 				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("CHAT_MESSAGE_NOT_FOUND"));
 		mvc.perform(delete(source, roomId, visible).header("Authorization", leader)).andExpect(status().isNoContent());

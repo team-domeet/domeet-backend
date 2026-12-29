@@ -49,7 +49,8 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 | `DELETE /api/v1/users/me/recent-groups/{groupId}` | DISCOVER-001 본인의 최근 조회 기록 개별 삭제. 제안 계약, 멱등 |
 | `GET /api/v1/notifications/unread-status` | 미만료 본인 알림 중 미확인 항목 존재 여부 조회 (`hasUnread`) |
 | `PUT /api/v1/admin/groups/{groupId}/discovery-visibility` | [운영자 홈 숨김·복원](admin-console.yaml) |
-| `GET /api/v1/groups` | DISCOVER-001·002 홈 그룹 카드 20개 커서 조회. 공개 활성 그룹만 목록·전국 그룹명·활성 관심사명 통합검색 결과에 포함 |
+| `GET /api/v1/groups` | DISCOVER-001·002 홈 그룹 카드 20개 커서 조회. 공개 활성 그룹만 목록·전국 그룹명·활성 관심사명 통합검색 결과에 포함. 조회자와 어느 방향이든 차단 관계인 현재 멤버가 있는 그룹은 제외 |
+| `/api/v1/users/me/blocks/**` | [회원 차단](user-blocks.yaml) 등록·해제·목록. 매칭 신청과 채팅 조회에도 반영. 제안 계약 |
 | `GET /api/v1/users/me/discover-filter` | 계정별 마지막 적용 필터 조회 |
 | `PUT /api/v1/users/me/discover-filter` | 지역·성별·평균 연령·관심사 필터 저장 |
 | `GET /api/v1/users/me/discover-filter-options` | 활성 행정구역 계층 및 관심사 조회 |

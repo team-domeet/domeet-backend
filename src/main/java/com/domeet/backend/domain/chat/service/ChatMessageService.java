@@ -22,6 +22,7 @@ import com.domeet.backend.domain.matching.entity.MatchRequest;
 import com.domeet.backend.domain.matching.repository.MatchRequestRepository;
 import com.domeet.backend.domain.notification.service.NotificationService;
 import com.domeet.backend.domain.report.service.ReportService;
+import com.domeet.backend.domain.user.repository.UserBlockRepository;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import com.domeet.backend.global.persistence.DatabaseClock;
@@ -60,12 +61,13 @@ public class ChatMessageService {
 	private final ChatMessageImageRepository images;
 	private final ReportService reports;
 	private final ChatViewPresenceRepository presence;
+	private final UserBlockRepository blocks;
 
 	public ChatMessageService(LoginSessionService sessions, GroupChatRoomRepository rooms, GroupRepository groups,
 			GroupMemberRepository groupMembers, GroupChatMemberRepository participants, ChatMessageRepository messages,
 			ChatReadPositionRepository readPositions, DatabaseClock clock, MatchRequestRepository matchRequests,
 			NotificationService notifications, OfficialChatClosureService closure, ChatMessageImageRepository images,
-			ReportService reports, ChatViewPresenceRepository presence) {
+			ReportService reports, ChatViewPresenceRepository presence, UserBlockRepository blocks) {
 		this.sessions = sessions;
 		this.rooms = rooms;
 		this.groups = groups;
@@ -80,6 +82,7 @@ public class ChatMessageService {
 		this.images = images;
 		this.reports = reports;
 		this.presence = presence;
+		this.blocks = blocks;
 	}
 
 	@Transactional
@@ -174,14 +177,22 @@ public class ChatMessageService {
 		var viewing = new java.util.HashSet<>(presence.findViewingUserIds(roomId, access.now()));
 		var recipients = participants.findMessageNotificationRecipients(roomId, access.participant().getUserId(), access.now())
 				.stream().filter(userId -> !viewing.contains(userId)).toList();
+		if (!recipients.isEmpty()) {
+			var blockers = new java.util.HashSet<>(blocks.findBlockersAmong(access.participant().getUserId(), recipients));
+			recipients = recipients.stream().filter(userId -> !blockers.contains(userId)).toList();
+		}
 		notifications.recordNewMessage(message.getId(), roomId, recipients, access.now());
 	}
 
 	@Transactional(readOnly = true)
 	public byte[] readPhoto(String authorization, long roomId, long messageId, short position) {
 		long userId = sessions.requireActiveMember(authorization);
-		return messages.findVisibleImage(roomId, userId, GroupStatus.ACTIVE, messageId, position)
+		var photo = messages.findVisibleImage(roomId, userId, GroupStatus.ACTIVE, messageId, position)
 				.orElseThrow(() -> new CustomException(ErrorCode.CHAT_MESSAGE_NOT_FOUND));
+		if (blocks.blocksMessageSender(userId, messageId)) {
+			throw new CustomException(ErrorCode.CHAT_MESSAGE_NOT_FOUND);
+		}
+		return photo;
 	}
 
 	private String imageDigest(List<JpegNormalizer.Image> normalized) {
@@ -346,7 +357,7 @@ public class ChatMessageService {
 		var rows = messages.findVisibleHistory(roomId, userId, GroupStatus.ACTIVE, cursor == null,
 				before.createdAt(), before.id(), PageRequest.of(0, HISTORY_PAGE_SIZE + 1));
 		Long firstUnreadMessageId = rows.isEmpty() ? null : rows.getFirst().getFirstUnreadMessageId();
-		return historyPage(roomId, rows, now, firstUnreadMessageId);
+		return historyPage(roomId, rows, now, firstUnreadMessageId, blockedUserIds(userId));
 	}
 
 	@Transactional(readOnly = true)
@@ -360,7 +371,7 @@ public class ChatMessageService {
 		var before = cursor == null ? new HistoryCursor(Instant.EPOCH, 0) : decodeCursor(roomId, cursor);
 		var rows = messages.findSearchResults(roomId, userId, GroupStatus.ACTIVE, query, cursor == null,
 				before.createdAt(), before.id(), PageRequest.of(0, HISTORY_PAGE_SIZE + 1));
-		return historyPage(roomId, rows, now, null);
+		return historyPage(roomId, rows, now, null, blockedUserIds(userId));
 	}
 
 	@Transactional(readOnly = true)
@@ -372,11 +383,11 @@ public class ChatMessageService {
 		if (row.getId() == null) {
 			throw new CustomException(ErrorCode.CHAT_MESSAGE_NOT_FOUND);
 		}
-		return historyMessage(row, now);
+		return historyMessage(row, now, blockedUserIds(userId));
 	}
 
 	private History historyPage(long roomId, List<? extends ChatMessageRepository.HistoryRow> rows, Instant now,
-			Long firstUnreadMessageId) {
+			Long firstUnreadMessageId, java.util.Set<Long> blockedUserIds) {
 		if (rows.isEmpty()) {
 			throw new CustomException(ErrorCode.CHAT_ROOM_NOT_FOUND);
 		}
@@ -384,7 +395,7 @@ public class ChatMessageService {
 			return new History(List.of(), null, null);
 		}
 		var items = rows.stream().limit(HISTORY_PAGE_SIZE)
-				.map(row -> historyMessage(row, now))
+				.map(row -> historyMessage(row, now, blockedUserIds))
 				.toList();
 		var last = items.getLast();
 		String nextCursor = rows.size() > HISTORY_PAGE_SIZE ? encodeCursor(roomId, last.createdAt(), last.id()) : null;
@@ -412,17 +423,25 @@ public class ChatMessageService {
 		if (rows.getFirst().getId() == null) {
 			return new MessageSync(List.of(), null, deletedIds);
 		}
-		var items = rows.stream().limit(HISTORY_PAGE_SIZE).map(row -> historyMessage(row, now)).toList();
+		var blockedUserIds = blockedUserIds(userId);
+		var items = rows.stream().limit(HISTORY_PAGE_SIZE).map(row -> historyMessage(row, now, blockedUserIds)).toList();
 		Long nextAfterMessageId = rows.size() > HISTORY_PAGE_SIZE ? items.getLast().id() : null;
 		return new MessageSync(items, nextAfterMessageId, deletedIds);
 	}
 
-	private HistoryMessage historyMessage(ChatMessageRepository.HistoryRow row, Instant now) {
+	private java.util.Set<Long> blockedUserIds(long userId) {
+		return new java.util.HashSet<>(blocks.findBlockedUserIds(userId));
+	}
+
+	// 차단한 발신자의 메시지는 자리만 남기고 본문과 사진을 내려주지 않는다.
+	private HistoryMessage historyMessage(ChatMessageRepository.HistoryRow row, Instant now, java.util.Set<Long> blockedUserIds) {
 		boolean canDelete = row.getOwnMessage() && !row.getDeleted()
 				&& !now.isAfter(row.getCreatedAt().plus(DELETION_WINDOW));
-		return new HistoryMessage(row.getId(), row.getSenderUserId(),
-				row.getContent() == null ? ChatMessage.DELETED_CONTENT : row.getContent(), row.getCreatedAt(),
-				row.getUnreadParticipantCount(), row.getImageCount(), row.getDeleted(), canDelete);
+		boolean senderBlocked = row.getSenderUserId() != null && blockedUserIds.contains(row.getSenderUserId());
+		String content = row.getContent() == null ? ChatMessage.DELETED_CONTENT : row.getContent();
+		return new HistoryMessage(row.getId(), row.getSenderUserId(), senderBlocked ? "" : content, row.getCreatedAt(),
+				row.getUnreadParticipantCount(), senderBlocked ? 0 : row.getImageCount(), row.getDeleted(), row.getMine(), canDelete,
+				senderBlocked);
 	}
 
 	private HistoryCursor decodeCursor(long roomId, String cursor) {
@@ -462,6 +481,6 @@ public class ChatMessageService {
 	}
 
 	public record HistoryMessage(long id, Long senderUserId, String content, Instant createdAt, long unreadParticipantCount,
-			int imageCount, boolean deleted, boolean canDelete) {
+			int imageCount, boolean deleted, boolean isMine, boolean canDelete, boolean senderBlocked) {
 	}
 }
