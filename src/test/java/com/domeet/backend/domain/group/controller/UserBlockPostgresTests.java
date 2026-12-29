@@ -124,10 +124,12 @@ class UserBlockPostgresTests extends GroupTestSupport {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.messages[0].id").value(message))
 				.andExpect(jsonPath("$.messages[0].senderUserId").value(LEADER))
+				.andExpect(jsonPath("$.messages[0].isMine").value(false))
 				.andExpect(jsonPath("$.messages[0].senderBlocked").value(true))
 				.andExpect(jsonPath("$.messages[0].content").value(""));
 		mvc.perform(get("/api/v1/chat-rooms/{roomId}/messages", roomId).header("Authorization", leader))
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.messages[0].isMine").value(true))
 				.andExpect(jsonPath("$.messages[0].senderBlocked").value(false))
 				.andExpect(jsonPath("$.messages[0].content").value("보이면 안 되는 메시지"));
 		mvc.perform(get("/api/v1/chat-rooms/{roomId}/messages/{messageId}", roomId, message).header("Authorization", member))

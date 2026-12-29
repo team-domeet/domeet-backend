@@ -440,7 +440,7 @@ public class ChatMessageService {
 		boolean senderBlocked = row.getSenderUserId() != null && blockedUserIds.contains(row.getSenderUserId());
 		String content = row.getContent() == null ? ChatMessage.DELETED_CONTENT : row.getContent();
 		return new HistoryMessage(row.getId(), row.getSenderUserId(), senderBlocked ? "" : content, row.getCreatedAt(),
-				row.getUnreadParticipantCount(), senderBlocked ? 0 : row.getImageCount(), row.getDeleted(), canDelete,
+				row.getUnreadParticipantCount(), senderBlocked ? 0 : row.getImageCount(), row.getDeleted(), row.getMine(), canDelete,
 				senderBlocked);
 	}
 
@@ -481,6 +481,6 @@ public class ChatMessageService {
 	}
 
 	public record HistoryMessage(long id, Long senderUserId, String content, Instant createdAt, long unreadParticipantCount,
-			int imageCount, boolean deleted, boolean canDelete, boolean senderBlocked) {
+			int imageCount, boolean deleted, boolean isMine, boolean canDelete, boolean senderBlocked) {
 	}
 }
