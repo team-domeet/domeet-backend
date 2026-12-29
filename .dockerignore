@@ -1,0 +1,13 @@
+.git
+.gradle
+.idea
+.vscode
+.superpowers
+.worktrees
+build
+deploy
+docs
+tools
+**/.env
+**/.env.*
+*.md

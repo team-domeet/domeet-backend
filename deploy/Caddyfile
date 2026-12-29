@@ -1,0 +1,20 @@
+{$DOMEET_API_DOMAIN} {
+	encode zstd gzip
+
+	handle /actuator/health {
+		reverse_proxy app:8080
+	}
+
+	handle /actuator* {
+		respond 404
+	}
+
+	handle {
+		reverse_proxy app:8080
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

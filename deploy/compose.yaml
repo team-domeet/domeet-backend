@@ -1,0 +1,68 @@
+name: domeet
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: domeet
+      POSTGRES_USER: domeet
+      POSTGRES_PASSWORD: "${DOMEET_DB_PASSWORD:?Set DOMEET_DB_PASSWORD in deploy/.env}"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U domeet -d domeet"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 512m
+    logging: *logging
+
+  app:
+    build:
+      context: ..
+    image: domeet-backend:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/domeet
+      DOMEET_SIGNUP_PHOTO_DIRECTORY: /data/photos
+    volumes:
+      - photos:/data/photos
+      - ./terms:/run/domeet/terms:ro
+      - ./secrets:/run/domeet/secrets:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 1g
+    logging: *logging
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      DOMEET_API_DOMAIN: "${DOMEET_API_DOMAIN:?Set DOMEET_API_DOMAIN in deploy/.env}"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+    mem_limit: 128m
+    logging: *logging
+
+volumes:
+  postgres-data:
+  photos:
+  caddy-data:
+  caddy-config:

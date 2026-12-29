@@ -22,7 +22,7 @@
 
 포트원 조회는 인증 ID, 지정 채널 유형과 키, 완료 상태를 검증한다. 운영 채널을 개설한 뒤 신규 가입 및 제재 이의제기 본인인증을 각각 실기기로 확인한다. [포트원 V2 본인인증 응답](https://developers.portone.io/api/rest-v2/identityVerification)
 
-약관 문서 준비 방법은 [운영 약관 문서 설정](production-terms.md), Android 푸시는 [푸시 연동](integration/android-push-delivery.md)을 참고한다.
+서버 구성과 배포·백업·복구 절차는 [운영 서버 배포](production-deploy.md), 약관 문서 준비 방법은 [운영 약관 문서 설정](production-terms.md), Android 푸시는 [푸시 연동](integration/android-push-delivery.md)을 참고한다.
 
 ## 배포 검증 순서
 
