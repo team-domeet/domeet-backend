@@ -8,6 +8,7 @@ info:
     - 탐색(GET /api/v1/groups)은 조회자와 어느 방향이든 차단 관계인 현재 멤버가 있는 그룹을 제외한다.
     - 매칭 신청은 두 그룹 현재 멤버 사이에 차단 관계가 있으면 MATCH_TARGET_NOT_FOUND(404)로 거절해 차단 여부를 드러내지 않는다.
     - 채팅 기록·동기화·검색 응답에서 내가 차단한 발신자의 메시지는 senderBlocked=true, content="", imageCount=0으로 내려가고 사진 조회는 CHAT_MESSAGE_NOT_FOUND(404)다. 그 발신자의 새 메시지 알림도 만들지 않는다.
+    - 그룹·공식 채팅방 목록은 조회자가 차단한 발신자의 최근 메시지를 ‘차단한 사용자의 메시지예요.’로 가린다. 최신 시각과 읽음 계산은 유지한다.
 paths:
   /api/v1/users/me/blocks:
     post:

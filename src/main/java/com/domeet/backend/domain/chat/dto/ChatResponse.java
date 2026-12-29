@@ -80,7 +80,7 @@ public final class ChatResponse {
 					requiredMode = Schema.RequiredMode.REQUIRED) long participantCount,
 			@Schema(description = "현재 참여자의 공개 프로필. 입장 시각순", requiredMode = Schema.RequiredMode.REQUIRED)
 			List<RoomParticipant> participants,
-			@Schema(description = "조회 가능한 최근 텍스트 메시지 본문", nullable = true) String lastMessagePreview,
+			@Schema(description = "최근 메시지 미리보기. 내가 차단한 발신자이면 차단 안내 문구, 메시지가 없으면 null", nullable = true) String lastMessagePreview,
 			@Schema(description = "조회 가능한 최근 메시지 전송 시각", nullable = true) Instant lastMessageAt) {
 	}
 

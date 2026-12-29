@@ -86,9 +86,9 @@ class MatchRequestPostgresTests {
 	@MockitoBean
 	FcmPushClient fcm;
 
-	@ParameterizedTest
-	@ValueSource(booleans = {false, true})
-	void pushSettingsSkipQueuedAndNewPushesWhileKeepingInboxAndUnreadCounts(boolean official) throws Exception {
+	private record ChatPair(long roomId, long receiverId) {}
+
+	private ChatPair createChatPair(boolean official) throws Exception {
 		long groupId = createGroup(FIRST_USER_ID);
 		addMember(groupId, FIRST_USER_ID);
 		addMember(groupId, FIRST_USER_ID + 1);
@@ -114,6 +114,44 @@ class MatchRequestPostgresTests {
 					VALUES (:room,:user,statement_timestamp(),statement_timestamp())
 					""").param("room", roomId).param("user", receiverId).update();
 		}
+		return new ChatPair(roomId, receiverId);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void masksLatestPreviewOnlyForTheBlockerUntilUnblocked(boolean official) throws Exception {
+		var pair = createChatPair(official);
+		String viewer = authorization(pair.receiverId());
+		String sender = authorization(FIRST_USER_ID);
+		sendSettingsMessage(pair.roomId(), sender);
+		String path = "/api/v1/chat-rooms";
+		var before = mvc.perform(get(path).header("Authorization", viewer))
+				.andExpect(status().isOk()).andExpect(jsonPath("$[0].roomId").value(pair.roomId()))
+				.andExpect(jsonPath("$[0].lastMessagePreview").value("fixture")).andReturn();
+		var time = tools.jackson.databind.json.JsonMapper.shared()
+				.readTree(before.getResponse().getContentAsByteArray()).get(0).path("lastMessageAt").asString();
+
+		jdbc.sql("INSERT INTO user_blocks (blocker_user_id,blocked_user_id) VALUES (:viewer,:sender)")
+				.param("viewer", pair.receiverId()).param("sender", FIRST_USER_ID).update();
+		mvc.perform(get(path).header("Authorization", viewer))
+				.andExpect(status().isOk()).andExpect(jsonPath("$[0].roomId").value(pair.roomId()))
+				.andExpect(jsonPath("$[0].lastMessagePreview").value("차단한 사용자의 메시지예요."))
+				.andExpect(jsonPath("$[0].lastMessageAt").value(time))
+				.andExpect(jsonPath("$[0].unreadCount").value(1));
+		mvc.perform(get(path).header("Authorization", sender))
+				.andExpect(status().isOk()).andExpect(jsonPath("$[0].lastMessagePreview").value("fixture"));
+		jdbc.sql("DELETE FROM user_blocks WHERE blocker_user_id=:viewer AND blocked_user_id=:sender")
+				.param("viewer", pair.receiverId()).param("sender", FIRST_USER_ID).update();
+		mvc.perform(get(path).header("Authorization", viewer))
+				.andExpect(status().isOk()).andExpect(jsonPath("$[0].lastMessagePreview").value("fixture"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void pushSettingsSkipQueuedAndNewPushesWhileKeepingInboxAndUnreadCounts(boolean official) throws Exception {
+		var fixture = createChatPair(official);
+		long roomId = fixture.roomId();
+		long receiverId = fixture.receiverId();
 		registerMatchPushDevice(receiverId, "settings-device");
 		String receiver = authorization(receiverId);
 		String otherDevice = authorization(receiverId);
