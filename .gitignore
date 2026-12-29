@@ -47,3 +47,10 @@ application-local.yaml
 application-local.properties
 
 .worktrees/
+
+### Production deploy ###
+deploy/backups/
+deploy/terms/*
+!deploy/terms/.gitkeep
+deploy/secrets/*
+!deploy/secrets/.gitkeep
