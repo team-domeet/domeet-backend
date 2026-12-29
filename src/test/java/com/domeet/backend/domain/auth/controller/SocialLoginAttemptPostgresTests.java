@@ -43,6 +43,8 @@ class SocialLoginAttemptPostgresTests {
 
 	@Test
 	void deletesExpiredAttemptsInBatchesAndPreservesActiveAttempts() {
+		// 이전 테스트가 남긴 만료 이력은 이 테스트의 롤백 범위에서만 제외한다.
+		jdbc.sql("DELETE FROM social_login_attempts WHERE expires_at <= statement_timestamp()").update();
 		jdbc.sql("""
 				INSERT INTO social_login_attempts (id, provider, nonce_hash, created_at, expires_at)
 				SELECT gen_random_uuid(), 'KAKAO', decode(repeat('aa', 32), 'hex'),

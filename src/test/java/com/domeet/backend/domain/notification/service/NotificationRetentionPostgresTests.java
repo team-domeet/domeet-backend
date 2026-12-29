@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
@@ -26,6 +27,8 @@ class NotificationRetentionPostgresTests {
 	@Transactional
 	void removesOnlyExpiredNotificationsInBoundedBatches() {
 		long userId = createUser();
+		// 테스트가 만든 501건만 일괄 삭제 수에 포함한다. 테스트 종료 시 롤백한다.
+		jdbc.sql("DELETE FROM notifications WHERE expires_at <= statement_timestamp()").update();
 		String eventPrefix = UUID.randomUUID() + ":";
 		jdbc.sql("""
 				WITH batch_events AS (
@@ -73,18 +76,29 @@ class NotificationRetentionPostgresTests {
 		long eventId = createEvent(UUID.randomUUID().toString());
 		long notificationId = createActiveNotification(userId, eventId);
 		try (var executor = Executors.newSingleThreadExecutor()) {
-			transactions.executeWithoutResult(status -> {
+			// 같은 만료 시각으로 잠금 중과 해제 후를 비교한다. 다른 회원의 알림 수에 의존하지 않는다.
+			Instant cutoff = transactions.execute(status -> {
 				Instant expiresAt = jdbc.sql("SELECT expires_at FROM notifications WHERE id=:id FOR UPDATE")
 						.param("id", notificationId).query(Instant.class).single();
-				var deletion = executor.submit(() -> transactions.execute(ignored -> inbox.deleteExpiredBatch(expiresAt, 500)));
-				assertEquals(0, org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> deletion.get(10, TimeUnit.SECONDS)));
+				var skipped = executor.submit(() -> survivesCleanup(notificationId, expiresAt));
+				assertTrue(org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> skipped.get(10, TimeUnit.SECONDS)));
+				return expiresAt;
 			});
-			assertTrue(inbox.existsById(notificationId));
+			assertFalse(survivesCleanup(notificationId, cutoff));
 		} finally {
 			jdbc.sql("DELETE FROM notifications WHERE id=:id").param("id", notificationId).update();
 			jdbc.sql("DELETE FROM notification_events WHERE id=:id").param("id", eventId).update();
 			jdbc.sql("DELETE FROM users WHERE id=:id").param("id", userId).update();
 		}
+	}
+
+	private boolean survivesCleanup(long notificationId, Instant cutoff) {
+		return transactions.execute(status -> {
+			// 테스트용 미래 시각으로 다른 알림까지 영구 삭제하지 않도록 항상 롤백한다.
+			status.setRollbackOnly();
+			inbox.deleteExpiredBatch(cutoff, 500);
+			return inbox.existsById(notificationId);
+		});
 	}
 
 	private long createUser() {
