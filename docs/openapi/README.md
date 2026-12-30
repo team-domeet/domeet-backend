@@ -122,7 +122,7 @@ Spring Boot 4.1.2 / Java 21에서 `springdoc-openapi-starter-webmvc-ui:3.2.1`을
 - [profile-001.yaml](profile-001.yaml)은 가입을 완료한 회원의 본인 프로필 조회 계약이다.
 - [profile-002.yaml](profile-002.yaml)은 본인 프로필 수정 화면의 초기값 조회, 사진 업로드, 저장 및 나이·성별 공개 설정 계약이다.
 - [profile-003.yaml](profile-003.yaml)은 그룹 화면에 표시할 구성원 공개 프로필 조회 계약이다.
-- [auth-005.yaml](auth-005.yaml)은 본인 계정 탈퇴와 세션 폐기 계약이다.
+- [auth-005.yaml](auth-005.yaml)은 앱 내 탈퇴와 웹 본인인증 후 계정 삭제 계약이다.
 - [notify-004-push-token.yaml](notify-004-push-token.yaml)은 현재 로그인 세션의 기기 푸시 토큰 등록·해제 계약이다.
 
 ## 오류 응답

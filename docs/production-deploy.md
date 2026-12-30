@@ -37,6 +37,14 @@ curl -fsS https://api.domeet.kr/actuator/health
 - 확정 약관은 `deploy/terms/`에 `service.txt`, `privacy-consent.txt`, `privacy-policy.txt`를 두고 `DOMEET_TERMS_DIRECTORY=/run/domeet/terms`로 지정한다.
 - FCM 서비스 계정 키는 `deploy/secrets/fcm-service-account.json`에 두고 `chmod 644`로 컨테이너 사용자가 읽을 수 있게 한 뒤 `GOOGLE_APPLICATION_CREDENTIALS=/run/domeet/secrets/fcm-service-account.json`을 지정한다.
 
+## 웹 계정 삭제 (AUTH-005)
+
+- 공개 주소는 `https://api.domeet.kr/account-deletion.html`. 로그인 화면에서 연결하기 전에 운영 주소에서 HTML과 JS 응답, 개인정보처리방침 공개, 문의 주소 및 실제 보관 기간을 확인한다.
+- 웹 삭제는 운영 포트원 채널(`PORTONE_IDENTITY_VERIFICATION_CHANNEL_TYPE=LIVE`)에서만 시작한다. 인증 채널과 서비스 도메인을 등록하고 가입 시 사용한 CI 식별 키를 유지한다. TEST에서는 인증을 시작하지 않고 이메일 문의를 안내한다. 운영 전환 전에 기존 가입·이의제기 경로도 검증한다.
+- API와 화면을 같은 HTTPS 호스트에서 제공한다. Caddy 보안 헤더와 쿠키 설정은 배포 파일 예시를 참고한다. 세션은 단일 서버 메모리에만 있고 서버가 재시작되면 다시 인증해야 한다. 여러 인스턴스로 확장할 때는 세션 고정 또는 공유 정책을 먼저 결정한다.
+- 계정 삭제용 테스트 회원으로 브라우저 팝업 및 모바일 리다이렉트 각각에서 인증 취소, CI 미제공, 최종 취소, 신규 시도 후 삭제, 모든 기기 세션 만료를 확인한다. 웹에서 Google 기기 SDK에 접근할 수 없어 계정 관리에서 권한을 해제하도록 안내한다.
+- 성공 시 스토어 계정 삭제 URL을 등록하고 모바일 링크를 배포한다. 인증기관 결과나 일회용 헤더를 운영 로그에 추가하지 않는다.
+
 ## 업데이트
 
 ```bash

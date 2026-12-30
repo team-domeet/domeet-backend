@@ -56,6 +56,10 @@ public class PortOneClient {
 		return RestClient.builder().requestFactory(factory);
 	}
 
+	public boolean isLive() {
+		return channelType == ChannelType.LIVE;
+	}
+
 	public Optional<VerificationChannel> verificationChannel() {
 		if (!StringUtils.hasText(storeId) || !StringUtils.hasText(channelKey) || !StringUtils.hasText(apiSecret)) {
 			return Optional.empty();

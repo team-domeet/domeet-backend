@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>계정 삭제 | 두밋</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #f6f7fa; color: #172337; font: 16px/1.65 system-ui, sans-serif; word-break: keep-all }
+    main { max-width: 540px; margin: 5vh auto; background: white; padding: clamp(22px, 5vw, 40px); border-radius: 24px }
+    strong { color: #c53614; font-size: 21px }
+    h1 { margin: 16px 0 8px; font-size: 28px }
+    h2 { font-size: 18px; margin: 24px 0 6px }
+    p { margin: 6px 0; color: #455167 }
+    button { width: 100%; border: none; background: #18273d; color: white; font: inherit; font-weight: 700; border-radius: 14px; padding: 14px; margin-top: 12px; cursor: pointer }
+    button:disabled { opacity: .55 }
+    #confirm { background: #bb301b }
+    #cancel { background: #eef1f5; color: #142239 }
+    #message { margin-top: 24px; font-weight: 600 }
+    footer { border-top: 1px solid #e6e9ee; padding-top: 18px; margin-top: 26px; font-size: 14px }
+    a { color: #244f89; overflow-wrap: anywhere }
+  </style>
+  <script defer src="/account-deletion.js"></script>
+</head>
+<body>
+  <main>
+    <strong>두밋</strong>
+    <h1>계정 삭제</h1>
+    <p>로그인할 수 없어도 가입한 본인 명의로 인증한 뒤 계정을 삭제할 수 있어요. 인증 후 마지막에 삭제를 직접 선택해야 해요.</p>
+    <h2>삭제하면 되돌릴 수 없어요</h2>
+    <p>프로필, 관심사, 소셜 계정 연결이 삭제돼요. 모든 기기에서 로그아웃되고 그룹과 채팅방에서 나가게 돼요. 다시 가입해도 기존 활동은 복구할 수 없어요.</p>
+    <h2>남는 정보도 확인해 주세요</h2>
+    <p>공동 채팅에 보낸 메시지는 ‘탈퇴한 사용자’로 남아요. 신고 기록은 기본 365일, 신고 증거는 기본 90일 보관하며 조사에 따라 연장될 수 있어요.</p>
+    <div id="message" role="status" aria-live="polite">같은 브라우저에서 15분 안에 완료해 주세요.</div>
+    <noscript>본인인증을 진행하려면 자바스크립트를 켜거나 아래 이메일로 문의해 주세요.</noscript>
+    <button id="start" disabled>본인인증 시작</button>
+    <section id="approval" hidden>
+      <label><input type="checkbox" id="consent"> 삭제 범위를 확인했고 계정을 복구할 수 없음을 이해했어요.</label>
+      <button id="confirm" disabled>두밋 계정 영구 삭제</button>
+      <button id="cancel">취소</button>
+    </section>
+    <footer>
+      <p>본인인증이 어렵다면 <a href="mailto:wjdwo3552@gmail.com">wjdwo3552@gmail.com</a>으로 문의해 주세요. 신분증 사진과 인증번호는 보내지 마세요.</p>
+      <p>운영자 집밥 · <a href="/api/v1/terms/privacy-policy">개인정보처리방침</a></p>
+    </footer>
+  </main>
+</body>
+</html>
