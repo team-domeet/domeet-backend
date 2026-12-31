@@ -1,11 +1,13 @@
 package com.domeet.backend.domain.region.service;
 
 import com.domeet.backend.domain.auth.service.LoginSessionService;
+import com.domeet.backend.domain.auth.service.SignupTokenIssuer;
 import com.domeet.backend.domain.region.controller.RegionResponse;
 import com.domeet.backend.domain.region.repository.RegionRepository;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
 import java.awt.geom.Path2D;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -18,10 +20,12 @@ public class RegionService {
 			+ "https://github.com/vuski/admdongkor (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/) · 두밋 가공";
 	private final RegionRepository regions;
 	private final LoginSessionService sessions;
+	private final SignupTokenIssuer signupTokens;
 
-	public RegionService(RegionRepository regions, LoginSessionService sessions) {
+	public RegionService(RegionRepository regions, LoginSessionService sessions, SignupTokenIssuer signupTokens) {
 		this.regions = regions;
 		this.sessions = sessions;
+		this.signupTokens = signupTokens;
 	}
 
 	public RegionResponse.Options list(String authorization, String parentCode, String q) {
@@ -51,6 +55,23 @@ public class RegionService {
 
 	public RegionResponse.Item resolve(String authorization, double longitude, double latitude) {
 		sessions.requireActiveMember(authorization);
+		return resolvePoint(longitude, latitude);
+	}
+
+	// 가입 중인 사용자는 회원 세션이 없으므로 가입 토큰으로 확인한다. 좌표는 저장하지 않는다.
+	public RegionResponse.Item resolveForSignup(String authorization, double longitude, double latitude) {
+		if (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
+			throw new CustomException(ErrorCode.INVALID_SIGNUP_TOKEN);
+		}
+		try {
+			signupTokens.verify(authorization.substring(7));
+		} catch (BadJwtException exception) {
+			throw new CustomException(ErrorCode.INVALID_SIGNUP_TOKEN, exception);
+		}
+		return resolvePoint(longitude, latitude);
+	}
+
+	private RegionResponse.Item resolvePoint(double longitude, double latitude) {
 		for (var candidate : regions.findPointCandidates(longitude, latitude)) {
 			var geometry = JsonMapper.shared().readTree(candidate.getGeometry());
 			var polygons = geometry.path("coordinates");
