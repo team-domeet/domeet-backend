@@ -38,6 +38,7 @@ class OpenApiTests {
 		JsonNode document = document();
 		assertEquals(Set.of(LOGIN, "/api/v1/auth/social-login-attempts", "/api/v1/auth/social-accounts", "/api/v1/auth/social-account-link-attempts", "/api/v1/auth/social-account-link-reauthentications", "/api/v1/auth/social-account-links", "/api/v1/auth/token-refreshes", "/api/v1/auth/logouts", TERMS, IDENTITY, IDENTITY + "/{id}/confirm", "/api/v1/terms", "/api/v1/terms/privacy-policy",
 				"/api/v1/auth/all-device-logouts",
+				"/api/v1/account-deletion/start", "/api/v1/account-deletion/verify", "/api/v1/account-deletion/confirm",
 				"/api/v1/users/me", "/api/v1/users/profile-options",
 				"/api/v1/admin/reports", "/api/v1/admin/reports/{reportId}",
 				"/api/v1/admin/reports/{reportId}/evidence/{evidenceId}/images/{position}",

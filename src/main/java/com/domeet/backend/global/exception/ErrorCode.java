@@ -66,6 +66,7 @@ public enum ErrorCode {
 	INVALID_TERMS_CONSENTS(HttpStatus.BAD_REQUEST, "필수 약관 목록 또는 버전이 일치하지 않습니다."),
 	SIGNUP_STATE_CONFLICT(HttpStatus.CONFLICT, "현재 가입 단계에서 처리할 수 없습니다."),
 	SIGNUP_TERMS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "약관 동의를 처리할 수 없습니다."),
+	WITHDRAWAL_ACCOUNT_UNAVAILABLE(HttpStatus.CONFLICT, "본인인증 정보로 탈퇴할 수 있는 계정을 확인하지 못했습니다."),
 	IDENTITY_VERIFICATION_ATTEMPT_NOT_FOUND(HttpStatus.NOT_FOUND, "본인인증 시도를 찾을 수 없습니다."),
 	IDENTITY_VERIFICATION_ATTEMPT_EXPIRED(HttpStatus.CONFLICT, "본인인증 시도가 만료되었습니다."),
 	IDENTITY_VERIFICATION_NOT_COMPLETED(HttpStatus.CONFLICT, "본인인증이 완료되지 않았습니다."),

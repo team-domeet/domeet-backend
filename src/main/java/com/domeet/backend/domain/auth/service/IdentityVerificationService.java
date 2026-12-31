@@ -173,7 +173,7 @@ public class IdentityVerificationService {
 		}
 	}
 
-	// Called outside a transaction after an appeal-specific attempt has been checked.
+	// Only server-issued attempts scoped to the current operation may reach this lookup.
 	public String verifiedIdentityKey(UUID attemptId) {
 		portOne.verificationChannel().orElseThrow(() -> new CustomException(ErrorCode.IDENTITY_VERIFICATION_UNAVAILABLE));
 		var fields = portOne.findVerifiedFields(attemptId)

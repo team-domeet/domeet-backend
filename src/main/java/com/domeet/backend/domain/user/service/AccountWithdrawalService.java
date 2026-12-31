@@ -7,6 +7,7 @@ import com.domeet.backend.domain.auth.repository.SocialAccountRepository;
 import com.domeet.backend.domain.group.service.GroupDepartureService;
 import com.domeet.backend.domain.matching.service.MatchRequestService;
 import com.domeet.backend.domain.user.enums.UserStatus;
+import com.domeet.backend.domain.user.entity.User;
 import com.domeet.backend.domain.user.repository.UserRepository;
 import com.domeet.backend.global.exception.CustomException;
 import com.domeet.backend.global.exception.ErrorCode;
@@ -52,8 +53,20 @@ public class AccountWithdrawalService {
 		// Group changes, login and refresh all serialize on the same account row.
 		var user = users.lockById(userId).filter(account -> account.getStatus() == UserStatus.ACTIVE)
 				.orElseThrow(() -> new CustomException(ErrorCode.INVALID_ACCESS_TOKEN));
+		sessions.requireMemberSession(authorization, clock.statementTime());
+		return withdrawLocked(user);
+	}
+
+	@Transactional
+	public void withdrawVerifiedAccount(long userId, String verifiedKey) {
+		var user = users.findByIdAndVerifiedIdentityKeyAndStatus(userId, verifiedKey, UserStatus.ACTIVE)
+				.orElseThrow(() -> new CustomException(ErrorCode.WITHDRAWAL_ACCOUNT_UNAVAILABLE));
+		withdrawLocked(user);
+	}
+
+	private String withdrawLocked(User user) {
+		long userId = user.getId();
 		var now = clock.statementTime();
-		sessions.requireMemberSession(authorization, now);
 		var remainingGroups = groups.removeWithdrawnMember(userId, now);
 		matches.restrictVotingEligibility(remainingGroups, userId, now);
 		// Keep the account lock until unlink finishes; a failed call leaves withdrawal retryable.

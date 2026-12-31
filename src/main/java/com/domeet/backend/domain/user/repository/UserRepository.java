@@ -1,6 +1,7 @@
 package com.domeet.backend.domain.user.repository;
 
 import com.domeet.backend.domain.user.entity.User;
+import com.domeet.backend.domain.user.enums.UserStatus;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
@@ -20,6 +21,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
 	boolean existsByIdAndVerifiedAt(long id, Instant verifiedAt);
 	Optional<User> findByVerifiedIdentityKeyAndIdNot(String key, long id);
+	Optional<User> findByVerifiedIdentityKeyAndStatus(String key, UserStatus status);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	Optional<User> findByIdAndVerifiedIdentityKeyAndStatus(long id, String key, UserStatus status);
 
 	@Modifying
 	@Query(value = """
