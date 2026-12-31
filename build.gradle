@@ -37,6 +37,10 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// Integration tests write fixtures; keep them out of the shared local development database.
+	systemProperty 'spring.datasource.url',
+			providers.environmentVariable('DOMEET_TEST_DATASOURCE_URL')
+					.getOrElse('jdbc:postgresql://127.0.0.1:5432/domeet_test')
 	// Cached Spring test contexts each keep a connection pool to the same PostgreSQL instance.
 	systemProperty 'spring.datasource.hikari.maximum-pool-size',
 			providers.environmentVariable('SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE').getOrElse('4')
