@@ -67,7 +67,8 @@ class OpenApiTests {
 				"/api/v1/notifications/push-token",
 				"/api/v1/notifications/push-settings",
 				"/api/v1/notifications/{notificationId}/read",
-				"/api/v1/auth/signup/profile-photos", "/api/v1/auth/signup/profile", "/api/v1/auth/signup/completions", "/api/v1/groups",
+				"/api/v1/auth/signup/profile-photos", "/api/v1/auth/signup/profile", "/api/v1/auth/signup/completions",
+				"/api/v1/auth/signup/region-resolutions", "/api/v1/groups",
 				"/api/v1/groups/{groupId}", "/api/v1/groups/{groupId}/invitations", "/api/v1/group-invitations/{token}",
 				"/api/v1/groups/photos", "/api/v1/groups/{groupId}/photo",
 				"/api/v1/groups/{groupId}/member-profiles", "/api/v1/groups/{groupId}/member-profile-photos",
@@ -252,7 +253,8 @@ class OpenApiTests {
 		assertEquals("bearer", document.at("/components/securitySchemes/signupBearer/scheme").asString());
 		assertFalse(document.has("security"));
 		assertFalse(document.at("/paths/" + pointer(LOGIN) + "/post").has("security"));
-		for (String path : Set.of(TERMS, IDENTITY, IDENTITY + "/{id}/confirm")) {
+		for (String path : Set.of(TERMS, IDENTITY, IDENTITY + "/{id}/confirm",
+				"/api/v1/auth/signup/region-resolutions")) {
 			JsonNode operation = document.at("/paths/" + pointer(path) + "/post");
 			assertTrue(operation.path("security").get(0).has("signupBearer"));
 			assertFalse(operation.path("parameters").toString().contains("Authorization"));
