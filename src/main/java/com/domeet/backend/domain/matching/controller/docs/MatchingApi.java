@@ -52,6 +52,24 @@ public interface MatchingApi {
 			@Parameter(description = "직전 응답의 nextCursor. 첫 페이지는 생략") @RequestParam(value = "cursor", required = false) String cursor);
 
 	@SecurityRequirement(name = "accessBearer")
+	@Operation(operationId = "getMatchPairStatus", summary = "선택 그룹과 대상 그룹의 매칭 상태",
+			description = "현재 선택 그룹과 대상 그룹 사이의 진행 투표·성사·재신청 대기 상태를 반환합니다. 그룹 상세의 신청 버튼 상태를 정하기 위한 제안 계약입니다.")
+	@ApiResponse(responseCode = "200", description = "매칭 상태",
+			headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store")),
+			content = @Content(mediaType = "application/json", schema = @Schema(implementation = MatchingResponse.PairStatus.class)))
+	@ApiResponse(responseCode = "400", description = "그룹 ID 경로 값이 올바르지 않음", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "401", description = "유효하지 않은 액세스 토큰·회원·세션",
+			headers = @Header(name = HttpHeaders.WWW_AUTHENTICATE, schema = @Schema(type = "string", example = "Bearer")),
+			content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "403", description = "이용 제한 계정", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "대상 그룹 없음 또는 해체됨", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@ApiResponse(responseCode = "500", description = "예상하지 못한 서버 오류", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	@GetMapping("/api/v1/groups/{targetGroupId}/match-status")
+	ResponseEntity<MatchingResponse.PairStatus> pairStatus(
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@Parameter(description = "대상 그룹 ID", required = true) @PathVariable("targetGroupId") long targetGroupId);
+
+	@SecurityRequirement(name = "accessBearer")
 	@Operation(operationId = "createMatchRequest", summary = "그룹 간 참여 신청",
 			description = "현재 선택 그룹과 상대 그룹의 자격을 검증하고 양쪽 투표를 즉시 시작합니다. 상세 API 경로·응답은 기능 명세에 정의되어 있지 않아 제안 계약입니다.")
 	@ApiResponse(responseCode = "201", description = "매칭 요청과 양쪽 투표 진행 생성",

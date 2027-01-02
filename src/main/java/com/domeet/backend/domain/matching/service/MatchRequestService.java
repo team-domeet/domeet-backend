@@ -10,6 +10,7 @@ import com.domeet.backend.domain.group.repository.GroupRepository;
 import com.domeet.backend.domain.matching.entity.MatchRequest;
 import com.domeet.backend.domain.matching.entity.MatchVoteEligibility;
 import com.domeet.backend.domain.matching.entity.MatchVoteGroup;
+import com.domeet.backend.domain.matching.enums.MatchPairStatus;
 import com.domeet.backend.domain.matching.enums.MatchRequestStatus;
 import com.domeet.backend.domain.matching.enums.MatchVoteChoice;
 import com.domeet.backend.domain.matching.repository.MatchRequestRepository;
@@ -194,6 +195,38 @@ public class MatchRequestService {
 	private String encodeHistoryCursor(Instant voteEndedAt, long matchRequestId) {
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(
 				(voteEndedAt + "|" + matchRequestId).getBytes(StandardCharsets.UTF_8));
+	}
+
+	@Transactional(readOnly = true)
+	public PairStatus findPairStatus(String authorization, long targetGroupId) {
+		if (targetGroupId <= 0) {
+			throw new CustomException(ErrorCode.INVALID_REQUEST);
+		}
+		long userId = sessions.requireActiveMember(authorization);
+		if (!groups.existsByIdAndStatus(targetGroupId, GroupStatus.ACTIVE)) {
+			throw new CustomException(ErrorCode.MATCH_TARGET_NOT_FOUND);
+		}
+		OptionalLong selection = currentGroupSelection.findCurrentGroupId(userId);
+		if (selection.isEmpty() || !members.findActiveGroupIdsNewestFirst(userId).contains(selection.getAsLong())) {
+			return new PairStatus(null, MatchPairStatus.NONE, null, null);
+		}
+		long selectedGroupId = selection.getAsLong();
+		// 신청 API와 같이 차단 여부를 드러내지 않도록 상태가 없는 것으로 응답한다.
+		if (selectedGroupId == targetGroupId || blocks.existsBetweenGroups(selectedGroupId, targetGroupId)) {
+			return new PairStatus(selectedGroupId, MatchPairStatus.NONE, null, null);
+		}
+		var active = requests.findActivePair(selectedGroupId, targetGroupId, ACTIVE_STATUSES);
+		if (active.isPresent()) {
+			var request = active.get();
+			var status = request.getStatus() == MatchRequestStatus.MATCHED ? MatchPairStatus.MATCHED : MatchPairStatus.VOTING;
+			return new PairStatus(selectedGroupId, status, request.getId(), null);
+		}
+		var now = clock.statementTime();
+		return requests.findLatestCooldownEnd(selectedGroupId, targetGroupId)
+				.map(endedAt -> endedAt.plus(FAILED_REAPPLICATION_DELAY))
+				.filter(now::isBefore)
+				.map(availableAt -> new PairStatus(selectedGroupId, MatchPairStatus.COOLDOWN, null, availableAt))
+				.orElseGet(() -> new PairStatus(selectedGroupId, MatchPairStatus.NONE, null, null));
 	}
 
 	@Transactional
@@ -403,6 +436,9 @@ public class MatchRequestService {
 	}
 
 	public record VoteHistoryPage(List<VoteHistoryItem> votes, String nextCursor) {
+	}
+
+	public record PairStatus(Long selectedGroupId, MatchPairStatus status, Long matchRequestId, Instant reapplyAvailableAt) {
 	}
 
 	public record VoteHistoryItem(long matchRequestId, long myGroupId, String myGroupName, long targetGroupId,

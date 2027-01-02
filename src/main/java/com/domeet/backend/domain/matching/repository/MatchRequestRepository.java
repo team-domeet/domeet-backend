@@ -103,6 +103,15 @@ public interface MatchRequestRepository extends JpaRepository<MatchRequest, Long
 			""")
 	boolean existsActivePair(long firstGroupId, long secondGroupId, java.util.Collection<MatchRequestStatus> statuses);
 
+	// 같은 그룹 쌍의 진행 요청은 부분 유일 인덱스로 하나만 존재한다.
+	@Query("""
+			select m from MatchRequest m
+			where ((m.requesterGroupId = :firstGroupId and m.targetGroupId = :secondGroupId)
+			or (m.requesterGroupId = :secondGroupId and m.targetGroupId = :firstGroupId))
+			and m.status in :statuses
+			""")
+	Optional<MatchRequest> findActivePair(long firstGroupId, long secondGroupId, java.util.Collection<MatchRequestStatus> statuses);
+
 	@Query(value = """
 			SELECT max(ended_at) FROM match_requests
 			WHERE LEAST(requester_group_id, target_group_id)=LEAST(:firstGroupId, :secondGroupId)
