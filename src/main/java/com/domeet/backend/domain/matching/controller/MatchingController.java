@@ -38,6 +38,13 @@ public class MatchingController implements MatchingApi {
 	}
 
 	@Override
+	public ResponseEntity<MatchingResponse.PairStatus> pairStatus(String authorization, long targetGroupId) {
+		var status = matchRequests.findPairStatus(authorization, targetGroupId);
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new MatchingResponse.PairStatus(
+				status.selectedGroupId(), status.status(), status.matchRequestId(), status.reapplyAvailableAt()));
+	}
+
+	@Override
 	public ResponseEntity<MatchingResponse.Created> create(String authorization, long targetGroupId) {
 		var created = matchRequests.create(authorization, targetGroupId);
 		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())

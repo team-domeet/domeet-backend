@@ -1993,6 +1993,88 @@ class MatchRequestPostgresTests {
 				.param("group", requesterGroup).query(Integer.class).single());
 	}
 
+	@Test
+	void reportsPairStatusFromNoneThroughVotingToMatched() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+
+		mvc.perform(get(pairStatusPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(jsonPath("$.selectedGroupId").value(requesterGroup))
+				.andExpect(jsonPath("$.status").value("NONE"))
+				.andExpect(jsonPath("$.matchRequestId").doesNotExist())
+				.andExpect(jsonPath("$.reapplyAvailableAt").doesNotExist());
+
+		long matchId = createMatchRequest(targetGroup, FIRST_USER_ID);
+		mvc.perform(get(pairStatusPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID + 1)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("VOTING"))
+				.andExpect(jsonPath("$.matchRequestId").value(matchId));
+		// 대상 그룹 쪽에서 신청 그룹을 조회해도 같은 쌍으로 본다.
+		mvc.perform(get(pairStatusPath(requesterGroup)).header("Authorization", authorization(FIRST_USER_ID + 3)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.selectedGroupId").value(targetGroup))
+				.andExpect(jsonPath("$.status").value("VOTING")).andExpect(jsonPath("$.matchRequestId").value(matchId));
+
+		castVote(matchId, FIRST_USER_ID, "APPROVE").andExpect(status().isCreated());
+		castVote(matchId, FIRST_USER_ID + 2, "APPROVE").andExpect(status().isCreated());
+		mvc.perform(get(pairStatusPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID + 1)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("MATCHED"))
+				.andExpect(jsonPath("$.matchRequestId").value(matchId));
+	}
+
+	@Test
+	void reportsCooldownUntilSevenDaysAfterFailure() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		insertFailedRequest(requesterGroup, targetGroup, 6);
+
+		mvc.perform(get(pairStatusPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID + 1)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COOLDOWN"))
+				.andExpect(jsonPath("$.matchRequestId").doesNotExist())
+				.andExpect(jsonPath("$.reapplyAvailableAt").isNotEmpty());
+
+		jdbc.sql("DELETE FROM match_requests WHERE status='FAILED' AND requester_group_id=:requester AND target_group_id=:target")
+				.param("requester", requesterGroup).param("target", targetGroup).update();
+		insertFailedRequest(requesterGroup, targetGroup, 7);
+		mvc.perform(get(pairStatusPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID + 1)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("NONE"));
+	}
+
+	@Test
+	void hidesPairStatusForOwnOrBlockedGroupsAndRejectsMissingTarget() throws Exception {
+		long requesterGroup = createGroup(FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID);
+		addMember(requesterGroup, FIRST_USER_ID + 1);
+		long targetGroup = createGroup(FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 2);
+		addMember(targetGroup, FIRST_USER_ID + 3);
+		createMatchRequest(targetGroup, FIRST_USER_ID);
+
+		mvc.perform(get(pairStatusPath(requesterGroup)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("NONE"));
+		jdbc.sql("INSERT INTO user_blocks (blocker_user_id,blocked_user_id) VALUES (:blocker,:blocked)")
+				.param("blocker", FIRST_USER_ID + 1).param("blocked", FIRST_USER_ID + 2).update();
+		mvc.perform(get(pairStatusPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("NONE"))
+				.andExpect(jsonPath("$.matchRequestId").doesNotExist());
+
+		jdbc.sql("UPDATE groups SET status='DISBANDED', disbanded_at=statement_timestamp() WHERE id=:id").param("id", targetGroup).update();
+		mvc.perform(get(pairStatusPath(targetGroup)).header("Authorization", authorization(FIRST_USER_ID)))
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("MATCH_TARGET_NOT_FOUND"));
+		mvc.perform(get(pairStatusPath(targetGroup))).andExpect(status().isUnauthorized());
+	}
+
+	private String pairStatusPath(long targetGroupId) {
+		return "/api/v1/groups/" + targetGroupId + "/match-status";
+	}
+
 	private long createGroup(long leaderUserId) {
 		return jdbc.sql("""
 				INSERT INTO groups (name,region_code,leader_user_id,status,creation_request_id,creation_request_hash)

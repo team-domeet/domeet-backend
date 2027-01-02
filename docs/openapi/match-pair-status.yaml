@@ -1,0 +1,57 @@
+openapi: 3.1.0
+info:
+  title: 두밋 선택 그룹과 대상 그룹의 매칭 상태
+  version: v1
+  description: 그룹 상세의 참여 신청 버튼 상태를 정하기 위한 제안 계약. 이슈 team-domeet/domeet-backend#281.
+paths:
+  /api/v1/groups/{targetGroupId}/match-status:
+    get:
+      operationId: getMatchPairStatus
+      description: 현재 선택 그룹과 대상 그룹 사이의 진행 투표·성사·재신청 대기 상태를 반환한다. A–B와 B–A는 같은 쌍으로 본다. 선택 그룹이 없거나 유효하지 않으면 selectedGroupId는 null, status는 NONE이다. 대상이 선택 그룹과 같거나 그룹 간 차단이 있으면 차단 여부를 드러내지 않도록 NONE을 반환한다.
+      security: [{accessBearer: []}]
+      parameters:
+        - name: targetGroupId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: 매칭 상태
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MatchPairStatusResponse'}
+        '400':
+          description: 그룹 ID 경로 값이 올바르지 않음
+        '401':
+          description: 유효하지 않은 인증
+        '403':
+          description: 이용 제한 계정
+        '404':
+          description: 대상 그룹 없음 또는 해체됨 (MATCH_TARGET_NOT_FOUND)
+components:
+  securitySchemes:
+    accessBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    MatchPairStatusResponse:
+      type: object
+      required: [selectedGroupId, status, matchRequestId, reapplyAvailableAt]
+      properties:
+        selectedGroupId: {type: [integer, 'null'], format: int64}
+        status:
+          type: string
+          enum: [NONE, VOTING, MATCHED, COOLDOWN]
+          description: VOTING·MATCHED는 진행 중 요청, COOLDOWN은 만료·유효 투표자 부족 실패 후 7일 재신청 대기
+        matchRequestId:
+          type: [integer, 'null']
+          format: int64
+          description: VOTING·MATCHED일 때 매칭 요청 ID. 공식 채팅방은 GET /api/v1/chat-rooms의 matchRequestId로 찾는다
+        reapplyAvailableAt:
+          type: [string, 'null']
+          format: date-time
+          description: COOLDOWN일 때 재신청 가능 시각

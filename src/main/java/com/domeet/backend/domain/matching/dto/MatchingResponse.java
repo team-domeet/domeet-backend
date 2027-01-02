@@ -1,5 +1,6 @@
 package com.domeet.backend.domain.matching.dto;
 
+import com.domeet.backend.domain.matching.enums.MatchPairStatus;
 import com.domeet.backend.domain.matching.enums.MatchRequestStatus;
 import com.domeet.backend.domain.matching.enums.MatchVoteChoice;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -25,6 +26,18 @@ public final class MatchingResponse {
 			@Schema(description = "본인의 유효 투표 제출 여부") boolean hasVoted,
 			@Schema(description = "마감 시각") Instant expiresAt,
 			@Schema(description = "서버 조회 시 남은 초") long remainingSeconds) {
+	}
+
+	@Schema(name = "MatchPairStatusResponse")
+	public record PairStatus(
+			@Schema(description = "현재 선택 그룹 ID. 선택하지 않았거나 유효하지 않으면 null", nullable = true,
+					requiredMode = Schema.RequiredMode.REQUIRED) Long selectedGroupId,
+			@Schema(description = "선택 그룹과 대상 그룹의 매칭 상태. 선택 그룹 없음·대상과 같음·차단은 NONE",
+					requiredMode = Schema.RequiredMode.REQUIRED) MatchPairStatus status,
+			@Schema(description = "VOTING·MATCHED일 때 매칭 요청 ID", nullable = true,
+					requiredMode = Schema.RequiredMode.REQUIRED) Long matchRequestId,
+			@Schema(description = "COOLDOWN일 때 재신청 가능 시각", nullable = true,
+					requiredMode = Schema.RequiredMode.REQUIRED) Instant reapplyAvailableAt) {
 	}
 
 	@Schema(name = "MatchRequestCreatedResponse")
